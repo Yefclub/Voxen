@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.15.1-dev.1796511941 — 2026-12-05 · Dev
+
+### 🔒 Security updates for web dependencies
+
+Updated DOMPurify, React Router, and two transitive dependencies to address published security advisories. The web images use the Prisma CLI from the audited dependency lockfile.
+
 ## v0.15.1-dev.1794772804 — 2026-11-15 · Dev
 
 ### 🐛 Aligned sidebar controls and consistent reduced motion

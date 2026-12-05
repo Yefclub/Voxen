@@ -1,5 +1,26 @@
 [
   {
+    "version": "0.15.1-dev.1796511941",
+    "channel": "dev",
+    "type": "security",
+    "title": "Security updates for web dependencies",
+    "body": "Updated DOMPurify, React Router, and two transitive dependencies to address published security advisories. The web images use the Prisma CLI from the audited dependency lockfile.",
+    "pr": 1120,
+    "author": "Kalyel",
+    "date": "2026-12-05T20:05:29-03:00",
+    "translations": {
+      "en": {
+        "title": "Security updates for web dependencies",
+        "body": "Updated DOMPurify, React Router, and two transitive dependencies to address published security advisories. The web images use the Prisma CLI from the audited dependency lockfile."
+      },
+      "pt-BR": {
+        "title": "Atualizações de segurança nas dependências web",
+        "body": "Atualizamos DOMPurify, React Router e duas dependências transitivas para corrigir vulnerabilidades publicadas. As imagens web usam a CLI do Prisma do lockfile auditado."
+      }
+    },
+    "prUrl": "https://github.com/Yefclub/Voxen/pull/1120"
+  },
+  {
     "version": "0.15.1-dev.1794772804",
     "channel": "dev",
     "type": "fix",
