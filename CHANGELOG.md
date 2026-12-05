@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.15.1-dev.1796512796 — 2026-12-05 · Dev
+
+### ✨ Gemini 4 Hydrogen for Google AI settings
+
+You can select Gemini 4 Hydrogen for the fast, standard, and vision roles. A newly validated Google key assigns it to empty text chains and keeps your saved model choices.
+
 ## v0.15.1-dev.1796511941 — 2026-12-05 · Dev
 
 ### 🔒 Security updates for web dependencies
