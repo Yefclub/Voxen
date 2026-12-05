@@ -4,7 +4,8 @@
 // Static, reviewed list of the models Voxen offers per provider and role.
 // Users pick from this list only; free-form model ids are rejected. Every id
 // and price below was checked against the provider source cited above each
-// block on 2026-11-09 (Google: 2026-11-10). Prices are USD: text per 1M tokens, STT per minute.
+// block on 2026-11-09 (Google: 2026-11-10, Gemini 4 Hydrogen: 2026-12-05).
+// Prices are USD: text per 1M tokens, STT per minute.
 // They feed cost *estimates* only; the provider invoice is authoritative.
 // `reasoning` and `maxOutputTokens` of text models come from each model's
 // `supported_parameters` and `top_provider.max_completion_tokens` at
@@ -279,9 +280,10 @@ const OPENROUTER: ProviderCatalog = {
 
 const GOOGLE: ProviderCatalog = {
   // Sources: https://aistudio.google.com/docs/pricing (Standard paid tier)
-  //          https://aistudio.google.com/docs/models (ids, stability, 3.8 Flash recommended)
+  //          https://aistudio.google.com/docs/models (ids, stability)
   //          https://aistudio.google.com/docs/models/gemini-3.5-flash-lite (context, inputs)
   //          https://aistudio.google.com/docs/models/gemini-3.8-flash (context, inputs)
+  //          https://aistudio.google.com/docs/models/gemini-4-hydrogen (context, inputs, synchronous output)
   //          https://aistudio.google.com/docs/models/gemini-3.5-transcribe (audio up to 1 h)
   provider: 'google',
   label: 'Google Gemini',
@@ -308,6 +310,16 @@ const GOOGLE: ProviderCatalog = {
       pricing: { kind: 'tokens', inputPerMTok: 0.75, outputPerMTok: 3.75 },
     },
     {
+      id: 'gemini-4-hydrogen',
+      label: 'Gemini 4 Hydrogen',
+      roles: ['fast', 'standard', 'vision'],
+      vision: true,
+      contextWindow: 1_048_576,
+      reasoning: true,
+      maxOutputTokens: 65_536,
+      pricing: { kind: 'tokens', inputPerMTok: 1.5, outputPerMTok: 7.5 },
+    },
+    {
       id: 'gemini-3.5-transcribe',
       label: 'Gemini 3.5 Transcribe',
       roles: ['stt'],
@@ -325,9 +337,9 @@ const GOOGLE: ProviderCatalog = {
     },
   ],
   defaults: {
-    fast: 'gemini-3.5-flash-lite',
-    standard: 'gemini-3.5-flash-lite',
-    vision: 'gemini-3.5-flash-lite',
+    fast: 'gemini-4-hydrogen',
+    standard: 'gemini-4-hydrogen',
+    vision: 'gemini-4-hydrogen',
     stt: 'gemini-3.5-transcribe',
   },
 };
