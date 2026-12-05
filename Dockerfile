@@ -71,30 +71,22 @@ ENV NODE_ENV=production \
     STORAGE_LOCAL_PATH=/data/storage
 
 COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
-COPY --from=node-runtime /usr/local/lib/node_modules /usr/local/lib/node_modules
 COPY --from=bun-runtime /usr/local/bin/bun /usr/local/bin/bun
 COPY --from=bun-runtime /usr/local/bin/bunx /usr/local/bin/bunx
 
-RUN ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
-    && ln -sf ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
-    && ln -sf ../lib/node_modules/corepack/dist/corepack.js /usr/local/bin/corepack \
-    && apt-get update \
+RUN apt-get update \
     && apt-get -y upgrade \
     && apt-get install -y --no-install-recommends \
       bash \
       ca-certificates \
       tini \
       wget \
-    && npm install -g prisma@6.19.3 --omit=dev \
-    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
-      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
     && groupadd --system voxen \
     && useradd --system --gid voxen --uid 1001 --home-dir /app voxen \
     && mkdir -p /run/voxen /data/storage \
-    && chown -R voxen:voxen /run/voxen /data/storage \
+    && chown -R voxen:voxen /app /run/voxen /data/storage \
     && chmod 700 /run/voxen \
-    && rm -rf /var/lib/apt/lists/* \
-    && (chown -R voxen:voxen /app /usr/local/lib/node_modules/prisma /usr/local/lib/node_modules/@prisma 2>/dev/null || true)
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=web-server-builder --chown=voxen:voxen /app/node_modules ./node_modules
 COPY --from=web-server-builder --chown=voxen:voxen /app/apps/web ./apps/web
@@ -107,8 +99,11 @@ COPY --chown=voxen:voxen releases.json ./releases.json
 COPY --chown=voxen:voxen scripts/easypanel-entrypoint.sh /entrypoint.sh
 COPY --chown=voxen:voxen scripts/prisma-migrate-deploy.sh /prisma-migrate-deploy.sh
 RUN chmod +x /entrypoint.sh /prisma-migrate-deploy.sh
+# Use the lockfile's Prisma CLI and prefetch engines for this runtime platform.
+RUN ln -s /app/apps/web/node_modules/prisma/build/index.js /usr/local/bin/prisma
 
 USER voxen
+RUN prisma --version
 EXPOSE 3000
 
 HEALTHCHECK --interval=10s --timeout=5s --retries=5 \
