@@ -81,6 +81,7 @@ RUN apt-get update \
       ca-certificates \
       tini \
       wget \
+    && python -m pip uninstall --yes pip \
     && groupadd --system voxen \
     && useradd --system --gid voxen --uid 1001 --home-dir /app voxen \
     && mkdir -p /run/voxen /data/storage \
