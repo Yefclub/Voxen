@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { Hono } from 'hono';
-import type { AiProvider } from '../lib/ai/catalog';
+import type { AiProvider, ProviderCatalog } from '../lib/ai/catalog';
 import type { ProbeProviderKey, ProbeResult } from '../lib/ai/probe';
 import { db } from '../lib/db';
 import { getUserSetting, setUserSetting } from '../lib/settings';
@@ -115,7 +115,17 @@ describeIfServices('account AI provider API', () => {
     ]);
     expect(providers.every((item) => !item.configured)).toBe(true);
     expect(json.chains).toEqual({});
-    expect((json.catalog as unknown[]).length).toBe(5);
+    const catalog = json.catalog as ProviderCatalog[];
+    expect(catalog).toHaveLength(5);
+    expect(catalog.find(({ provider }) => provider === 'google')?.models).toContainEqual(
+      expect.objectContaining({
+        id: 'gemini-4-hydrogen',
+        label: 'Gemini 4 Hydrogen',
+        roles: ['fast', 'standard', 'vision'],
+        vision: true,
+        reasoning: true,
+      }),
+    );
   });
 
   test('rejects unknown providers and malformed keys', async () => {
@@ -174,6 +184,24 @@ describeIfServices('account AI provider API', () => {
     expect(status).toBe(200);
     expect(json.provider).toMatchObject({ provider: 'google', status: 'valid' });
     expect(JSON.stringify(json.chains)).not.toContain('"google"');
+  });
+
+  test('activating Google fills empty text chains with Hydrogen and STT with Transcribe', async () => {
+    try {
+      const { status, json } = await call(foreign, 'PUT', '/ai/providers/google', {
+        apiKey: KEYS.google,
+      });
+      expect(status).toBe(200);
+      expect(json.result).toBe('valid');
+      expect((await call(foreign, 'GET', '/ai')).json.chains).toEqual({
+        fast: [{ provider: 'google', model: 'gemini-4-hydrogen' }],
+        standard: [{ provider: 'google', model: 'gemini-4-hydrogen' }],
+        vision: [{ provider: 'google', model: 'gemini-4-hydrogen' }],
+        stt: [{ provider: 'google', model: 'gemini-3.5-transcribe' }],
+      });
+    } finally {
+      await call(foreign, 'DELETE', '/ai/providers/google');
+    }
   });
 
   test('does not store a key the provider rejects', async () => {

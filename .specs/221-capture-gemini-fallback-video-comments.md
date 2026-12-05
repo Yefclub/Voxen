@@ -61,6 +61,14 @@ vision `LLM_AUTH` /
 - The providers page shall show that Gemini's free tier may use content to
   improve Google products and be reviewed by humans, and that billing-enabled
   keys are not used that way.
+- The Google catalog shall offer Gemini 4 Hydrogen (`gemini-4-hydrogen`) for
+  `fast`, `standard`, and `vision` with reasoning, a 1,048,576-token context
+  window, a 65,536-token synchronous output limit, and standard paid estimates
+  of $1.50 for input and $7.50 for output per million tokens.
+  [Google model and pricing](https://aistudio.google.com/docs/models/gemini-4-hydrogen#pricing)
+- When a Google key first validates, the system shall assign Gemini 4 Hydrogen
+  to each empty text role and Gemini 3.5 Transcribe to an empty `stt` role. It
+  shall preserve the contents and order of any non-empty chain.
 - The system shall support a keyless provider kind `local` (STT only) that is
   available only while `STT_LOCAL_URL` is set and the sidecar answers its
   health check; it never appears in the key routes, costs 0, is added to a
@@ -207,6 +215,11 @@ login; X posts return no comments).
 
 ## Acceptance
 
+- [ ] The account API lists Gemini 4 Hydrogen for its three eligible roles.
+      Activating Google fills empty text roles with Hydrogen and empty `stt`
+      with Gemini 3.5 Transcribe while preserving saved chains.
+- [ ] A public YouTube video can be captured and published using Gemini 4
+      Hydrogen for interpretation.
 - [ ] A Gemini key validates through the header (no key in any URL) and can
       serve text, vision and STT; an invalid key (400 `API_KEY_INVALID`) is
       refused; the free-tier notice is shown.
