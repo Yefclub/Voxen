@@ -55,7 +55,7 @@ FROM node:22.23.4-bookworm-slim AS node-runtime
 FROM oven/bun:1.4.4 AS bun-runtime
 
 # ---------------------------------------------------------------------------
-FROM python:3.13-slim AS runtime
+FROM python:3.15-slim AS runtime
 WORKDIR /app
 
 ARG VOXEN_VERSION
