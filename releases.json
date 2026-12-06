@@ -1,5 +1,26 @@
 [
   {
+    "version": "0.15.1-dev.1796519480",
+    "channel": "dev",
+    "type": "fix",
+    "title": "Reliable builds for local speech-to-text",
+    "body": "The local speech-to-text image can use a verified mirror when the upstream\nONNX Runtime download is unavailable. The runtime version and archive checksum\nstay pinned.",
+    "pr": 1124,
+    "author": "Kalyel",
+    "date": "2026-12-05T22:11:09-03:00",
+    "translations": {
+      "en": {
+        "title": "Reliable builds for local speech-to-text",
+        "body": "The local speech-to-text image can use a verified mirror when the upstream\nONNX Runtime download is unavailable. The runtime version and archive checksum\nstay pinned."
+      },
+      "pt-BR": {
+        "title": "Builds confiáveis para transcrição local",
+        "body": "A imagem de transcrição local pode usar um espelho verificado quando o download\ndo ONNX Runtime está indisponível na origem. A versão e o checksum do arquivo\ncontinuam fixados."
+      }
+    },
+    "prUrl": "https://github.com/Yefclub/Voxen/pull/1124"
+  },
+  {
     "version": "0.15.1-dev.1796512796",
     "channel": "dev",
     "type": "feat",
