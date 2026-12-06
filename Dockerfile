@@ -52,7 +52,7 @@ COPY packages ./packages
 
 
 FROM node:22.23.4-bookworm-slim AS node-runtime
-FROM oven/bun:1.4.4 AS bun-runtime
+FROM oven/bun:1.4.5 AS bun-runtime
 
 # ---------------------------------------------------------------------------
 FROM python:3.13-slim AS runtime
