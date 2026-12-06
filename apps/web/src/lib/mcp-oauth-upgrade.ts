@@ -11,9 +11,10 @@ export async function ensureMcpOauthResourceUpgrade(resource: string): Promise<v
       await tx.$executeRaw`SET LOCAL statement_timeout = '5s'`;
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('voxen:mcp-oauth-resource-upgrade'))::text`;
       if (await tx.verification.findUnique({ where: { id: marker } })) return;
-      await tx.oauthResource.upsert({
-        where: { identifier: resource },
-        create: {
+      // Better Auth also seeds this resource during startup outside this lock.
+      await tx.oauthResource.createMany({
+        skipDuplicates: true,
+        data: {
           identifier: resource,
           name: 'Voxen MCP',
           allowedScopes: ['mcp:read', 'mcp:write', 'offline_access'],
@@ -22,7 +23,6 @@ export async function ensureMcpOauthResourceUpgrade(resource: string): Promise<v
           createdAt: new Date(),
           updatedAt: new Date(),
         },
-        update: {},
       });
       await tx.$executeRaw`UPDATE "OauthClient" SET "applicationType"=type WHERE "applicationType" IS NULL AND type IN ('web','native')`;
       for (const table of ['OauthConsent', 'OauthRefreshToken', 'OauthAccessToken'] as const) {

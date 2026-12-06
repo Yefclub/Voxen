@@ -119,4 +119,50 @@ describe.skipIf(!process.env.DATABASE_URL)('additive OAuth resource backfill', (
       });
     }
   });
+
+  test('preserves a resource that the OAuth provider registers during startup', async () => {
+    const resource = `https://bootstrap-${crypto.randomUUID()}.example/mcp`;
+    try {
+      const { completion, blocked } = await db.$transaction(async (tx) => {
+        await tx.oauthResource.create({
+          data: { identifier: resource, name: 'Existing provider resource', accessTokenTtl: 120 },
+        });
+        // Keep the insert uncommitted until the upgrade tries to create the same row.
+        const completion = ensureMcpOauthResourceUpgrade(resource).then(
+          () => null,
+          (error: unknown) => error,
+        );
+        let blocked = false;
+        const deadline = performance.now() + 3000;
+        while (!blocked && performance.now() < deadline) {
+          const [insert] = await tx.$queryRaw<{ blocked: boolean }[]>`
+            SELECT EXISTS (
+              SELECT 1 FROM pg_locks
+              WHERE locktype = 'transactionid'
+                AND NOT granted
+                AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+            ) AS blocked
+          `;
+          blocked = insert?.blocked === true;
+          if (!blocked) await Bun.sleep(20);
+        }
+        return { completion, blocked };
+      });
+      expect(await completion).toBeNull();
+      expect(blocked).toBe(true);
+      const stored = await db.oauthResource.findUniqueOrThrow({ where: { identifier: resource } });
+      expect(stored.name).toBe('Existing provider resource');
+      expect(stored.accessTokenTtl).toBe(120);
+      expect(
+        await db.verification.count({
+          where: { identifier: 'voxen:mcp-oauth-resource-upgrade', value: resource },
+        }),
+      ).toBe(1);
+    } finally {
+      await db.oauthResource.deleteMany({ where: { identifier: resource } });
+      await db.verification.deleteMany({
+        where: { identifier: 'voxen:mcp-oauth-resource-upgrade', value: resource },
+      });
+    }
+  });
 });
