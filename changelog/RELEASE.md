@@ -1,97 +1,132 @@
 ---
 tipo: feat
-titulo_en: Voxen 0.15.0 — a more capable personal knowledge workspace
-titulo_pt_br: Voxen 0.15.0 — um espaço de conhecimento pessoal mais capaz
+titulo_en: Voxen 0.16.0 — capture, search, and organize your knowledge
+titulo_pt_br: Voxen 0.16.0 — capture, pesquise e organize seu conhecimento
 ---
 
-## A knowledge graph that helps explain personal context
+## One workspace across desktop and mobile
 
-The Brain now keeps temporal facts, safer entity aliases, durable graph
-compilation, community detection, personalized ranking, and interest signals.
-The Guide can turn those signals into explainable personal recommendations, and
-chat and MCP can use the current user's graph context without crossing
-workspace boundaries. An optional Mem0 shadow evaluation is available for
-measurement only and is disabled by default.
+Move between chat, the library, source details, notes, and the graph in a
+single workspace. The redesigned shell keeps search and account controls
+within reach. Source details open on the relevant passage, note drafts survive
+navigation, and the 2D and 3D graph views make related material easier to
+explore. The workspace respects reduced-motion preferences.
 
-## More control over captured knowledge
+## Capture links and files with your own AI providers
 
-Voxen can ingest batches of URLs, save private media before ingestion, and
-delete knowledge safely in the background. Notes and transcripts support
-versioned, surgical edits while retaining original evidence and exact passage
-anchors. Mermaid flows are reviewable and interactive, and research enrichment
-can follow bounded gaps back to the original cited source.
+Capture supported public links or upload files. On supported devices,
+the installed Voxen app can receive links from the share menu. Capture runs in
+the background and follows the source through download, transcription,
+analysis, and publication. Supported videos can contribute audio, visual
+frames, descriptions, and comments. Longer sources are processed in full,
+and the capture detail explains partial failures and available fallbacks.
 
-## Clearer retrieval and chat evidence
+Configure AI providers per account and set the order in which Voxen tries
+them for fast, standard, vision, and speech-to-text tasks. Google Gemini 4
+Hydrogen is the default for fast, standard, and vision tasks when enabling
+Google on an empty chain. Existing model choices are preserved. Self-hosters
+can optionally offer local CPU speech-to-text.
 
-Chat search now combines complementary knowledge-base queries and shows the
-queries, sources, and semantic-retrieval contribution behind a result. Chat
-references can open inside Voxen, including external web and X citations, while
-reasoning collapses when the answer begins so the response stays readable.
-MCP clients can connect through OAuth 2.1, with clearer setup guidance and
-theme-aware configuration.
+## An assistant grounded in your library
 
-## More resilient self-hosted operations
+The continuous assistant draws on prior conversations and current library
+evidence. Ask it to find sources, research a question in the background, or
+create a note. Library organization proposals include evidence and can be
+reviewed before changes are applied. The organization workflow tracks applied
+changes and supports restoration where available.
 
-Ingestion recovery now distinguishes provider failures, retries temporary
-contention, avoids duplicate source processing, and surfaces actionable YouTube,
-TikTok, and OpenRouter diagnostics. Structured logs and safer operational
-filters make copied Docker or Easypanel logs easier to investigate without
-exposing provider payloads or credentials. New self-hosted installations use a
-local storage volume by default, while existing deployments retain their
-configured storage.
+## More precise search and MCP tools
 
-## Operational notes
+Find versioned passages using titles, tags, folders, and headings, then open
+the cited section in the original source. Search and navigation tools expose
+pagination and truncation so clients can distinguish partial results from
+complete ones. MCP clients can submit a capture and check its progress
+asynchronously. OAuth supports newer clients while preserving existing grants.
 
-This release includes database migrations. Back up the instance before
-upgrading and let the normal deployment migration step complete before serving
-traffic. The new graph, enrichment, and shadow-evaluation capabilities remain
-bounded by the current user's workspace; Mem0 remains opt-in and requires a
-separately hosted service.
+## Self-hosted upgrades from 0.15.x
+
+- Before starting the new web image, stop writes and take a verified
+  PostgreSQL and storage backup. Preserve the instance's `MASTER_KEY` with
+  the backup. Run `scripts/export-chat-archive.sh` against the old database
+  using Python with `psycopg` or the `psql` client. Verify the seven JSON
+  exports and store them securely. The upgrade drops the legacy conversation,
+  message, and cost tables. The new assistant starts with its own history.
+  Legacy automation, research, and Mem0 integration are retired.
+- Let the deployment apply the Prisma migrations before serving traffic.
+  Rolling back across the legacy table drop requires restoring the
+  pre-upgrade database backup.
+- Retire the old worker and proxy agent after upgrading. To enable capture,
+  configure the new `capture-worker` alongside web with the same
+  `CAPTURE_WORKER_TOKEN` and a private `CAPTURE_WORKER_URL`. Users activate
+  their providers under **Account → AI providers**. Local speech-to-text
+  additionally needs the optional `stt-local` service and `STT_LOCAL_URL`.
+- Reuse the configured PostgreSQL and Redis services and the existing storage
+  driver and data. For new single-host deployments with local storage, attach a
+  persistent volume at `/data/storage`. See `docs/en/DEPLOY.md` for Compose
+  and Easypanel setup.
 
 <!-- pt-BR -->
 
-## Um grafo de conhecimento que explica melhor o contexto pessoal
+## Um workspace no desktop e no celular
 
-O Brain agora mantém fatos temporais, aliases de entidades mais seguros,
-compilação durável do grafo, detecção de comunidades, ranking personalizado e
-sinais de interesse. O Guia transforma esses sinais em recomendações pessoais
-explicáveis, e o chat e o MCP podem usar o contexto do grafo do usuário atual
-sem atravessar limites de workspace. Uma avaliação opcional do Mem0 em shadow
-mode existe apenas para medição e fica desativada por padrão.
+Alterne entre chat, biblioteca, detalhes de fontes, notas e grafo em um único
+workspace. A interface reformulada facilita o acesso à pesquisa e aos
+controles da conta. As fontes abrem no trecho relevante, os rascunhos das notas
+são preservados durante a navegação, e as visualizações em 2D e 3D do grafo
+facilitam explorar conteúdos relacionados. A interface respeita a preferência
+por movimento reduzido.
 
-## Mais controle sobre o conhecimento capturado
+## Capture links e arquivos com seus provedores de IA
 
-A Voxen pode ingerir lotes de URLs, salvar mídia privada antes da ingestão e
-excluir conhecimento com segurança em segundo plano. Notas e transcrições
-suportam edições cirúrgicas versionadas, preservando a evidência original e
-âncoras de trechos exatos. Fluxos Mermaid podem ser revisados e explorados de
-forma interativa, e o enriquecimento de pesquisa pode seguir lacunas limitadas
-até a fonte original citada.
+Capture links públicos compatíveis ou envie arquivos. Em dispositivos
+compatíveis, o app instalado da Voxen recebe links pelo menu de
+compartilhamento. A captura segue em segundo plano pelo download,
+pela transcrição, pela análise e pela publicação. Vídeos compatíveis podem
+contribuir com áudio, quadros, descrições e comentários. Fontes longas são
+processadas por inteiro, e os detalhes da captura mostram falhas parciais e
+alternativas disponíveis.
 
-## Recuperação e evidências do chat mais claras
+Configure provedores de IA por conta e defina a ordem de tentativa para
+tarefas rápidas, padrão, visuais e de transcrição. O Google Gemini 4 Hydrogen
+é o padrão para tarefas rápidas, padrão e visuais quando o Google é ativado
+em uma cadeia vazia. As escolhas de modelo existentes são preservadas.
+Instalações self-hosted também podem oferecer transcrição local por CPU.
 
-A busca do chat agora combina consultas complementares na Base de conhecimento
-e mostra as consultas, fontes e contribuição da recuperação semântica por trás
-de um resultado. Referências do chat podem abrir dentro da Voxen, incluindo
-citações externas da web e do X, enquanto o raciocínio recolhe quando a
-resposta começa para manter o texto legível. Clientes MCP podem conectar por
-OAuth 2.1, com orientação de configuração mais clara e configuração sensível
-ao tema.
+## Um assistente que usa evidências da sua biblioteca
 
-## Operações self-hosted mais resilientes
+O assistente contínuo usa conversas anteriores e evidências da biblioteca.
+Peça para localizar fontes, pesquisar uma pergunta em segundo plano ou criar
+uma nota. As propostas de organização mostram as evidências e podem ser
+revisadas antes de aplicar mudanças. O fluxo registra o que foi aplicado e
+permite restaurar as mudanças compatíveis.
 
-A recuperação de ingestão agora diferencia falhas de provedores, repete
-contenções temporárias, evita processamento duplicado da mesma fonte e mostra
-diagnósticos acionáveis de YouTube, TikTok e OpenRouter. Logs estruturados e
-filtros operacionais mais seguros facilitam investigar logs copiados do Docker ou
-Easypanel sem expor payloads de provedores ou credenciais. Novas instalações
-self-hosted usam um volume local por padrão, enquanto implantações existentes
-mantêm o armazenamento configurado.
+## Busca mais precisa e novas ferramentas MCP
 
-## Notas operacionais
+Encontre trechos versionados por títulos, tags, pastas e seções, e abra a
+passagem citada na fonte original. Ferramentas de busca e navegação mostram
+paginação e truncamento para que clientes reconheçam resultados parciais.
+Clientes MCP podem enviar e acompanhar capturas de forma assíncrona. O
+OAuth atende clientes mais novos e preserva autorizações já concedidas.
 
-Esta release inclui migrations de banco. Faça backup da instância antes de
-atualizar e deixe a etapa normal de migration do deploy terminar antes de
-atender tráfego. Os recursos novos de grafo, enriquecimento e avaliação em
-shadow continuam limitados ao workspace do usuário atual; o Mem0 segue opt-in e
-exige um serviço hospedado separadamente.
+## Atualização de instalações self-hosted da versão 0.15.x
+
+- Antes de iniciar a nova imagem web, interrompa as gravações e faça um
+  backup verificado do PostgreSQL e do armazenamento. Guarde a `MASTER_KEY`
+  da instância com o backup. Execute `scripts/export-chat-archive.sh` no banco
+  antigo usando Python com `psycopg` ou o cliente `psql`. Confira os sete
+  arquivos JSON e guarde-os em local seguro. A migration remove as tabelas
+  de conversas, mensagens e custos do chat legado. O novo assistente começa
+  com seu próprio histórico. As automações, pesquisas e a integração com
+  Mem0 do sistema legado foram descontinuadas.
+- Aguarde a implantação aplicar as migrations do Prisma antes de atender
+  tráfego. Para retornar a uma versão anterior depois da remoção das tabelas,
+  restaure o backup do banco feito antes da atualização.
+- Desative o worker e o proxy agent antigos após atualizar. Para habilitar
+  captura, configure o novo `capture-worker` junto ao web, com o mesmo
+  `CAPTURE_WORKER_TOKEN` e uma `CAPTURE_WORKER_URL` privada. Os usuários
+  ativam seus provedores em **Conta → Provedores de IA**. A transcrição local
+  também exige o serviço opcional `stt-local` e a variável `STT_LOCAL_URL`.
+- Reuse os serviços PostgreSQL e Redis e o driver e os dados de armazenamento
+  existentes. Em novas implantações de um único host com armazenamento local,
+  monte um volume persistente em `/data/storage`. Consulte `docs/DEPLOY.md`
+  para configurar Compose e Easypanel.
