@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.16.1-dev.1796523255 — 2026-12-05 · Dev
+
+### 🐛 Reliable startup when registering MCP OAuth
+
+Voxen can finish starting if the OAuth provider and the legacy grant upgrade
+register the MCP resource at the same time. Existing resource settings and
+grants are preserved.
+
 ## v0.16.0 — 2026-12-06 · Produção
 
 ### Voxen 0.16.0 — capture, search, and organize your knowledge

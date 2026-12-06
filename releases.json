@@ -1,5 +1,26 @@
 [
   {
+    "version": "0.16.1-dev.1796523255",
+    "channel": "dev",
+    "type": "fix",
+    "title": "Reliable startup when registering MCP OAuth",
+    "body": "Voxen can finish starting if the OAuth provider and the legacy grant upgrade\nregister the MCP resource at the same time. Existing resource settings and\ngrants are preserved.",
+    "pr": 1143,
+    "author": "Kalyel",
+    "date": "2026-12-05T23:14:06-03:00",
+    "translations": {
+      "en": {
+        "title": "Reliable startup when registering MCP OAuth",
+        "body": "Voxen can finish starting if the OAuth provider and the legacy grant upgrade\nregister the MCP resource at the same time. Existing resource settings and\ngrants are preserved."
+      },
+      "pt-BR": {
+        "title": "Inicialização confiável ao registrar o OAuth do MCP",
+        "body": "A Voxen conclui a inicialização quando o provedor OAuth e a atualização de\nautorizações legadas tentam registrar o recurso MCP ao mesmo tempo. As\nconfigurações do recurso e as autorizações existentes são preservadas."
+      }
+    },
+    "prUrl": "https://github.com/Yefclub/Voxen/pull/1143"
+  },
+  {
     "version": "0.16.0",
     "channel": "prod",
     "date": "2026-12-06T01:19:24.039Z",
