@@ -1,5 +1,1282 @@
 [
   {
+    "version": "0.16.0",
+    "channel": "prod",
+    "date": "2026-12-06T01:19:24.039Z",
+    "promoted": [
+      {
+        "type": "fix",
+        "title": "MinIO profile uses images published on Quay",
+        "body": "The `minio/minio` and `minio/mc` repositories are no longer available on Docker\nHub, which broke the optional S3 profile, the CORS helper script, and the\nEasypanel smoke test in CI. All references now pull the official images from\n`quay.io/minio`.",
+        "pr": 836,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/836",
+        "translations": {
+          "en": {
+            "title": "MinIO profile uses images published on Quay",
+            "body": "The `minio/minio` and `minio/mc` repositories are no longer available on Docker\nHub, which broke the optional S3 profile, the CORS helper script, and the\nEasypanel smoke test in CI. All references now pull the official images from\n`quay.io/minio`."
+          },
+          "pt-BR": {
+            "title": "Perfil MinIO usa as imagens publicadas no Quay",
+            "body": "Os repositórios `minio/minio` e `minio/mc` deixaram de existir no Docker Hub, o\nque quebrava o profile opcional de S3, o script auxiliar de CORS e o smoke test\ndo Easypanel no CI. Todas as referências agora puxam as imagens oficiais do\n`quay.io/minio`."
+          }
+        }
+      },
+      {
+        "type": "fix",
+        "title": "X posts are captured from the public source before the model analyzes them",
+        "body": "X ingestion now retrieves the public post text, author, date, metrics, and\nmedia directly from the source before asking the model to analyze it. When the\nmodel cannot retrieve the post, the captured content is preserved instead of\nstoring an answer that only describes the failure. If neither path can reach\nthe post, the ingestion fails with an actionable message instead of leaving a\nsummary built on a failure narrative.",
+        "pr": 835,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/835",
+        "translations": {
+          "en": {
+            "title": "X posts are captured from the public source before the model analyzes them",
+            "body": "X ingestion now retrieves the public post text, author, date, metrics, and\nmedia directly from the source before asking the model to analyze it. When the\nmodel cannot retrieve the post, the captured content is preserved instead of\nstoring an answer that only describes the failure. If neither path can reach\nthe post, the ingestion fails with an actionable message instead of leaving a\nsummary built on a failure narrative."
+          },
+          "pt-BR": {
+            "title": "Posts do X são capturados da fonte pública antes da análise do modelo",
+            "body": "A ingestão do X agora recupera texto, autor, data, métricas e mídia do post\npúblico direto da fonte antes de pedir a análise ao modelo. Quando o modelo não\nconsegue recuperar o post, o conteúdo capturado é preservado em vez de guardar\numa resposta que só descreve a falha. Se nenhum dos caminhos alcançar o post, a\ningestão falha com uma mensagem acionável em vez de deixar um resumo construído\nsobre uma narrativa de falha."
+          }
+        }
+      },
+      {
+        "type": "feat",
+        "title": "X transcripts can be reprocessed in place",
+        "body": "Submitting an X URL that already has a transcript returns the existing one, so\na failed or outdated analysis had no retry. The transcript page now offers a\nreprocess action for X posts that re-runs retrieval and analysis against the\nsame transcript: changed content is versioned, summary and tags are rebuilt\nfrom the new text, and dependent artifacts are invalidated. When retrieval\nfails, the job fails and the transcript shows the error while keeping the\nstored content. Web pages keep their existing refresh flow.",
+        "pr": 839,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/839",
+        "translations": {
+          "en": {
+            "title": "X transcripts can be reprocessed in place",
+            "body": "Submitting an X URL that already has a transcript returns the existing one, so\na failed or outdated analysis had no retry. The transcript page now offers a\nreprocess action for X posts that re-runs retrieval and analysis against the\nsame transcript: changed content is versioned, summary and tags are rebuilt\nfrom the new text, and dependent artifacts are invalidated. When retrieval\nfails, the job fails and the transcript shows the error while keeping the\nstored content. Web pages keep their existing refresh flow."
+          },
+          "pt-BR": {
+            "title": "Transcrições do X podem ser reprocessadas no lugar",
+            "body": "Enviar de novo uma URL do X que já tem transcrição retorna a existente, então\numa análise falha ou desatualizada não tinha como ser refeita. A página da\ntranscrição agora oferece reprocessar conteúdo para posts do X, repetindo\ncaptura e análise na mesma transcrição: conteúdo alterado ganha versão, resumo\ne tags são refeitos a partir do texto novo e artefatos dependentes são\ninvalidados. Se a captura falhar, o job falha e a transcrição mostra o erro\nmantendo o conteúdo armazenado. Páginas web seguem com o fluxo de atualização\natual."
+          }
+        }
+      },
+      {
+        "type": "fix",
+        "title": "Update notices name the release channel, and dev drift is caught early",
+        "body": "The sidebar update button now states which channel the available release\nbelongs to (\"PRODUÇÃO vX.Y.Z disponível\") and keeps the installed channel\nexplicit in the details line, instead of showing only the version. A scheduled\nguard fails when the development version is not ahead of the latest stable\nversion, and the automatic development version bump no longer stalls on\nadvisory security findings once the protected checks are green.",
+        "pr": 841,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/841",
+        "translations": {
+          "en": {
+            "title": "Update notices name the release channel, and dev drift is caught early",
+            "body": "The sidebar update button now states which channel the available release\nbelongs to (\"PRODUÇÃO vX.Y.Z disponível\") and keeps the installed channel\nexplicit in the details line, instead of showing only the version. A scheduled\nguard fails when the development version is not ahead of the latest stable\nversion, and the automatic development version bump no longer stalls on\nadvisory security findings once the protected checks are green."
+          },
+          "pt-BR": {
+            "title": "Avisos de atualização nomeiam o canal da release, e o atraso do dev é detectado cedo",
+            "body": "O botão de atualização da sidebar agora informa a qual canal a release\ndisponível pertence (\"PRODUÇÃO vX.Y.Z disponível\") e mantém o canal instalado\nexplícito na linha de detalhes, em vez de mostrar só a versão. Um guard\nagendado falha quando a versão de desenvolvimento não está à frente da última\nversão estável, e o bump automático da versão de desenvolvimento não trava mais\nem achados de segurança consultivos quando os checks protegidos estão verdes."
+          }
+        }
+      },
+      {
+        "type": "fix",
+        "title": "More reliable TikTok and web imports",
+        "body": "TikTok imports use an updated extractor to restore downloads affected by recent\nchanges to public video pages.\n\nTemporary connection failures, web timeouts and source request limits now receive\nbounded automatic retries. Imports with long cooldowns return to the queue so\nother content can continue processing. If the source remains unavailable, Voxen\nexplains that automatic attempts ended and offers retry or manual upload.\n\nNetwork and document-processing dependencies also receive compatible security\nupdates. Source access restrictions and safety checks remain enforced.",
+        "pr": 852,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/852",
+        "translations": {
+          "en": {
+            "title": "More reliable TikTok and web imports",
+            "body": "TikTok imports use an updated extractor to restore downloads affected by recent\nchanges to public video pages.\n\nTemporary connection failures, web timeouts and source request limits now receive\nbounded automatic retries. Imports with long cooldowns return to the queue so\nother content can continue processing. If the source remains unavailable, Voxen\nexplains that automatic attempts ended and offers retry or manual upload.\n\nNetwork and document-processing dependencies also receive compatible security\nupdates. Source access restrictions and safety checks remain enforced."
+          },
+          "pt-BR": {
+            "title": "Importações do TikTok e da web mais confiáveis",
+            "body": "As importações do TikTok usam um extrator atualizado para recuperar downloads\nafetados por mudanças recentes nas páginas de vídeos públicos.\n\nFalhas temporárias de conexão, timeouts da web e limites de requisições recebem\nnovas tentativas automáticas com limite. Importações com esperas longas voltam à\nfila para permitir o processamento de outros conteúdos. Se a fonte continuar\nindisponível, o Voxen informa que as tentativas terminaram e orienta tentar mais\ntarde ou enviar o conteúdo por upload manual.\n\nAs dependências de rede e processamento de documentos também recebem\natualizações de segurança compatíveis. As restrições de acesso às fontes e\nverificações de segurança são mantidas."
+          }
+        }
+      },
+      {
+        "type": "fix",
+        "title": "MCP graph paths and evidence stay consistent",
+        "body": "MCP graph paths now preserve the requested endpoints and show traversal order\nwhen relationships are stored in the opposite direction. Queries exclude\ncyclic walks and use a bounded execution deadline.\n\nArchived graph queries exclude trash, and evidence checks verify the current\nowner, source version and research state. Read-only research tools report\nfreshness without changing research records or deleting graph projections.\n\nUpdate vulnerable transitive dependencies identified by the delivery security audits: source-map-js, proxy-addr and multidict.",
+        "pr": 855,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/855",
+        "translations": {
+          "en": {
+            "title": "MCP graph paths and evidence stay consistent",
+            "body": "MCP graph paths now preserve the requested endpoints and show traversal order\nwhen relationships are stored in the opposite direction. Queries exclude\ncyclic walks and use a bounded execution deadline.\n\nArchived graph queries exclude trash, and evidence checks verify the current\nowner, source version and research state. Read-only research tools report\nfreshness without changing research records or deleting graph projections.\n\nUpdate vulnerable transitive dependencies identified by the delivery security audits: source-map-js, proxy-addr and multidict."
+          },
+          "pt-BR": {
+            "title": "Caminhos e evidências do MCP mais consistentes",
+            "body": "Os caminhos do grafo pelo MCP preservam os pontos solicitados e mostram a ordem\nde navegação mesmo quando as relações estão armazenadas na direção oposta. As\nconsultas excluem ciclos e têm um limite de execução.\n\nAs consultas de arquivados excluem a lixeira, e as evidências verificam o dono,\na versão da fonte e o estado da pesquisa. As ferramentas de leitura informam a\natualidade da pesquisa sem modificar seus registros ou apagar partes do grafo.\n\nAtualiza as dependências transitivas source-map-js, proxy-addr e multidict, com correções de segurança identificadas durante a entrega."
+          }
+        }
+      },
+      {
+        "type": "feat",
+        "title": "Modern MCP protocol with legacy client compatibility",
+        "body": "The MCP endpoint supports protocol revision 2026-07-28 through the maintained\nofficial SDK while preserving 2025-era clients and JSON tool responses. Invalid\ntransport requests return protocol errors, request bodies are bounded to one\nMiB, and per-request resources close on success, failure or cancellation.",
+        "pr": 858,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/858",
+        "translations": {
+          "en": {
+            "title": "Modern MCP protocol with legacy client compatibility",
+            "body": "The MCP endpoint supports protocol revision 2026-07-28 through the maintained\nofficial SDK while preserving 2025-era clients and JSON tool responses. Invalid\ntransport requests return protocol errors, request bodies are bounded to one\nMiB, and per-request resources close on success, failure or cancellation."
+          },
+          "pt-BR": {
+            "title": "Protocolo MCP atual com compatibilidade para clientes anteriores",
+            "body": "O endpoint MCP suporta o protocolo 2026-07-28 pelo SDK oficial atualizado e\npreserva os clientes de 2025 e as respostas JSON das ferramentas. Requisições\ninválidas retornam erros de protocolo, os corpos têm limite de 1 MiB e os\nrecursos de cada chamada são fechados ao concluir, falhar ou cancelar."
+          }
+        }
+      },
+      {
+        "type": "security",
+        "title": "Safer MCP credentials, permissions and result contracts",
+        "body": "Copied agent guidance no longer includes bearer secrets, and token lists expose only public metadata. New tokens default to READ and a 90-day expiry; users can explicitly choose write access or no expiry.\n\nAll 44 tools now declare scopes, effects and validated output schemas. READ credentials can monitor ingestion jobs. Large reads use signed, owner-bound JSON continuation; large write replies provide safe follow-up identifiers without a write continuation. Stable listing cursors survive inserts, edits and deletion.\n\nMCP now bounds arguments, responses, concurrency and heavy graph queries, preserves authentication availability errors, emits safe diagnostics and prunes operational OAuth audit records. Connection guidance and the reported build version match the running application.",
+        "pr": 862,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/862",
+        "translations": {
+          "en": {
+            "title": "Safer MCP credentials, permissions and result contracts",
+            "body": "Copied agent guidance no longer includes bearer secrets, and token lists expose only public metadata. New tokens default to READ and a 90-day expiry; users can explicitly choose write access or no expiry.\n\nAll 44 tools now declare scopes, effects and validated output schemas. READ credentials can monitor ingestion jobs. Large reads use signed, owner-bound JSON continuation; large write replies provide safe follow-up identifiers without a write continuation. Stable listing cursors survive inserts, edits and deletion.\n\nMCP now bounds arguments, responses, concurrency and heavy graph queries, preserves authentication availability errors, emits safe diagnostics and prunes operational OAuth audit records. Connection guidance and the reported build version match the running application."
+          },
+          "pt-BR": {
+            "title": "Credenciais, permissões e resultados MCP mais seguros",
+            "body": "Instruções copiadas para agentes não incluem mais segredos Bearer, e listas de tokens retornam apenas metadados públicos. Novos tokens usam READ e validade de 90 dias por padrão; escrita e ausência de expiração exigem escolha explícita.\n\nAs 44 ferramentas agora declaram escopos, efeitos e schemas de saída validados. Credenciais READ acompanham jobs de ingestão. Leituras grandes usam continuação JSON assinada e vinculada ao usuário; respostas grandes de escrita fornecem identificadores de conferência sem repetir a escrita. Cursores de listagem permanecem estáveis após inserções, edições e exclusões.\n\nO MCP limita argumentos, respostas, concorrência e consultas pesadas do grafo, diferencia falhas de disponibilidade da autenticação, registra diagnósticos seguros e limpa auditoria OAuth operacional. Instruções de conexão e versão informada correspondem à aplicação em execução."
+          }
+        }
+      },
+      {
+        "type": "perf",
+        "title": "Reliable MCP hubs on larger graphs",
+        "body": "Hub queries aggregate eligible edge endpoints through indexed identity lookups, preserving ownership and provenance checks without repeated full owner scans. Bounded MCP graph reads avoid JIT compilation overhead and retain their three-second SQL deadline.",
+        "pr": 866,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/866",
+        "translations": {
+          "en": {
+            "title": "Reliable MCP hubs on larger graphs",
+            "body": "Hub queries aggregate eligible edge endpoints through indexed identity lookups, preserving ownership and provenance checks without repeated full owner scans. Bounded MCP graph reads avoid JIT compilation overhead and retain their three-second SQL deadline."
+          },
+          "pt-BR": {
+            "title": "Hubs MCP confiáveis em grafos maiores",
+            "body": "Consultas de hubs agregam as pontas de relações válidas por índices de identidade, preservando verificações de usuário e proveniência sem repetir varreduras completas. Leituras MCP limitadas do grafo evitam o custo de compilação JIT e mantêm o prazo SQL de três segundos."
+          }
+        }
+      },
+      {
+        "type": "fix",
+        "title": "Revisão de pesquisas sem sobrescrever alterações simultâneas",
+        "body": "### Fixed\n- Require the observed research revision and checksum for manual review, editing and cancellation through MCP and the web API, preserving unsaved drafts on conflicts.\n- Persist retryable graph synchronization together with saved research, hide obsolete graph evidence, and keep research reads free of repair side effects.",
+        "pr": 869,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/869"
+      },
+      {
+        "type": "security",
+        "title": "OAuth MCP atualizado com clientes por metadados e concessões preservadas",
+        "body": "- Upgrade Better Auth and its enabled packages to 1.7.7 with additive resource and signing-key metadata migrations, preserving existing accounts, sessions, keys and refresh grants.\n- Support secure HTTPS client metadata documents, explicit resource links and strict dynamic loopback callbacks; retain immediate JWT revocation and live authorization checks.",
+        "pr": 871,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/871"
+      },
+      {
+        "type": "feat",
+        "title": "Setup completes without a model-provider key; reads use stored values",
+        "body": "### Changed\n- Fresh installations complete onboarding and enable the knowledge base with no model-provider account, key, or model configuration.\n- Setup status now reflects onboarding readiness; provider-key presence is reported separately.\n- Transcript briefs return already-stored summaries and tags; missing values no longer trigger inference.",
+        "pr": 899,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/899"
+      },
+      {
+        "type": "feat",
+        "title": "Knowledge deletions finish in the web app without the worker",
+        "body": "### Changed\n- Permanent deletions of transcripts, notes, saved media, folders, and research now execute inside the web app and recover after restart; the analysis worker is no longer required for maintenance.\n- Retired leases are reclaimed automatically with the same three-attempt budget, and cancelled deletions keep prior behavior.",
+        "pr": 903,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/903"
+      },
+      {
+        "type": "chore",
+        "title": "Remove Mem0 conversational-memory integration",
+        "body": "### Removed\n- The optional Mem0 shadow integration is gone: no memory provider, shadow coordinator, evaluation CLI, account-deletion fence, or memory env vars.\n- Chat turns no longer record anything to external memory; docs point to stored knowledge and the deterministic graph instead.",
+        "pr": 905,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/905"
+      },
+      {
+        "type": "chore",
+        "title": "Remove built-in embedding inference and semantic rescue",
+        "body": "### Removed\n- Built-in embedding inference and semantic-rescue reranking are gone: retrieval is deterministic full-text search, and no model calls happen on reads.\n- Removed the embedding settings, capability probe, hybrid benchmark path, and the worker embedding writer. Stored vectors from earlier versions are ignored and cleaned by existing metadata maintenance.",
+        "pr": 907,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/907"
+      },
+      {
+        "type": "chore",
+        "title": "Remove server-side agentic chat runtime and API",
+        "body": "### Removed\n- The built-in agentic chat runtime is gone from the server: no more /api/chat routes, turn reconciliation, model routing, HITL approvals, or chat tool execution.\n- Chat history tables stay untouched in this step and will be archived and dropped in a dedicated migration. The chat UI shell will be removed separately.",
+        "pr": 909,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/909"
+      },
+      {
+        "type": "chore",
+        "title": "Remove model-provider layer, model config and cost UI",
+        "body": "### Removed\n- The model-provider layer is gone: no OpenRouter client, model defaults, capability probes, admin model catalog, or cost dashboard.\n- Setup and onboarding complete with instance preferences only; no provider key, model selection, or compatibility checks.\n- Model settings keys stay readable for existing installs until the ingestion cleanup drops them.",
+        "pr": 911,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/911"
+      },
+      {
+        "type": "chore",
+        "title": "Remove worker Brain model extraction and compilation scheduling",
+        "body": "### Removed\n- The worker no longer runs model-based Brain extraction: no grounded entity/claim extraction, no compilation dispatch, no brain queue in the enrichment round-robin.\n- Deterministic graph indexing, reindex repair, and stored evidence are untouched.",
+        "pr": 913,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/913"
+      },
+      {
+        "type": "chore",
+        "title": "Remove capture, auto-generation, research and saved-media paths",
+        "body": "### Removed\n- Capture and ingestion entrypoints are gone: jobs and upload routes, saved media, web share target, platform cookies, automations, research artifacts, and enrichment CRUD, on REST and MCP.\n- No more automatic titles, summaries, tags, flows, folders, or research: generation endpoints, background enrichment, and provider-backed helpers are removed. Stored content, revisions, and graph evidence stay untouched.\n- Capture and chat UI is gone too: queue, job detail, downloads, automations, artifacts, platform accounts, and chat pages now redirect to the library; unknown /api/* paths fail closed with 404 instead of serving the SPA shell.",
+        "pr": 915,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/915"
+      },
+      {
+        "type": "chore",
+        "title": "Remove the worker service and its pipeline",
+        "body": "### Removed\n- The Python worker is gone: no more capture pipeline, transcription, model calls, or enrichment scheduling in a separate service.\n- Retained maintenance (knowledge deletions) runs in the web process with leases and retry budget; startup drain and interval recover pending work after restart.\n- Docker Compose, the combined image, CI, quality gates, and branch protection no longer build, test, or require the worker.",
+        "pr": 917,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/917"
+      },
+      {
+        "type": "chore",
+        "title": "Drop retired Product 2 tables with chat archive policy",
+        "body": "### Removed\n- Forward migration drops retired Product 2 tables and enums: conversations, chat turns/messages/approvals/leases, cost events, AI capability checks, automations, research artifacts, and memory shadow state.\n- Chat history and cost records are archived first via scripts/export-chat-archive.sh (documented policy; derived/operational rows are intentionally not archived).",
+        "pr": 919,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/919"
+      },
+      {
+        "type": "chore",
+        "title": "Drop unused AI, provider, and 3D packages",
+        "body": "### Removed\n- Unused runtime dependencies are gone: the `ai` SDK, the OpenRouter AI SDK provider, and `three` (kept only as a transitive dependency of the graph renderer).",
+        "pr": 921,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/921"
+      },
+      {
+        "type": "chore",
+        "title": "Remove browser extension capture surface",
+        "body": "### Removed\n- The Chromium extension (platform cookie capture, job submission and tracking) is gone, with its tests, packaging, and CI/docs references.\n- The extension download page, version endpoint, and bundled ZIP are removed; remaining references redirect to the library.",
+        "pr": 924,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/924"
+      },
+      {
+        "type": "feat",
+        "title": "Versioned prepared-content ingestion with idempotency",
+        "body": "### Added\n- Prepared-content contract v1 for notes over MCP (`voxen_create_note` + `voxen_import_notes` batch max 20, per-item outcomes) and HTTP `POST /api/notes` (duplicate returns original with `duplicate:true`; HTTP 200 vs 201).\n- Workspace-scoped idempotency via `PreparedIngestKey` with contract version validation and race-safe claim.",
+        "pr": 926,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/926"
+      },
+      {
+        "type": "chore",
+        "title": "Remove proxy-agent tunnel service and admin surface",
+        "body": "### Removed\n- The residential proxy-agent tunnel service is gone: dedicated image, chisel server, WebSocket tunnel proxy, admin token/status UI, and request settings.\n- Orphan proxy settings are cleaned by forward migration; removed admin routes fail closed with 404.",
+        "pr": 928,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/928"
+      },
+      {
+        "type": "chore",
+        "title": "Prepared-content contract docs and MCP guidance",
+        "body": "### Added\n- Documented prepared-content contract v1 in MCP docs (PT/EN): idempotency, batch import, HTTP 200/201 parity, budgets/bulk path.\n- Fixed MCP tool catalog counts (37 tools: 29 READ, 8 WRITE).",
+        "pr": 930,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/930"
+      },
+      {
+        "type": "chore",
+        "title": "Remove dead Product 2 i18n strings",
+        "body": "### Removed\n- Deleted ~162 dead PT/EN copy keys for removed Product 2 surfaces (provider setup, model selection, chat UI, cost dashboard, transcription requests, proxy agent).\n- Kept `chat.status.*` keys still used by shared chat-status mapping.",
+        "pr": 932,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/932"
+      },
+      {
+        "type": "feat",
+        "title": "Validated search filters with deterministic ordering",
+        "body": "### Added\n- Validated search filters (source, language, dates, tags, folder, documents, source types, archived) over HTTP/MCP with explicit failures.\n- Deterministic ordering (score DESC, identity ASC) and owner/status isolation; trash never included.",
+        "pr": 934,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/934"
+      },
+      {
+        "type": "feat",
+        "title": "Bounded version-aware reads with explicit errors",
+        "body": "### Added\n- Narrow transcript reads use a version-aware bounded cache (owner + document + revision, LRU 50 entries/8 MiB) instead of always re-reading storage.\n- Explicit read failures: NOT_FOUND, UNAVAILABLE_SOURCE, STALE_REVISION (with current revision); no fabricated fallback content.",
+        "pr": 936,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/936"
+      },
+      {
+        "type": "chore",
+        "title": "Remove dead chat-status module and stale product-2 docs",
+        "body": "### Removed\n- Deleted the unused chat-status key mapper and its test, plus the retired chat screenshot asset.\n- Rewrote stale product descriptions (README, CLAUDE.md, transcript-format docs) to the knowledge-base-only boundary; removed the proxy-agent troubleshooting section leftovers.",
+        "pr": 938,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/938"
+      },
+      {
+        "type": "feat",
+        "title": "Real Postgres/storage/MCP retrieval benchmark",
+        "body": "### Added\n- Reproducible retrieval benchmark against Postgres FTS + storage + MCP round trips (synonym, informal, long, multi-source, conflicting, no-evidence cases) with p50/p95/p99 latency and output-size budgets.",
+        "pr": 940,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/940"
+      },
+      {
+        "type": "chore",
+        "title": "Cancel outstanding Product 2 jobs and remove dead AI library UI",
+        "body": "### Removed\n- Dead library AI actions (organize with AI, regenerate titles, generate tags) that called removed Product 2 routes, plus their orphan i18n copy.\n- Outstanding Product 2 jobs (QUEUED/RUNNING of removed types) are terminally cancelled by forward migration; retained DELETE_KNOWLEDGE work and finished jobs are untouched.",
+        "pr": 942,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/942"
+      },
+      {
+        "type": "feat",
+        "title": "Backup/restore preservation checks",
+        "body": "### Added\n- Contract test proving a library slice (transcript + canonical markdown + note + revisions + anchors + tags) round-trips through export, delete, and re-import with stable IDs, links, versions, and checksums.",
+        "pr": 944,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/944"
+      },
+      {
+        "type": "feat",
+        "title": "Generic prepared-document metadata on notes",
+        "body": "### Added\n- Notes accept generic external-document provenance (`language`, `author`, `source_url`, `published_at`) over MCP and HTTP, stored without fabricated media values and preserved across revisions, retries, and legacy rows.",
+        "pr": 946,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/946"
+      },
+      {
+        "type": "fix",
+        "title": "Patch Node.js and Bun Brotli runtimes (CVE-2026-111497)",
+        "body": "### Fixed\n- Pinned Node.js to 22.23.4 and Bun to 1.4.4 across Docker build/runtime stages, CI jobs, and supported-version floors.\n- Web image now copies Node.js from the pinned builder stage instead of the floating Alpine package.\n- Added a static regression test so older runtime lines fail fast.",
+        "pr": 948,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/948"
+      },
+      {
+        "type": "chore",
+        "title": "EARS spec for atomic publication and reusable results",
+        "body": "### Added\n- Spec 217 defining atomic publication, reusable continuation, ranked/enumeration coverage, discovery catalog, and structural-context work for retrieval.",
+        "pr": 950,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/950"
+      },
+      {
+        "type": "chore",
+        "title": "EARS spec for native agent setup and Impeccable",
+        "body": "### Added\n- Spec 218 defining unified policy, native Codex/Claude configuration, Impeccable installation, adopted workflows, and verifiable roles.",
+        "pr": 951,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/951"
+      },
+      {
+        "type": "feat",
+        "title": "Explicit truncation on ranked search",
+        "body": "### Added\n- Ranked MCP search tools return an explicit `truncated` flag computed with a take+1 probe, keeping deterministic ordering; docs state that a full page never implies complete enumeration.",
+        "pr": 955,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/955"
+      },
+      {
+        "type": "chore",
+        "title": "Unify agent policy and read-only reviewer role",
+        "body": "### Fixed\n- Single authorization rule: dev merges after independent review + green CI; only main releases wait for the owner.\n- Code reviewer is now read-only with explicit verdicts and current architecture; spec author points at real docs.",
+        "pr": 956,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/956"
+      },
+      {
+        "type": "feat",
+        "title": "Bounded reuse of expensive search results",
+        "body": "### Added\n- Continuation pages of ranked search reuse the prepared result within TTL/entry/byte limits with per-document version revalidation; cross-owner, altered-argument, expired, or changed content fails closed with restart guidance. No contract migration: same cursors and envelopes.",
+        "pr": 959,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/959"
+      },
+      {
+        "type": "chore",
+        "title": "Native Codex config and roles",
+        "body": "### Added\n- Project `.codex/config.toml` (concurrency bounds only; no provider/auth/telemetry) plus explicit `implementer` and read-only `code-reviewer` native roles with pinned model/effort.\n- `scripts/native-agent-config.test.mjs` validates the native contract; `AGENTS.md` distinguishes native config from the `.agents` mirror; setup docs cover `.codex/`.",
+        "pr": 960,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/960"
+      },
+      {
+        "type": "feat",
+        "title": "Section context in narrow reads",
+        "body": "### Added\n- Narrow reads (`voxen_read_lines`, `voxen_read_timespan`, `voxen_expand_context`) return the enclosing section (index navigable via `voxen_read_section`) while quoted lines stay unchanged.",
+        "pr": 962,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/962"
+      },
+      {
+        "type": "feat",
+        "title": "Deterministic discovery catalog",
+        "body": "### Added\n- New `voxen_discover` MCP tool: name/topic/collection lookup over indexed metadata with deterministic ordering, producer provenance, and explicit truncation (catalog now 38 tools: 30 READ + 8 WRITE).",
+        "pr": 965,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/965"
+      },
+      {
+        "type": "chore",
+        "title": "Adopted test-audit and anti-slop workflows",
+        "body": "### Added\n- Native `test-audit` and `anti-slop` skills with explicit triggers, boundaries, and evidence rules, mirrored to `.agents/` and covered by `scripts/adopted-workflows.test.mjs`.",
+        "pr": 967,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/967"
+      },
+      {
+        "type": "feat",
+        "title": "Title-weighted transcript search",
+        "body": "### Fixed\n\n- Transcript FTS now indexes titles with weight A (body weight B, same as notes), so title-only terms retrieve their document first; snippets and deterministic ordering unchanged.",
+        "pr": 969,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/969"
+      },
+      {
+        "type": "feat",
+        "title": "Tag-weighted transcript search",
+        "body": "### Fixed\n\n- Transcript FTS now indexes tag names with body weight, so tag-only terms retrieve their documents; linking/unlinking a tag refreshes the parent row. Ranking of existing title/body matches is preserved.",
+        "pr": 971,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/971"
+      },
+      {
+        "type": "chore",
+        "title": "Adopted issue-plan and debug workflows",
+        "body": "### Added\n- Native `issue-plan` and `debug` skills with triggers, boundaries, and evidence rules, mirrored to `.agents/` and covered by `scripts/adopted-workflows.test.mjs`.",
+        "pr": 973,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/973"
+      },
+      {
+        "type": "feat",
+        "title": "Explicit truncation on within-document search",
+        "body": "### Added\n- `voxen_search_note_content` and `voxen_search_transcript_content` (plus the HTTP search endpoints) return an explicit `truncated` flag computed with a limit+1 probe; a full page never implies complete enumeration of occurrences.",
+        "pr": 975,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/975"
+      },
+      {
+        "type": "chore",
+        "title": "Adopted security-audit workflow",
+        "body": "### Added\n- Native `security-audit` skill with explicit scope/coverage contract, sanitized findings, and independent verification, mirrored to `.agents/` and covered by `scripts/adopted-workflows.test.mjs`.",
+        "pr": 977,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/977"
+      },
+      {
+        "type": "feat",
+        "title": "Folder-weighted transcript search",
+        "body": "### Fixed\n\n- Transcript FTS now indexes parent folder names with weight B, like tags and body; collection renames and moves refresh the index. Folder-only terms retrieve their documents first.",
+        "pr": 979,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/979"
+      },
+      {
+        "type": "feat",
+        "title": "Explicit enumeration completion on list tools",
+        "body": "### Added\n- List tools (`voxen_list_transcripts`, `voxen_list_notes`, `voxen_list_note_revisions`, `voxen_list_transcript_corrections`) return an explicit `hasMore`; `false` with a null cursor means complete enumeration of the defined set.",
+        "pr": 981,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/981"
+      },
+      {
+        "type": "feat",
+        "title": "Explicit truncation on related documents",
+        "body": "### Added\n- `voxen_related` returns an explicit `truncated` flag over the fused graph + FTS candidate set; a full page never implies complete enumeration.",
+        "pr": 983,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/983"
+      },
+      {
+        "type": "feat",
+        "title": "Explicit truncation on brain navigation tools",
+        "body": "### Added\n- `voxen_brain_search`, `voxen_brain_neighbors`, `voxen_brain_sources`, `voxen_brain_hubs` and `voxen_brain_timeline` return an explicit `truncated` flag; `false` means complete enumeration of the queried set.",
+        "pr": 985,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/985"
+      },
+      {
+        "type": "feat",
+        "title": "Explicit truncation on outline and expand context",
+        "body": "### Added\n- `voxen_outline` and `voxen_expand_context` return an explicit `truncated` flag (outline cuts at 300 sections, reads at 200 lines); `false` means a complete page with no cap cut.",
+        "pr": 987,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/987"
+      },
+      {
+        "type": "chore",
+        "title": "Read-only agent doctor diagnostics",
+        "body": "### Added\n- `scripts/agent-doctor.mjs` reports declared agent configuration with effective/observed states as explicitly unverified, plus a sanitized `--json`/`--strict` contract covered by tests.",
+        "pr": 989,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/989"
+      },
+      {
+        "type": "chore",
+        "title": "Security-audit verdict fixtures",
+        "body": "### Added\n- Sanitized `security-audit` fixtures for confirmed, refuted, missing-evidence, partial-inventory, and zero-findings-unverified classes, mirrored to `.agents/` and covered by `scripts/security-audit-fixtures.test.mjs`.",
+        "pr": 991,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/991"
+      },
+      {
+        "type": "feat",
+        "title": "Heading recall without schema change",
+        "body": "### Fixed\n- Proved heading-only terms are retrievable at body weight through the real plain-text path; a title-like boost for headings stays explicitly deferred without a measured benefit and without a new column.",
+        "pr": 993,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/993"
+      },
+      {
+        "type": "chore",
+        "title": "Adopted browser-validation workflow",
+        "body": "### Added\n- Native `browser-validation` skill with triggers, boundaries, and evidence rules, mirrored to `.agents/` and covered by `scripts/adopted-workflows.test.mjs`.",
+        "pr": 995,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/995"
+      },
+      {
+        "type": "chore",
+        "title": "Agent permission guard contract",
+        "body": "### Added\n- `scripts/agent-permissions.test.mjs` locks the `.claude/settings.json` permission contract: no blanket shell/escalation, destructive git and supply-chain ops stay denied, no destructive gh scopes or credential paths in allow.",
+        "pr": 997,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/997"
+      },
+      {
+        "type": "chore",
+        "title": "Explicit role and review-route matrix",
+        "body": "### Added\n- `AGENTS.md` documents the versioned role/review-route matrix (orchestrator, Codex implementer/reviewer pins, auditors, visual-only rule, Claude-authored fallback route), locked by `scripts/role-matrix.test.mjs`.",
+        "pr": 999,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/999"
+      },
+      {
+        "type": "chore",
+        "title": "Doctor reports declared hooks coverage",
+        "body": "### Added\n- `agent-doctor` now reports declared project hooks (events, secret-like commands) while keeping effective/observed states explicitly unverified; hook mapping against tools the client emits stays a documented client-side check.",
+        "pr": 1001,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1001"
+      },
+      {
+        "type": "feat",
+        "title": "Benchmark measures continuation reuse",
+        "body": "### Added\n- Retrieval benchmark now measures page-2 continuation via `content_cursor`, proving the page is served from the prepared result (same checksum) within the MCP latency budget.",
+        "pr": 1003,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1003"
+      },
+      {
+        "type": "chore",
+        "title": "Guard agent tooling stdlib-only contract",
+        "body": "### Added\n- `scripts/agent-stdlib-only.test.mjs` locks agent tooling to stdlib plus relative imports with no model-provider configuration, keeping transient agent tooling out of the application runtime.",
+        "pr": 1005,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1005"
+      },
+      {
+        "type": "chore",
+        "title": "Harden stdlib guard against dynamic loading",
+        "body": "### Fixed\n- `agent-stdlib-only` guard now also rejects `require`, dynamic `import`, and re-exports from unlisted modules in agent tooling.",
+        "pr": 1007,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1007"
+      },
+      {
+        "type": "feat",
+        "title": "Benchmark reports resource usage",
+        "body": "### Added\n- Retrieval benchmark now reports heap/rss and database bytes alongside latencies, without failure thresholds on resource figures.",
+        "pr": 1009,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1009"
+      },
+      {
+        "type": "chore",
+        "title": "EARS spec for the knowledge-workspace UI port",
+        "body": "### Added\n- Spec 219 defining the edge-to-edge shell, open reading sections, and tab-free graph port with verified reference integrity and porting boundary.",
+        "pr": 1011,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1011"
+      },
+      {
+        "type": "feat",
+        "title": "Single-interface shell without mode selector",
+        "body": "### Removed\n- Classic/focused interface selector UI and provider (single edge-to-edge interface; persisted preference untouched).\n- Collapsed icon rail and sidebar spacer in favor of a stationary sidebar covered by the moving page surface.\n\n### Fixed\n- Page surface now covers/reveals the sidebar with the documented 16px left connection and 480ms transition.",
+        "pr": 1013,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1013"
+      },
+      {
+        "type": "feat",
+        "title": "Persistent header with appearance and account controls",
+        "body": "### Added\n- Desktop/mobile header is now a persistent row with section context, sidebar open control (with focus transfer), separate appearance menu (light/dark shortcut + 4-theme swatches) and account menu.\n- New `toggle-group` and `icon-button` primitives on `@base-ui/react` (pinned 1.9.0; lockfile updated).",
+        "pr": 1015,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1015"
+      },
+      {
+        "type": "feat",
+        "title": "Shared controls, overlay motion and direct library search",
+        "body": "### Changed\n- Shared controls use consistent radii, danger tokens, and open/close overlay motion (220ms in / 160ms out) with reduced-motion support; sidebar icons stay static during layout changes.\n- Library search is direct, without the icon-tile header card.",
+        "pr": 1017,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1017"
+      },
+      {
+        "type": "feat",
+        "title": "Measured graph labels and stable refresh identity",
+        "body": "### Added\n- Canvas labels resolve collisions with measured per-frame text rectangles (4-side placement, deterministic tie-breaks) instead of truncation alone; hover boxes are measured and viewport-clamped.\n- Graph topology key is order-invariant, so equivalent server responses keep camera/node identity instead of refitting.",
+        "pr": 1019,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1019"
+      },
+      {
+        "type": "feat",
+        "title": "Graph labels wired with per-frame collision handling",
+        "body": "### Added\n- Full-graph page wires the measured label renderer into Sigma (defaultDrawNodeLabel + beforeRender reset + afterRender flush with obstacles and reserved controls).",
+        "pr": 1019,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1019"
+      },
+      {
+        "type": "feat",
+        "title": "Unified 2D canvas shared by full graph and local views",
+        "body": "### Added\n- Shared `KnowledgeGraphCanvas` component (Sigma 2D with measured labels, framed camera, resize repaint, zoom/viewport controls, SVG fallback) replacing the inline full-page canvas; page mounts it instead of duplicating orchestration.\n- Canvas split into `knowledge-graph-canvas`, `graph-canvas-controls` and `graph-fallback-svg` so each file stays within the quality-gate size budget.\n- `graph.focusSelection` and `graph.zoomLevel` labels (PT/EN) for the viewport controls.",
+        "pr": 1021,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1021"
+      },
+      {
+        "type": "feat",
+        "title": "Local transcript graph on the shared canvas with combobox search",
+        "body": "### Added\n- Transcript knowledge graph renders through the shared `KnowledgeGraphCanvas` (measured labels, framed camera, SVG fallback) with container-query workspace (map + scroll-bounded inspector) instead of the inline SVG and tab strip; scope switches through a labeled `Select`.\n- Server-side graph search is a Base UI `Combobox` (auto-highlight, empty state, translated node types) with the same test hooks and focus-clear action; popup motion (`base-popup`) lives in `overlay.css`.\n- New `graph-containers.css` holds local/global workspace containers; new `local-graph-contract` test pins the structure.",
+        "pr": 1023,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1023"
+      },
+      {
+        "type": "feat",
+        "title": "Open reading sections with preserved note drafts",
+        "body": "### Changed\n- Prepared transcript content renders on an open `75ch` reading surface instead of inside a card; the local graph remounts per transcript.\n- The linked-note composer hides via `hidden` (DOM preserved, draft kept) with an explicit toggle, opens on text annotation, and resets per transcript; the notes list scrolls within a bounded pane.",
+        "pr": 1025,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1025"
+      },
+      {
+        "type": "feat",
+        "title": "Integrated visual and accessibility verification",
+        "body": "### Added\n- `visual-verification-contract` test pins the acceptance matrix in-repo: four readable theme palettes, zero-duration camera motion under reduced motion, 680/720 container breakpoints with coarse-pointer sizing, labeled viewport controls, keyboard-operable WebGL fallback with 2D fallback chain, and no Product 2 dependencies.\n- Local graph status coverage pinned: every compilation state plus truncated and empty states without hiding materialized data.",
+        "pr": 1027,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1027"
+      },
+      {
+        "type": "fix",
+        "title": "Provide Tooltip context at the shell and verify the workspace rendered",
+        "body": "### Fixed\n- Mounted `TooltipProvider` at the shell so header appearance controls, sidebar toggle, graph viewport controls and combobox search tooltips resolve instead of crashing authenticated pages.\n\n### Added\n- Rendered verification: updated local-graph flow to the new UI, plus viewport (320–2560), four-theme, keyboard, reduced-motion and WebGL-fallback specs with screenshots; storage-backed fixtures and a strictness fix for the corrections history assertion.",
+        "pr": 1029,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1029"
+      },
+      {
+        "type": "chore",
+        "title": "Touch coverage in the rendered visual matrix",
+        "body": "### Added\n- Touch-tap coverage on coarse pointers in the rendered workspace matrix (selection via tap with screenshot evidence).",
+        "pr": 1031,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1031"
+      },
+      {
+        "type": "chore",
+        "title": "Link capture with cloud AI is now planned in spec 220",
+        "body": "Voxen's scope now includes capturing links (web, YouTube, TikTok, Instagram, X, uploads and the PWA share target) and interpreting them with the AI provider you configure (OpenAI, Anthropic, OpenRouter or xAI). This change records the design and project rules; the feature ships in the next releases. The knowledge base keeps working without any provider key.",
+        "pr": 1034,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1034",
+        "translations": {
+          "en": {
+            "title": "Link capture with cloud AI is now planned in spec 220",
+            "body": "Voxen's scope now includes capturing links (web, YouTube, TikTok, Instagram, X, uploads and the PWA share target) and interpreting them with the AI provider you configure (OpenAI, Anthropic, OpenRouter or xAI). This change records the design and project rules; the feature ships in the next releases. The knowledge base keeps working without any provider key."
+          },
+          "pt-BR": {
+            "title": "Captura de links com IA na nuvem agora está planejada na spec 220",
+            "body": "O escopo da Voxen agora inclui capturar links (web, YouTube, TikTok, Instagram, X, uploads e compartilhamento pelo PWA) e interpretá-los com o provedor de IA que você configurar (OpenAI, Anthropic, OpenRouter ou xAI). Esta mudança registra o desenho e as regras do projeto; a funcionalidade chega nas próximas versões. A base continua funcionando sem nenhuma chave de provedor."
+          }
+        }
+      },
+      {
+        "type": "infra",
+        "title": "New capture worker container for link capture",
+        "body": "Voxen now ships a `capture-worker` service that downloads and extracts content from web pages, YouTube, TikTok, Instagram, X posts and uploaded files. It runs isolated: it holds no encryption key, no AI provider keys and no database access, and every outbound request goes through a built-in egress filter that blocks private and internal addresses. `make ensure-env` generates its access token. The capture screens that use it arrive in a later release; the knowledge base keeps working without it.",
+        "pr": 1037,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1037",
+        "translations": {
+          "en": {
+            "title": "New capture worker container for link capture",
+            "body": "Voxen now ships a `capture-worker` service that downloads and extracts content from web pages, YouTube, TikTok, Instagram, X posts and uploaded files. It runs isolated: it holds no encryption key, no AI provider keys and no database access, and every outbound request goes through a built-in egress filter that blocks private and internal addresses. `make ensure-env` generates its access token. The capture screens that use it arrive in a later release; the knowledge base keeps working without it."
+          },
+          "pt-BR": {
+            "title": "Novo container de captura para links",
+            "body": "A Voxen agora inclui o serviço `capture-worker`, que baixa e extrai o conteúdo de páginas web, YouTube, TikTok, Instagram, posts do X e arquivos enviados. Ele roda isolado: não guarda chave de criptografia, chaves de provedores de IA nem acesso ao banco, e toda requisição de saída passa por um filtro embutido que bloqueia endereços privados e internos. O `make ensure-env` gera o token de acesso. As telas de captura que usam o serviço chegam numa próxima versão; a base continua funcionando sem ele."
+          }
+        }
+      },
+      {
+        "type": "feat",
+        "title": "Configure your own AI providers in Account → AI providers",
+        "body": "A new **AI providers** page under your account lets you add API keys for OpenAI, Anthropic, OpenRouter and xAI. Each key is checked with the provider when you save it, stored encrypted on your server, and never shown again — only its last four characters appear. You then pick a model for each role (fast, standard, vision and speech-to-text) from a curated list with estimated prices; saving your first valid key fills these roles automatically. Anthropic has no speech-to-text, so transcription needs OpenAI, xAI or OpenRouter. These keys will power link capture in an upcoming release; the knowledge base keeps working without any of them.",
+        "pr": 1036,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1036",
+        "translations": {
+          "en": {
+            "title": "Configure your own AI providers in Account → AI providers",
+            "body": "A new **AI providers** page under your account lets you add API keys for OpenAI, Anthropic, OpenRouter and xAI. Each key is checked with the provider when you save it, stored encrypted on your server, and never shown again — only its last four characters appear. You then pick a model for each role (fast, standard, vision and speech-to-text) from a curated list with estimated prices; saving your first valid key fills these roles automatically. Anthropic has no speech-to-text, so transcription needs OpenAI, xAI or OpenRouter. These keys will power link capture in an upcoming release; the knowledge base keeps working without any of them."
+          },
+          "pt-BR": {
+            "title": "Configure seus provedores de IA em Conta → Provedores de IA",
+            "body": "A nova página **Provedores de IA**, na sua conta, permite adicionar chaves de API da OpenAI, Anthropic, OpenRouter e xAI. Cada chave é verificada com o provedor ao salvar, fica cifrada no seu servidor e nunca é exibida de novo — só os quatro últimos caracteres aparecem. Depois você escolhe o modelo de cada papel (rápido, padrão, visão e transcrição) numa lista curada com preços estimados; a primeira chave válida já preenche esses papéis. A Anthropic não oferece transcrição, então ela exige OpenAI, xAI ou OpenRouter. Essas chaves vão alimentar a captura de links numa próxima versão; a base de conhecimento continua funcionando sem nenhuma delas."
+          }
+        }
+      },
+      {
+        "type": "security",
+        "title": "The capture worker image no longer ships setuid binaries",
+        "body": "The capture worker image removes every setuid and setgid bit at build time, so deployments that cannot set `no-new-privileges` or drop capabilities (such as Easypanel or Openship) still have no privilege-escalation path inside the container.",
+        "pr": 1039,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1039",
+        "translations": {
+          "en": {
+            "title": "The capture worker image no longer ships setuid binaries",
+            "body": "The capture worker image removes every setuid and setgid bit at build time, so deployments that cannot set `no-new-privileges` or drop capabilities (such as Easypanel or Openship) still have no privilege-escalation path inside the container."
+          },
+          "pt-BR": {
+            "title": "A imagem do worker de captura não traz mais binários setuid",
+            "body": "A imagem do worker de captura remove todos os bits setuid e setgid no build, então deploys que não conseguem aplicar `no-new-privileges` nem remover capabilities (como Easypanel ou Openship) continuam sem caminho de escalada de privilégio dentro do container."
+          }
+        }
+      },
+      {
+        "type": "feat",
+        "title": "Captured links become finished documents",
+        "body": "Voxen can now capture a link or uploaded file in the background: it takes captions, post or page text first, transcribes audio only when no text exists, describes images when the text is short, and publishes a searchable document with summary, key points, and tags using your configured AI provider. Captures retry transient failures, survive restarts, can be cancelled, retried, or reprocessed, and end with a clear reason and next step when a platform blocks access.",
+        "pr": 1042,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1042",
+        "translations": {
+          "en": {
+            "title": "Captured links become finished documents",
+            "body": "Voxen can now capture a link or uploaded file in the background: it takes captions, post or page text first, transcribes audio only when no text exists, describes images when the text is short, and publishes a searchable document with summary, key points, and tags using your configured AI provider. Captures retry transient failures, survive restarts, can be cancelled, retried, or reprocessed, and end with a clear reason and next step when a platform blocks access."
+          },
+          "pt-BR": {
+            "title": "Links capturados viram documentos prontos",
+            "body": "A Voxen agora captura um link ou arquivo em segundo plano: usa primeiro legendas, texto do post ou da página, transcreve o áudio só quando não há texto, descreve imagens quando o texto é curto e publica um documento pesquisável com resumo, pontos-chave e tags usando o provedor de IA que você configurou. As capturas repetem falhas passageiras, sobrevivem a reinícios, podem ser canceladas, repetidas ou reprocessadas e terminam com um motivo claro e o próximo passo quando a plataforma bloqueia o acesso."
+          }
+        }
+      },
+      {
+        "type": "feat",
+        "title": "Capture links from the library, the capture page, or your phone",
+        "body": "Paste a link or drop a file in the new capture bar on the library or on the Capture page, and follow each capture live with its current step and progress. Finished captures link to the new document with its method, model, and cost; failed ones explain why and offer the next step: try again, upload the file instead, or configure your AI providers. Sharing a link or file to the installed app on your phone now starts a capture too, and documents captured from a link can be reprocessed from their page.",
+        "pr": 1044,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1044",
+        "translations": {
+          "en": {
+            "title": "Capture links from the library, the capture page, or your phone",
+            "body": "Paste a link or drop a file in the new capture bar on the library or on the Capture page, and follow each capture live with its current step and progress. Finished captures link to the new document with its method, model, and cost; failed ones explain why and offer the next step: try again, upload the file instead, or configure your AI providers. Sharing a link or file to the installed app on your phone now starts a capture too, and documents captured from a link can be reprocessed from their page."
+          },
+          "pt-BR": {
+            "title": "Capture links pela biblioteca, pela página de captura ou pelo celular",
+            "body": "Cole um link ou solte um arquivo na nova barra de captura da biblioteca ou na página Capturar e acompanhe cada captura ao vivo, com a etapa atual e o progresso. Capturas concluídas levam ao documento novo com método, modelo e custo; as que falham explicam o motivo e oferecem o próximo passo: tentar de novo, enviar o arquivo ou configurar os provedores de IA. Compartilhar um link ou arquivo com o app instalado no celular também inicia uma captura, e documentos capturados de um link podem ser reprocessados pela própria página."
+          }
+        }
+      },
+      {
+        "type": "chore",
+        "title": "Capture v2 planned: Gemini, provider fallback, local STT, full video and comments",
+        "body": "Spec 221 extends link capture: Gemini joins as a provider, each AI role gets an ordered fallback chain, an optional local speech-to-text service is allowed, videos are always transcribed and their frames analyzed, and the top 50 comments are captured. The features ship in the next releases.",
+        "pr": 1046,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1046",
+        "translations": {
+          "en": {
+            "title": "Capture v2 planned: Gemini, provider fallback, local STT, full video and comments",
+            "body": "Spec 221 extends link capture: Gemini joins as a provider, each AI role gets an ordered fallback chain, an optional local speech-to-text service is allowed, videos are always transcribed and their frames analyzed, and the top 50 comments are captured. The features ship in the next releases."
+          },
+          "pt-BR": {
+            "title": "Captura v2 planejada: Gemini, fallback de provedores, STT local, vídeo completo e comentários",
+            "body": "A spec 221 amplia a captura de links: o Gemini entra como provedor, cada função de IA ganha uma cadeia de fallback ordenada, um serviço local opcional de transcrição é permitido, vídeos passam a ser sempre transcritos com frames analisados e os 50 comentários mais relevantes são capturados. As funcionalidades chegam nas próximas versões."
+          }
+        }
+      },
+      {
+        "type": "feat",
+        "title": "Capture worker returns comments, video keyframes and WAV audio",
+        "body": "The capture worker now returns up to 50 top-level comments for YouTube,\nTikTok and Instagram links (most liked first; X posts have none because\nreplies require sign-in) and reports whether a link has video. A new\n`/v1/frames` endpoint extracts up to 4 keyframes from a small video stream so\nvideos can be analyzed visually, and audio can be requested as 16 kHz WAV for\nthe optional local speech-to-text service. Comment failures never fail a\ncapture.",
+        "pr": 1048,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1048",
+        "translations": {
+          "en": {
+            "title": "Capture worker returns comments, video keyframes and WAV audio",
+            "body": "The capture worker now returns up to 50 top-level comments for YouTube,\nTikTok and Instagram links (most liked first; X posts have none because\nreplies require sign-in) and reports whether a link has video. A new\n`/v1/frames` endpoint extracts up to 4 keyframes from a small video stream so\nvideos can be analyzed visually, and audio can be requested as 16 kHz WAV for\nthe optional local speech-to-text service. Comment failures never fail a\ncapture."
+          },
+          "pt-BR": {
+            "title": "Worker de captura retorna comentários, quadros de vídeo e áudio WAV",
+            "body": "O worker de captura agora retorna até 50 comentários principais de links do\nYouTube, TikTok e Instagram (os mais curtidos primeiro; posts do X não têm\ncomentários porque as respostas exigem login) e informa se o link tem vídeo.\nUm novo endpoint `/v1/frames` extrai até 4 quadros-chave de um stream de vídeo\npequeno para a análise visual dos vídeos, e o áudio pode ser pedido em WAV de\n16 kHz para o serviço opcional de transcrição local. Falhas ao buscar\ncomentários nunca derrubam a captura."
+          }
+        }
+      },
+      {
+        "type": "feat",
+        "title": "Optional local speech-to-text sidecar",
+        "body": "Self-hosted installs can now run an optional `stt-local` container that\ntranscribes speech on the server's own CPU with NVIDIA Parakeet TDT 0.6B v3,\nwithout any provider key and without sending audio to the internet. Enable it\nwith the `stt-local` Compose profile and set `STT_LOCAL_URL`; it runs on an\ninternal-only network reachable by the web app alone (under Docker Compose),\nkeeps about 2.5 GB of RAM resident once used and handles one transcription at\na time. The web app starts using it with the upcoming `local` STT provider;\nenabling the profile recreates `web` on the next `up`. Voxen keeps working\nwithout it.",
+        "pr": 1050,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1050",
+        "translations": {
+          "en": {
+            "title": "Optional local speech-to-text sidecar",
+            "body": "Self-hosted installs can now run an optional `stt-local` container that\ntranscribes speech on the server's own CPU with NVIDIA Parakeet TDT 0.6B v3,\nwithout any provider key and without sending audio to the internet. Enable it\nwith the `stt-local` Compose profile and set `STT_LOCAL_URL`; it runs on an\ninternal-only network reachable by the web app alone (under Docker Compose),\nkeeps about 2.5 GB of RAM resident once used and handles one transcription at\na time. The web app starts using it with the upcoming `local` STT provider;\nenabling the profile recreates `web` on the next `up`. Voxen keeps working\nwithout it."
+          },
+          "pt-BR": {
+            "title": "Transcrição de fala local opcional",
+            "body": "Instalações self-hosted agora podem rodar um container opcional `stt-local` que\ntranscreve fala na própria CPU do servidor com o NVIDIA Parakeet TDT 0.6B v3,\nsem chave de provedor e sem enviar áudio para a internet. Ative com o profile\n`stt-local` do Compose e defina `STT_LOCAL_URL`; ele roda numa rede só interna,\nacessível apenas pelo app web (no Docker Compose), mantém cerca de 2,5 GB de RAM\nresidentes depois de usado e processa uma transcrição por vez. O app web passa\na usá-lo com o próximo provedor `local` de STT; ativar o profile recria o `web`\nno próximo `up`. A Voxen continua funcionando sem ele."
+          }
+        }
+      },
+      {
+        "type": "feat",
+        "title": "Gemini provider, per-role model fallback and reasoning effort",
+        "body": "Google Gemini joins the AI providers for text, vision and speech-to-text (Gemini 3.5 Flash-Lite, 3.8 Flash and 3.5 Transcribe), with a notice that free-tier keys may let Google use submitted content. Each role now keeps an ordered list of up to four models: when one fails (auth, quota, rate limit, timeout, retired model), the next one answers, and the cost of every attempt is counted. Reasoning is now on for every provider: each text role has an effort setting (off, low, medium or high, default medium), and reasoning tokens get their own output allowance and are counted in the cost. Existing single-model settings keep working unchanged.",
+        "pr": 1052,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1052",
+        "translations": {
+          "en": {
+            "title": "Gemini provider, per-role model fallback and reasoning effort",
+            "body": "Google Gemini joins the AI providers for text, vision and speech-to-text (Gemini 3.5 Flash-Lite, 3.8 Flash and 3.5 Transcribe), with a notice that free-tier keys may let Google use submitted content. Each role now keeps an ordered list of up to four models: when one fails (auth, quota, rate limit, timeout, retired model), the next one answers, and the cost of every attempt is counted. Reasoning is now on for every provider: each text role has an effort setting (off, low, medium or high, default medium), and reasoning tokens get their own output allowance and are counted in the cost. Existing single-model settings keep working unchanged."
+          },
+          "pt-BR": {
+            "title": "Provedor Gemini, fallback de modelos por papel e esforço de raciocínio",
+            "body": "O Google Gemini entra nos provedores de IA para texto, visão e transcrição (Gemini 3.5 Flash-Lite, 3.8 Flash e 3.5 Transcribe), com um aviso de que chaves do plano gratuito podem permitir ao Google usar o conteúdo enviado. Cada papel agora guarda uma lista ordenada de até quatro modelos: quando um falha (chave, cota, limite de taxa, tempo esgotado, modelo retirado), o próximo responde, e o custo de todas as tentativas é contado. O raciocínio agora fica ligado em todos os provedores: cada papel de texto tem um nível de esforço (desligado, baixo, médio ou alto, padrão médio), e os tokens de raciocínio ganham uma margem própria de saída e entram no custo. As configurações antigas de um modelo só continuam funcionando sem mudança."
+          }
+        }
+      },
+      {
+        "type": "feat",
+        "title": "Local speech-to-text on your own server",
+        "body": "When the optional `stt-local` sidecar is running, **Account → AI providers**\noffers \"Local (Parakeet, on this server)\" in the speech-to-text chain. It needs\nno key, costs nothing and keeps audio on your server. It is never added to a\nchain on its own: you choose it. While the sidecar is down, the entry shows as\nunavailable and the next model in the chain transcribes instead.",
+        "pr": 1054,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1054",
+        "translations": {
+          "en": {
+            "title": "Local speech-to-text on your own server",
+            "body": "When the optional `stt-local` sidecar is running, **Account → AI providers**\noffers \"Local (Parakeet, on this server)\" in the speech-to-text chain. It needs\nno key, costs nothing and keeps audio on your server. It is never added to a\nchain on its own: you choose it. While the sidecar is down, the entry shows as\nunavailable and the next model in the chain transcribes instead."
+          },
+          "pt-BR": {
+            "title": "Transcrição local no seu próprio servidor",
+            "body": "Com o serviço opcional `stt-local` rodando, **Conta → Provedores de IA** oferece\n\"Local (Parakeet, no servidor)\" na lista de transcrição. Não precisa de chave,\nnão tem custo e o áudio fica no seu servidor. Ele nunca entra numa lista\nsozinho: é você quem escolhe. Enquanto o serviço estiver fora do ar, a entrada\naparece como indisponível e o próximo modelo da lista transcreve no lugar."
+          }
+        }
+      },
+      {
+        "type": "feat",
+        "title": "Captures process whole videos, keep descriptions and add comments",
+        "body": "Videos and audio without captions are now always transcribed when a speech-to-text model is configured, even when the post has a description; the description stays in the document under its own section next to the transcript. For videos with a vision model, up to four keyframes are described (with their timestamps) together with up to two thumbnails or post images. Up to 50 top comments are added to the document, most relevant first, and the summary gains a key point on how the audience received the content. When speech, keyframes or image descriptions cannot be produced but enough other text exists, the capture still publishes and the capture card says what was skipped.",
+        "pr": 1056,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1056",
+        "translations": {
+          "en": {
+            "title": "Captures process whole videos, keep descriptions and add comments",
+            "body": "Videos and audio without captions are now always transcribed when a speech-to-text model is configured, even when the post has a description; the description stays in the document under its own section next to the transcript. For videos with a vision model, up to four keyframes are described (with their timestamps) together with up to two thumbnails or post images. Up to 50 top comments are added to the document, most relevant first, and the summary gains a key point on how the audience received the content. When speech, keyframes or image descriptions cannot be produced but enough other text exists, the capture still publishes and the capture card says what was skipped."
+          },
+          "pt-BR": {
+            "title": "Capturas processam o vídeo inteiro, mantêm a descrição e trazem comentários",
+            "body": "Vídeos e áudios sem legenda agora são sempre transcritos quando há um modelo de transcrição configurado, mesmo quando o post tem descrição; a descrição fica no documento, numa seção própria ao lado da transcrição. Em vídeos com modelo de visão, até quatro quadros são descritos (com o instante de cada um) junto com até duas thumbnails ou imagens do post. Até 50 dos comentários mais relevantes entram no documento, e o resumo ganha um ponto sobre como o público recebeu o conteúdo. Quando a fala, os quadros ou as imagens não podem ser processados mas há outro texto suficiente, a captura é publicada assim mesmo e o card da captura avisa o que ficou de fora."
+          }
+        }
+      },
+      {
+        "type": "fix",
+        "title": "TikTok speech is transcribed from the video's own audio",
+        "body": "The capture worker no longer downloads TikTok's background music track, which\nyt-dlp lists as the audio-only format. That track is often longer than the\nvideo and has no speech, so transcripts came back empty. Audio now comes from\nthe video's own stream.",
+        "pr": 1058,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1058",
+        "translations": {
+          "en": {
+            "title": "TikTok speech is transcribed from the video's own audio",
+            "body": "The capture worker no longer downloads TikTok's background music track, which\nyt-dlp lists as the audio-only format. That track is often longer than the\nvideo and has no speech, so transcripts came back empty. Audio now comes from\nthe video's own stream."
+          },
+          "pt-BR": {
+            "title": "A fala dos TikToks é transcrita do áudio do próprio vídeo",
+            "body": "O worker de captura não baixa mais a música de fundo do TikTok, que o yt-dlp\nlista como formato só de áudio. Essa faixa costuma ser mais longa que o vídeo e\nnão tem fala, então a transcrição voltava vazia. Agora o áudio vem do próprio\nvídeo."
+          }
+        }
+      },
+      {
+        "type": "fix",
+        "title": "Deleted TikTok posts report \"removed\" instead of an IP block",
+        "body": "TikTok answers status 10204 (\"status_deleted\") for deleted or unavailable\nposts, and yt-dlp words it as \"Your IP address is blocked\". Captures of those\nposts now fail as removed content instead of telling the user that the\nserver's IP is blocked.",
+        "pr": 1060,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1060",
+        "translations": {
+          "en": {
+            "title": "Deleted TikTok posts report \"removed\" instead of an IP block",
+            "body": "TikTok answers status 10204 (\"status_deleted\") for deleted or unavailable\nposts, and yt-dlp words it as \"Your IP address is blocked\". Captures of those\nposts now fail as removed content instead of telling the user that the\nserver's IP is blocked."
+          },
+          "pt-BR": {
+            "title": "TikToks apagados mostram \"removido\" em vez de bloqueio de IP",
+            "body": "O TikTok responde o status 10204 (\"status_deleted\") para posts apagados ou\nindisponíveis, e o yt-dlp traduz isso como \"Your IP address is blocked\". A\ncaptura desses posts agora falha como conteúdo removido, em vez de dizer que\no IP do servidor foi bloqueado."
+          }
+        }
+      },
+      {
+        "type": "security",
+        "title": "Capture worker and local STT images without known HIGH vulnerabilities",
+        "body": "The Go builder of `capture-worker` (Smokescreen egress proxy) and `stt-local`\nmoves from Go 1.25.14 to 1.27.3, and Smokescreen's `golang.org/x/net`,\n`golang.org/x/text` and `logrus` are raised to fixed versions. Trivy reports no\nCRITICAL or HIGH findings with a fix available in either image.",
+        "pr": 1062,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1062",
+        "translations": {
+          "en": {
+            "title": "Capture worker and local STT images without known HIGH vulnerabilities",
+            "body": "The Go builder of `capture-worker` (Smokescreen egress proxy) and `stt-local`\nmoves from Go 1.25.14 to 1.27.3, and Smokescreen's `golang.org/x/net`,\n`golang.org/x/text` and `logrus` are raised to fixed versions. Trivy reports no\nCRITICAL or HIGH findings with a fix available in either image."
+          },
+          "pt-BR": {
+            "title": "Imagens do worker de captura e do STT local sem vulnerabilidades HIGH conhecidas",
+            "body": "O builder Go do `capture-worker` (proxy de saída Smokescreen) e do `stt-local`\npassa do Go 1.25.14 para o 1.27.3, e as dependências `golang.org/x/net`,\n`golang.org/x/text` e `logrus` do Smokescreen sobem para versões corrigidas. O\nTrivy não aponta nenhum achado CRITICAL ou HIGH com correção disponível nas\nduas imagens."
+          }
+        }
+      },
+      {
+        "type": "fix",
+        "title": "Connecting an MCP client no longer detours through the library",
+        "body": "After signing in to authorize an MCP client, Voxen now goes straight to the\nconsent screen. Before, the app showed the library for a moment, and the\n\"install Voxen\" prompt could appear there; installing reopened Voxen on the\nlibrary and the authorization was lost. The install prompt is no longer offered\non sign-in, sign-up, pending-approval and OAuth screens, or in windows opened by\nanother app.",
+        "pr": 1066,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1066",
+        "translations": {
+          "en": {
+            "title": "Connecting an MCP client no longer detours through the library",
+            "body": "After signing in to authorize an MCP client, Voxen now goes straight to the\nconsent screen. Before, the app showed the library for a moment, and the\n\"install Voxen\" prompt could appear there; installing reopened Voxen on the\nlibrary and the authorization was lost. The install prompt is no longer offered\non sign-in, sign-up, pending-approval and OAuth screens, or in windows opened by\nanother app."
+          },
+          "pt-BR": {
+            "title": "Conectar um cliente MCP não passa mais pela biblioteca",
+            "body": "Depois de entrar para autorizar um cliente MCP, a Voxen agora vai direto para a\ntela de consentimento. Antes, o app mostrava a biblioteca por um instante e o\nconvite \"instalar a Voxen\" podia aparecer ali; ao instalar, a Voxen reabria na\nbiblioteca e a autorização se perdia. O convite de instalação não aparece mais\nnas telas de login, cadastro, aprovação pendente e OAuth, nem em janelas abertas\npor outro app."
+          }
+        }
+      },
+      {
+        "type": "feat",
+        "title": "Add links to your knowledge base through MCP",
+        "body": "MCP clients with write access can now submit links for capture and analysis\nusing your configured AI providers. Follow progress, list recent captures or\ncancel an active capture, then read the resulting document through the\nexisting knowledge-base tools. Repeated links reuse an active capture or an\nexisting document. Submissions share the app's limit of 30 per minute and may\nincur AI provider charges.",
+        "pr": 1068,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1068",
+        "translations": {
+          "en": {
+            "title": "Add links to your knowledge base through MCP",
+            "body": "MCP clients with write access can now submit links for capture and analysis\nusing your configured AI providers. Follow progress, list recent captures or\ncancel an active capture, then read the resulting document through the\nexisting knowledge-base tools. Repeated links reuse an active capture or an\nexisting document. Submissions share the app's limit of 30 per minute and may\nincur AI provider charges."
+          },
+          "pt-BR": {
+            "title": "Adicione links à sua base de conhecimento pelo MCP",
+            "body": "Clientes MCP com acesso de escrita agora podem enviar links para captura e\nanálise com seus provedores de IA configurados. Acompanhe o progresso, liste\ncapturas recentes ou cancele uma captura ativa e leia o documento resultante\npelas ferramentas da base de conhecimento. Links repetidos reutilizam a\ncaptura ativa ou o documento existente. Os envios compartilham o limite de\n30 por minuto do aplicativo e podem gerar custos nos provedores de IA."
+          }
+        }
+      },
+      {
+        "type": "fix",
+        "title": "Keep local speech-to-text available as a fallback",
+        "body": "Captures now request compatible audio whenever an available local speech\nmodel appears in your provider chain, including after a cloud provider.\nThis lets eligible audio fall back to the configured local model without\nchanging your provider preference or existing media limits. Partial speech\nand image failures now record their processing step and safe error code to\nhelp diagnose incomplete captures.",
+        "pr": 1071,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1071",
+        "translations": {
+          "en": {
+            "title": "Keep local speech-to-text available as a fallback",
+            "body": "Captures now request compatible audio whenever an available local speech\nmodel appears in your provider chain, including after a cloud provider.\nThis lets eligible audio fall back to the configured local model without\nchanging your provider preference or existing media limits. Partial speech\nand image failures now record their processing step and safe error code to\nhelp diagnose incomplete captures."
+          },
+          "pt-BR": {
+            "title": "Preserve a transcrição local como alternativa",
+            "body": "As capturas agora solicitam áudio compatível quando um modelo local de fala\ndisponível aparece na sua cadeia de provedores, inclusive depois de um\nprovedor em nuvem. Assim, áudios compatíveis podem usar o modelo local como\nalternativa, preservando sua ordem de preferência e os limites de mídia.\nFalhas parciais de fala e imagem agora registram a etapa e um código seguro\npara facilitar o diagnóstico de capturas incompletas."
+          }
+        }
+      },
+      {
+        "type": "fix",
+        "title": "Clearer graph exploration and reliable 3D framing",
+        "body": "The graph opens with a complete 3D overview instead of automatically zooming\ninto one community. Camera initialization waits for positioned nodes, and\ndistant nodes remain visible when zooming out.\n\nThe 2D overview separates thematic groups and keeps connections subtle, with\nreadable representative labels. Both modes share viewport controls and explicit\n2D/3D buttons. Desktop details sit beside the map, related content opens directly,\nand longer connection lists can be expanded. Search remains available across the\nwhole library, including nodes outside the displayed overview.",
+        "pr": 1073,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1073",
+        "translations": {
+          "en": {
+            "title": "Clearer graph exploration and reliable 3D framing",
+            "body": "The graph opens with a complete 3D overview instead of automatically zooming\ninto one community. Camera initialization waits for positioned nodes, and\ndistant nodes remain visible when zooming out.\n\nThe 2D overview separates thematic groups and keeps connections subtle, with\nreadable representative labels. Both modes share viewport controls and explicit\n2D/3D buttons. Desktop details sit beside the map, related content opens directly,\nand longer connection lists can be expanded. Search remains available across the\nwhole library, including nodes outside the displayed overview."
+          },
+          "pt-BR": {
+            "title": "Grafo mais legível e enquadramento 3D corrigido",
+            "body": "O grafo abre com uma visão geral completa em 3D, sem aproximar automaticamente\numa única comunidade. A câmera aguarda o posicionamento dos nós, que continuam\nvisíveis quando a visualização se afasta.\n\nA visão 2D separa os grupos de temas e deixa as conexões mais discretas, com\nrótulos representativos legíveis. Os dois modos compartilham controles e botões\nexplícitos de 2D/3D. No desktop, os detalhes ficam ao lado do mapa, conteúdos\nrelacionados podem ser abertos diretamente e listas maiores de conexões podem\nser expandidas. A busca continua encontrando toda a base, inclusive nós fora da\nvisão geral exibida."
+          }
+        }
+      },
+      {
+        "type": "ui",
+        "title": "A rebuilt Voxen workspace for capture, reading and mobile use",
+        "body": "Voxen now has one visual identity in Light and Dark, from sign-in through the\nlibrary, notes, graph, account and administration. Existing appearance settings\nremain compatible: Light stays Light; the previous dark packs use Dark.\n\n- Captures follow the same page alignment as the library. Shared links and\n  uploads stay in focus, and a completed foreground capture opens its document,\n  including results saved with observations and content already in the library.\n- On phones, filters, content options and confirmations use reachable sheets.\n  Navigation, fields and close actions adapt to touch, safe areas and keyboard\n  changes. Note controls wrap to the space available in the editor.\n- Reading puts the summary and source content before technical details. The\n  personal Guide starts with sources to revisit and keeps ranking evidence\n  available on demand.\n- Unavailable account and administrative settings show an error with retry\n  instead of appearing empty or disabled. Fields have accessible names and\n  both appearances use readable text and control contrast.\n- Installation offers wait until browsing and respect dismissal. Automatic\n  updates wait while capturing, reading or editing, preserving active work.",
+        "pr": 1076,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1076",
+        "translations": {
+          "en": {
+            "title": "A rebuilt Voxen workspace for capture, reading and mobile use",
+            "body": "Voxen now has one visual identity in Light and Dark, from sign-in through the\nlibrary, notes, graph, account and administration. Existing appearance settings\nremain compatible: Light stays Light; the previous dark packs use Dark.\n\n- Captures follow the same page alignment as the library. Shared links and\n  uploads stay in focus, and a completed foreground capture opens its document,\n  including results saved with observations and content already in the library.\n- On phones, filters, content options and confirmations use reachable sheets.\n  Navigation, fields and close actions adapt to touch, safe areas and keyboard\n  changes. Note controls wrap to the space available in the editor.\n- Reading puts the summary and source content before technical details. The\n  personal Guide starts with sources to revisit and keeps ranking evidence\n  available on demand.\n- Unavailable account and administrative settings show an error with retry\n  instead of appearing empty or disabled. Fields have accessible names and\n  both appearances use readable text and control contrast.\n- Installation offers wait until browsing and respect dismissal. Automatic\n  updates wait while capturing, reading or editing, preserving active work."
+          },
+          "pt-BR": {
+            "title": "Um novo espaço Voxen para capturar, ler e usar no celular",
+            "body": "A Voxen agora tem uma identidade visual em Claro e Escuro, do login à biblioteca,\nnotas, grafo, conta e administração. As preferências anteriores continuam\ncompatíveis: Claro permanece Claro; os antigos temas escuros usam Escuro.\n\n- Capturas acompanha o alinhamento da biblioteca. Links compartilhados e\n  arquivos ficam em foco, e a captura aberta leva ao documento ao concluir,\n  inclusive em resultados salvos com observações ou já existentes na base.\n- No celular, filtros, opções do conteúdo e confirmações usam sheets com ações\n  acessíveis. Navegação, campos e botões de fechar se adaptam ao toque, às áreas\n  seguras e ao teclado. Os controles das notas acompanham a largura do editor.\n- A leitura mostra resumo e conteúdo antes dos detalhes técnicos. O Guia começa\n  pelas fontes para revisitar e mantém as evidências do ranking disponíveis.\n- Configurações de conta e administração indisponíveis mostram erro e nova\n  tentativa, em vez de parecerem vazias ou desativadas. Os campos têm nomes\n  acessíveis, e os dois modos mantêm contraste legível em textos e controles.\n- O convite de instalação aguarda a navegação e respeita a dispensa. Atualizações\n  automáticas aguardam durante captura, leitura ou edição, preservando o trabalho."
+          }
+        }
+      },
+      {
+        "type": "fix",
+        "title": "Keep 3D graph exploration working across search results",
+        "body": "Searching the graph and selecting related nodes now keep 3D exploration available\nwhen the visible graph changes. The new view frames its nodes and source links\nremain usable. Selection, hover and appearance changes preserve camera navigation\nwhen the graph itself is unchanged.",
+        "pr": 1078,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1078",
+        "translations": {
+          "en": {
+            "title": "Keep 3D graph exploration working across search results",
+            "body": "Searching the graph and selecting related nodes now keep 3D exploration available\nwhen the visible graph changes. The new view frames its nodes and source links\nremain usable. Selection, hover and appearance changes preserve camera navigation\nwhen the graph itself is unchanged."
+          },
+          "pt-BR": {
+            "title": "Mantenha a exploração 3D ao buscar conteúdos relacionados",
+            "body": "A busca no grafo e a seleção de nós relacionados mantêm a exploração em 3D\nquando o conjunto de nós visíveis muda. A nova visualização enquadra seus nós e\nos links para as fontes continuam acessíveis. Seleção, passagem do cursor e\nmudanças de aparência preservam a navegação da câmera quando o grafo não muda."
+          }
+        }
+      },
+      {
+        "type": "ui",
+        "title": "A distinct desktop workspace and a new Voxen symbol",
+        "body": "Desktop navigation and the header now use Astryx with a distinct content frame,\nclearer selected destinations, and native account/appearance menus. Astryx also\nhandles keyboard theme selection, controlled capture fields, and localized search\nclearing/loading states. Library row\nhighlights have room around thumbnails and metadata without shifting content.\n\nA minimal transparent emerald symbol replaces the owl across the application\nand browser/app icons. Mobile navigation and sheets retain their existing layout.\nPhones prefer portrait orientation; browsers that cannot lock rotation show an\ninstruction while preserving the current work.",
+        "pr": 1080,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1080",
+        "translations": {
+          "en": {
+            "title": "A distinct desktop workspace and a new Voxen symbol",
+            "body": "Desktop navigation and the header now use Astryx with a distinct content frame,\nclearer selected destinations, and native account/appearance menus. Astryx also\nhandles keyboard theme selection, controlled capture fields, and localized search\nclearing/loading states. Library row\nhighlights have room around thumbnails and metadata without shifting content.\n\nA minimal transparent emerald symbol replaces the owl across the application\nand browser/app icons. Mobile navigation and sheets retain their existing layout.\nPhones prefer portrait orientation; browsers that cannot lock rotation show an\ninstruction while preserving the current work."
+          },
+          "pt-BR": {
+            "title": "Um workspace desktop mais definido e uma nova marca Voxen",
+            "body": "A navegação e o cabeçalho desktop agora usam Astryx, com separação visual do\nconteúdo, destinos selecionados mais claros e menus nativos de conta e aparência.\nO Astryx também cuida da seleção de tema por teclado, do campo de captura e dos\nestados de limpeza e carregamento da busca em português e inglês.\nO destaque das linhas da Biblioteca ganhou espaço ao redor das miniaturas e dos\nmetadados, sem deslocar o conteúdo.\n\nUma marca esmeralda minimalista e transparente substitui a coruja na aplicação e\nnos ícones do navegador e do app. A navegação e os sheets mobile mantêm seu layout.\nO celular prioriza a posição vertical; navegadores que não conseguem travar a\nrotação mostram uma orientação, preservando o trabalho em andamento."
+          }
+        }
+      },
+      {
+        "type": "fix",
+        "title": "Centered sidebar control icons",
+        "body": "The sidebar reopen control now aligns with the header breadcrumb. Icon-only\nbuttons use Astryx's dedicated icon slot, removing the text-baseline offset\nwhile retaining labels, focus behavior and control dimensions.",
+        "pr": 1084,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1084",
+        "translations": {
+          "en": {
+            "title": "Centered sidebar control icons",
+            "body": "The sidebar reopen control now aligns with the header breadcrumb. Icon-only\nbuttons use Astryx's dedicated icon slot, removing the text-baseline offset\nwhile retaining labels, focus behavior and control dimensions."
+          },
+          "pt-BR": {
+            "title": "Ícones dos controles da sidebar centralizados",
+            "body": "O botão de reabrir a sidebar agora fica alinhado ao breadcrumb do cabeçalho.\nBotões com ícone usam o espaço nativo do Astryx, eliminando o deslocamento da\nlinha de texto e preservando rótulos, foco e dimensões dos controles."
+          }
+        }
+      },
+      {
+        "type": "fix",
+        "title": "Readable buttons in narrow layouts",
+        "body": "Guide preference actions now rearrange within the content tools column instead\nof squeezing their labels against the border. Text buttons grow when labels\nwrap, including enlarged text. Guide instructions, selection feedback and errors\nalso follow the Light and Dark appearance colors.",
+        "pr": 1086,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1086",
+        "translations": {
+          "en": {
+            "title": "Readable buttons in narrow layouts",
+            "body": "Guide preference actions now rearrange within the content tools column instead\nof squeezing their labels against the border. Text buttons grow when labels\nwrap, including enlarged text. Guide instructions, selection feedback and errors\nalso follow the Light and Dark appearance colors."
+          },
+          "pt-BR": {
+            "title": "Botões legíveis em espaços estreitos",
+            "body": "As ações de preferência do Guia agora se reorganizam na coluna de opções do\nconteúdo, sem apertar o texto contra a borda. Botões de texto crescem quando o\nrótulo ocupa mais de uma linha, inclusive com texto ampliado. Instruções, retorno\nde seleção e erros do Guia também acompanham as cores dos temas Claro e Escuro."
+          }
+        }
+      },
+      {
+        "type": "feat",
+        "title": "One continuous conversation with your knowledge",
+        "body": "Chat can now search your library, read and verify evidence, connect sources,\ncapture requested links and create notes with your configured AI providers.\nClear requests work directly; uncertain additions appear as exact proposals\nto confirm in the conversation, without a permission-mode selector.\n\nThe new composer and conversation use Astryx's native Chat components in\nVoxen's Light and Dark appearances. Phone controls stay above the keyboard,\nand settings and editing use sheets. Attachments use the capture pipeline.\nOptional web research uses a personal encrypted Brave Search key and isolated\npage retrieval.\n\nThere is one retained conversation per user. Work continues when you leave\nthe page. Stop preserves partial answers; editing or returning to an earlier\nmessage discards the later conversation and memory while keeping content\nalready saved in the library. Structured memory and retained-history search\nsupport longer conversations.",
+        "pr": 1088,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1088",
+        "translations": {
+          "en": {
+            "title": "One continuous conversation with your knowledge",
+            "body": "Chat can now search your library, read and verify evidence, connect sources,\ncapture requested links and create notes with your configured AI providers.\nClear requests work directly; uncertain additions appear as exact proposals\nto confirm in the conversation, without a permission-mode selector.\n\nThe new composer and conversation use Astryx's native Chat components in\nVoxen's Light and Dark appearances. Phone controls stay above the keyboard,\nand settings and editing use sheets. Attachments use the capture pipeline.\nOptional web research uses a personal encrypted Brave Search key and isolated\npage retrieval.\n\nThere is one retained conversation per user. Work continues when you leave\nthe page. Stop preserves partial answers; editing or returning to an earlier\nmessage discards the later conversation and memory while keeping content\nalready saved in the library. Structured memory and retained-history search\nsupport longer conversations."
+          },
+          "pt-BR": {
+            "title": "Uma conversa contínua com o seu conhecimento",
+            "body": "O chat agora busca na sua biblioteca, lê e verifica evidências, conecta fontes,\ncaptura links solicitados e cria notas usando os provedores de IA da sua conta.\nPedidos claros funcionam diretamente; adições incertas aparecem como propostas\nexatas para confirmar na conversa, sem seletor de modo ou permissão.\n\nO novo campo de mensagem e a conversa usam os componentes nativos de Chat do\nAstryx nos temas Claro e Escuro da Voxen. No celular, os controles ficam acima\ndo teclado e as preferências e a edição usam sheets. Anexos seguem o fluxo de\ncapturas. A pesquisa opcional na web usa uma chave pessoal cifrada da Brave\nSearch e leitura de páginas pelo serviço isolado.\n\nCada usuário tem uma conversa contínua. O trabalho continua ao sair da página.\nParar preserva a resposta parcial; editar ou voltar a uma mensagem anterior\ndescarta a continuação e sua memória, mantendo os conteúdos já salvos na base.\nA memória estruturada e a busca no histórico preservado apoiam conversas longas."
+          }
+        }
+      },
+      {
+        "type": "fix",
+        "title": "Recognize direct requests to create notes",
+        "body": "Chat better recognizes explicit requests to create a note when its title and\ntext are included. Ambiguous requests still show the exact addition for\nconfirmation; questions, negations and quoted instructions do not authorize\nlibrary changes.",
+        "pr": 1090,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1090",
+        "translations": {
+          "en": {
+            "title": "Recognize direct requests to create notes",
+            "body": "Chat better recognizes explicit requests to create a note when its title and\ntext are included. Ambiguous requests still show the exact addition for\nconfirmation; questions, negations and quoted instructions do not authorize\nlibrary changes."
+          },
+          "pt-BR": {
+            "title": "Reconhecimento de pedidos diretos para criar notas",
+            "body": "O chat reconhece melhor pedidos explícitos para criar uma nota com título e\ntexto. Pedidos ambíguos continuam mostrando a adição exata para confirmação;\nperguntas, negações e instruções citadas não autorizam alterações na biblioteca."
+          }
+        }
+      },
+      {
+        "type": "fix",
+        "title": "Analyze the middle of long captured content",
+        "body": "Long captures are analyzed in sections before their findings are synthesized.\nThe middle of the source is no longer omitted from AI interpretation, and the\ncomplete original remains in the document. Oversized analysis fails explicitly\nand asks for smaller parts. Cancellation stops subsequent model calls, and a\nretry includes the cost of sections already processed.",
+        "pr": 1092,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1092",
+        "translations": {
+          "en": {
+            "title": "Analyze the middle of long captured content",
+            "body": "Long captures are analyzed in sections before their findings are synthesized.\nThe middle of the source is no longer omitted from AI interpretation, and the\ncomplete original remains in the document. Oversized analysis fails explicitly\nand asks for smaller parts. Cancellation stops subsequent model calls, and a\nretry includes the cost of sections already processed."
+          },
+          "pt-BR": {
+            "title": "Análise do meio de conteúdos longos capturados",
+            "body": "Capturas longas são analisadas por seções antes da síntese dos resultados.\nO meio da fonte deixa de ser omitido da interpretação por IA, e o original\ncompleto continua no documento. Uma análise extensa demais falha de forma\nexplícita e pede o envio em partes menores. O cancelamento interrompe as próximas\nchamadas ao modelo, e uma nova tentativa inclui o custo das seções já processadas."
+          }
+        }
+      },
+      {
+        "type": "fix",
+        "title": "A more compact and readable chat",
+        "body": "Chat now uses a compact, growing message field, corner preferences,\nquieter message actions and one expandable live activity line. Desktop and phone\nlayouts retain drafts, streamed answers and accessible controls in both appearances.",
+        "pr": 1095,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1095",
+        "translations": {
+          "en": {
+            "title": "A more compact and readable chat",
+            "body": "Chat now uses a compact, growing message field, corner preferences,\nquieter message actions and one expandable live activity line. Desktop and phone\nlayouts retain drafts, streamed answers and accessible controls in both appearances."
+          },
+          "pt-BR": {
+            "title": "Uma conversa mais compacta e legível",
+            "body": "A conversa agora tem um campo compacto que cresce com a mensagem,\npreferências no canto, ações mais discretas e uma linha de atividade expansível.\nDesktop e celular preservam rascunhos, respostas em tempo real e controles acessíveis\nnas duas aparências."
+          }
+        }
+      },
+      {
+        "type": "feat",
+        "title": "Review cited research alongside your saved sources",
+        "body": "Optional library research finds cited external context independently of capture.\nEnable manual research or research on new captures, inspect sources and costs,\nand accept, edit, dismiss or delete results without changing the original.\nOnly accepted current context participates in factual retrieval. Long accepted\ncontext can be read progressively by the assistant.",
+        "pr": 1097,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1097",
+        "translations": {
+          "en": {
+            "title": "Review cited research alongside your saved sources",
+            "body": "Optional library research finds cited external context independently of capture.\nEnable manual research or research on new captures, inspect sources and costs,\nand accept, edit, dismiss or delete results without changing the original.\nOnly accepted current context participates in factual retrieval. Long accepted\ncontext can be read progressively by the assistant."
+          },
+          "pt-BR": {
+            "title": "Revise pesquisas com fontes junto dos seus conteúdos",
+            "body": "A pesquisa opcional da biblioteca encontra contexto externo com fontes,\nindependentemente da captura. Ative a pesquisa manual ou em novas capturas,\nconfira fontes e custos e aceite, edite, dispense ou exclua resultados sem\nalterar o original. Apenas contexto aceito e atual entra na busca factual.\nO assistente também consegue ler contextos longos de forma progressiva."
+          }
+        }
+      },
+      {
+        "type": "feat",
+        "title": "Connect library concepts using source passages",
+        "body": "Enable optional library organization in AI provider preferences, then request\nanalysis from a document or choose automatic organization for new captures.\nThe Standard model connects concepts using eligible source passages while\npreserving the original text, folders, tags and manual graph choices.\n\nFollow progress and expandable execution history, stop unfinished work and\nreview confirmed or unknown provider costs. Graph evidence, MCP and chat retain\nthe distinction between captured passages, corrected text and prepared\ndocuments. Retries reuse completed analysis; source changes fence stale work.\nOlder captures without recorded passage provenance need reprocessing first.",
+        "pr": 1099,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1099",
+        "translations": {
+          "en": {
+            "title": "Connect library concepts using source passages",
+            "body": "Enable optional library organization in AI provider preferences, then request\nanalysis from a document or choose automatic organization for new captures.\nThe Standard model connects concepts using eligible source passages while\npreserving the original text, folders, tags and manual graph choices.\n\nFollow progress and expandable execution history, stop unfinished work and\nreview confirmed or unknown provider costs. Graph evidence, MCP and chat retain\nthe distinction between captured passages, corrected text and prepared\ndocuments. Retries reuse completed analysis; source changes fence stale work.\nOlder captures without recorded passage provenance need reprocessing first."
+          },
+          "pt-BR": {
+            "title": "Conecte conceitos da biblioteca com trechos da fonte",
+            "body": "Ative a organização opcional nas preferências dos provedores de IA e solicite\na análise dentro de um conteúdo ou escolha organizar novas capturas. O modelo\nPadrão conecta conceitos usando trechos elegíveis da fonte, preservando o texto\noriginal, as pastas, as tags e suas escolhas manuais no grafo.\n\nAcompanhe o progresso e o histórico expansível, interrompa análises pendentes\ne confira custos confirmados ou desconhecidos do provedor. As evidências no\ngrafo, no MCP e no chat distinguem trechos capturados, texto corrigido e\ndocumentos publicados. Novas tentativas reutilizam análises concluídas;\nalterações na fonte impedem a publicação de resultados desatualizados. Capturas\nantigas sem origem dos trechos registrada precisam ser reprocessadas primeiro."
+          }
+        }
+      },
+      {
+        "type": "feat",
+        "title": "Find and verify relevant library passages",
+        "body": "Chat and MCP can find bounded passages in Portuguese and English, retain exact\nidentifiers and check the current source revision before quoting. Results keep\noriginal text, derived context and accepted external research distinct, with\nsection, line and available timestamp references. Similar titles and entity\nnames help discovery without becoming verified evidence.\n\nThe keyless index updates in the background. Edits, archive and deletion hide\nolder passages immediately. While indexing is incomplete or unavailable, the\nexisting library search remains available with an explicit limitation. MCP\nadds `voxen_search_passages` and `voxen_read_passage` without changing the\nexisting search and reading contracts.",
+        "pr": 1101,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1101",
+        "translations": {
+          "en": {
+            "title": "Find and verify relevant library passages",
+            "body": "Chat and MCP can find bounded passages in Portuguese and English, retain exact\nidentifiers and check the current source revision before quoting. Results keep\noriginal text, derived context and accepted external research distinct, with\nsection, line and available timestamp references. Similar titles and entity\nnames help discovery without becoming verified evidence.\n\nThe keyless index updates in the background. Edits, archive and deletion hide\nolder passages immediately. While indexing is incomplete or unavailable, the\nexisting library search remains available with an explicit limitation. MCP\nadds `voxen_search_passages` and `voxen_read_passage` without changing the\nexisting search and reading contracts."
+          },
+          "pt-BR": {
+            "title": "Encontre e confira passagens relevantes da biblioteca",
+            "body": "O chat e o MCP podem encontrar passagens curtas em português e inglês, preservar\nidentificadores exatos e conferir a revisão atual da fonte antes de citar.\nOs resultados separam texto original, contexto derivado e pesquisa externa\naceita, com seção, linhas e horários disponíveis. Títulos e nomes de entidades\nsemelhantes ajudam a encontrar conteúdos sem virar evidência verificada.\n\nO índice funciona em segundo plano sem exigir chaves de IA. Edição,\narquivamento e exclusão escondem imediatamente as passagens antigas. Durante\na indexação ou uma indisponibilidade, a busca existente continua disponível\ncom uma indicação da limitação. O MCP ganha `voxen_search_passages` e\n`voxen_read_passage`, preservando os contratos anteriores de busca e leitura."
+          }
+        }
+      },
+      {
+        "type": "ui",
+        "title": "A clearer conversation and continuous desktop workspace",
+        "body": "The chat now shares one reading width with its growing message field. Short\ndrafts stay compact; longer drafts expand above the attachment and send controls.\nConversation preferences sit inside the field, and answers offer copy, sources\nand usage details without replacing your draft.\n\nOn desktop, a flat workspace replaces the floating page frame. Grouped sidebar\nnavigation collapses to icons, with appearance and account controls in its footer.\nThe existing phone navigation and sheets remain available.\nThe 3D graph also retains its complete initial overview instead of a competing\nrenderer fit replacing it after startup, with proportionate labels in small graphs.",
+        "pr": 1103,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1103",
+        "translations": {
+          "en": {
+            "title": "A clearer conversation and continuous desktop workspace",
+            "body": "The chat now shares one reading width with its growing message field. Short\ndrafts stay compact; longer drafts expand above the attachment and send controls.\nConversation preferences sit inside the field, and answers offer copy, sources\nand usage details without replacing your draft.\n\nOn desktop, a flat workspace replaces the floating page frame. Grouped sidebar\nnavigation collapses to icons, with appearance and account controls in its footer.\nThe existing phone navigation and sheets remain available.\nThe 3D graph also retains its complete initial overview instead of a competing\nrenderer fit replacing it after startup, with proportionate labels in small graphs."
+          },
+          "pt-BR": {
+            "title": "Conversa mais clara e espaço contínuo no computador",
+            "body": "O chat agora usa a mesma largura para a conversa e o campo de mensagem. Rascunhos\ncurtos ficam compactos; textos maiores crescem acima dos controles de anexo e\nenvio. As preferências ficam dentro do campo, e as respostas oferecem cópia,\nfontes e detalhes de uso sem substituir seu rascunho.\n\nNo computador, o conteúdo ocupa um espaço contínuo, sem a moldura flutuante.\nA sidebar agrupa os destinos, recolhe para ícones e reúne aparência e conta no\nrodapé. A navegação e as sheets existentes no celular continuam disponíveis.\nO grafo 3D também mantém o enquadramento inicial completo, sem outro ajuste do\nrenderizador substituí-lo depois da abertura, com rótulos proporcionais em grafos pequenos."
+          }
+        }
+      },
+      {
+        "type": "ui",
+        "title": "Smoother navigation and clearer chat attachments and sources",
+        "body": "The desktop sidebar and workspace now open and close together, preserving your\ndraft. Files selected in chat appear as removable previews before submission;\nimages include thumbnails. Failed chat submissions reuse an already uploaded\ncapture when retried.\n\nSources open beside the conversation on desktop and in a sheet on smaller\nscreens. A compact floating arrow returns to the latest response without adding\na background strip. Library hover highlights now leave equal space from their\nseparators.",
+        "pr": 1105,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1105",
+        "translations": {
+          "en": {
+            "title": "Smoother navigation and clearer chat attachments and sources",
+            "body": "The desktop sidebar and workspace now open and close together, preserving your\ndraft. Files selected in chat appear as removable previews before submission;\nimages include thumbnails. Failed chat submissions reuse an already uploaded\ncapture when retried.\n\nSources open beside the conversation on desktop and in a sheet on smaller\nscreens. A compact floating arrow returns to the latest response without adding\na background strip. Library hover highlights now leave equal space from their\nseparators."
+          },
+          "pt-BR": {
+            "title": "Navegação fluida, anexos visíveis e fontes ao lado da conversa",
+            "body": "A sidebar e o conteúdo agora abrem e fecham juntos no computador, preservando o\nrascunho. Arquivos selecionados no chat aparecem em um preview removível antes\ndo envio, com miniatura para imagens. Se o envio da mensagem falhar, uma nova\ntentativa reutiliza a captura já enviada.\n\nAs fontes abrem ao lado da conversa no computador e em uma sheet nas telas\nmenores. Uma seta flutuante leva à última resposta sem criar uma faixa de fundo.\nO destaque dos itens da biblioteca mantém o mesmo espaço das linhas divisórias."
+          }
+        }
+      },
+      {
+        "type": "fix",
+        "title": "Aligned sidebar controls and consistent reduced motion",
+        "body": "The collapsed sidebar aligns the new-capture action and other controls on one\naxis with 44 px targets. Opening and closing preserve icon alignment, footer\nposition, and the conversation draft. Message actions and buttons also respect\nthe reduced-motion preference.",
+        "pr": 1107,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1107",
+        "translations": {
+          "en": {
+            "title": "Aligned sidebar controls and consistent reduced motion",
+            "body": "The collapsed sidebar aligns the new-capture action and other controls on one\naxis with 44 px targets. Opening and closing preserve icon alignment, footer\nposition, and the conversation draft. Message actions and buttons also respect\nthe reduced-motion preference."
+          },
+          "pt-BR": {
+            "title": "Controles da sidebar alinhados e movimento reduzido consistente",
+            "body": "A sidebar recolhida mantém o botão de nova captura e os demais controles no\nmesmo eixo, com alvos de 44 px. A abertura e o fechamento preservam o alinhamento\ndos ícones, a posição do rodapé e o rascunho da conversa. Ações de mensagem e\nbotões também respeitam a preferência por movimento reduzido."
+          }
+        }
+      },
+      {
+        "type": "security",
+        "title": "Security updates for web dependencies",
+        "body": "Updated DOMPurify, React Router, and two transitive dependencies to address published security advisories. The web images use the Prisma CLI from the audited dependency lockfile.",
+        "pr": 1120,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1120",
+        "translations": {
+          "en": {
+            "title": "Security updates for web dependencies",
+            "body": "Updated DOMPurify, React Router, and two transitive dependencies to address published security advisories. The web images use the Prisma CLI from the audited dependency lockfile."
+          },
+          "pt-BR": {
+            "title": "Atualizações de segurança nas dependências web",
+            "body": "Atualizamos DOMPurify, React Router e duas dependências transitivas para corrigir vulnerabilidades publicadas. As imagens web usam a CLI do Prisma do lockfile auditado."
+          }
+        }
+      },
+      {
+        "type": "feat",
+        "title": "Gemini 4 Hydrogen for Google AI settings",
+        "body": "You can select Gemini 4 Hydrogen for the fast, standard, and vision roles. A newly validated Google key assigns it to empty text chains and keeps your saved model choices.",
+        "pr": 1119,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1119",
+        "translations": {
+          "en": {
+            "title": "Gemini 4 Hydrogen for Google AI settings",
+            "body": "You can select Gemini 4 Hydrogen for the fast, standard, and vision roles. A newly validated Google key assigns it to empty text chains and keeps your saved model choices."
+          },
+          "pt-BR": {
+            "title": "Gemini 4 Hydrogen nas configurações de IA do Google",
+            "body": "Você pode escolher o Gemini 4 Hydrogen para as funções rápida, padrão e de visão. Ao validar uma nova chave do Google, o Voxen usa o modelo nas cadeias de texto vazias e mantém as escolhas já salvas."
+          }
+        }
+      },
+      {
+        "type": "fix",
+        "title": "Reliable builds for local speech-to-text",
+        "body": "The local speech-to-text image can use a verified mirror when the upstream\nONNX Runtime download is unavailable. The runtime version and archive checksum\nstay pinned.",
+        "pr": 1124,
+        "prUrl": "https://github.com/Yefclub/Voxen/pull/1124",
+        "translations": {
+          "en": {
+            "title": "Reliable builds for local speech-to-text",
+            "body": "The local speech-to-text image can use a verified mirror when the upstream\nONNX Runtime download is unavailable. The runtime version and archive checksum\nstay pinned."
+          },
+          "pt-BR": {
+            "title": "Builds confiáveis para transcrição local",
+            "body": "A imagem de transcrição local pode usar um espelho verificado quando o download\ndo ONNX Runtime está indisponível na origem. A versão e o checksum do arquivo\ncontinuam fixados."
+          }
+        }
+      }
+    ],
+    "title": "Voxen 0.16.0 — capture, search, and organize your knowledge",
+    "body": "## One workspace across desktop and mobile\n\nMove between chat, the library, source details, notes, and the graph in a\nsingle workspace. The redesigned shell keeps search and account controls\nwithin reach. Source details open on the relevant passage, note drafts survive\nnavigation, and the 2D and 3D graph views make related material easier to\nexplore. The workspace respects reduced-motion preferences.\n\n## Capture links and files with your own AI providers\n\nCapture supported public links or upload files. On supported devices,\nthe installed Voxen app can receive links from the share menu. Capture runs in\nthe background and follows the source through download, transcription,\nanalysis, and publication. Supported videos can contribute audio, visual\nframes, descriptions, and comments. Longer sources are processed in full,\nand the capture detail explains partial failures and available fallbacks.\n\nConfigure AI providers per account and set the order in which Voxen tries\nthem for fast, standard, vision, and speech-to-text tasks. Google Gemini 4\nHydrogen is the default for fast, standard, and vision tasks when enabling\nGoogle on an empty chain. Existing model choices are preserved. Self-hosters\ncan optionally offer local CPU speech-to-text.\n\n## An assistant grounded in your library\n\nThe continuous assistant draws on prior conversations and current library\nevidence. Ask it to find sources, research a question in the background, or\ncreate a note. Library organization proposals include evidence and can be\nreviewed before changes are applied. The organization workflow tracks applied\nchanges and supports restoration where available.\n\n## More precise search and MCP tools\n\nFind versioned passages using titles, tags, folders, and headings, then open\nthe cited section in the original source. Search and navigation tools expose\npagination and truncation so clients can distinguish partial results from\ncomplete ones. MCP clients can submit a capture and check its progress\nasynchronously. OAuth supports newer clients while preserving existing grants.\n\n## Self-hosted upgrades from 0.15.x\n\n- Before starting the new web image, stop writes and take a verified\n  PostgreSQL and storage backup. Preserve the instance's `MASTER_KEY` with\n  the backup. Run `scripts/export-chat-archive.sh` against the old database\n  using Python with `psycopg` or the `psql` client. Verify the seven JSON\n  exports and store them securely. The upgrade drops the legacy conversation,\n  message, and cost tables. The new assistant starts with its own history.\n  Legacy automation, research, and Mem0 integration are retired.\n- Let the deployment apply the Prisma migrations before serving traffic.\n  Rolling back across the legacy table drop requires restoring the\n  pre-upgrade database backup.\n- Retire the old worker and proxy agent after upgrading. To enable capture,\n  configure the new `capture-worker` alongside web with the same\n  `CAPTURE_WORKER_TOKEN` and a private `CAPTURE_WORKER_URL`. Users activate\n  their providers under **Account → AI providers**. Local speech-to-text\n  additionally needs the optional `stt-local` service and `STT_LOCAL_URL`. The sidecar build can use a mirror\n  when the upstream ONNX Runtime archive is unavailable. Both sources must\n  match the same pinned SHA-256.\n- Reuse the configured PostgreSQL and Redis services and the existing storage\n  driver and data. For new single-host deployments with local storage, attach a\n  persistent volume at `/data/storage`. See `docs/en/DEPLOY.md` for Compose\n  and Easypanel setup.",
+    "translations": {
+      "en": {
+        "title": "Voxen 0.16.0 — capture, search, and organize your knowledge",
+        "body": "## One workspace across desktop and mobile\n\nMove between chat, the library, source details, notes, and the graph in a\nsingle workspace. The redesigned shell keeps search and account controls\nwithin reach. Source details open on the relevant passage, note drafts survive\nnavigation, and the 2D and 3D graph views make related material easier to\nexplore. The workspace respects reduced-motion preferences.\n\n## Capture links and files with your own AI providers\n\nCapture supported public links or upload files. On supported devices,\nthe installed Voxen app can receive links from the share menu. Capture runs in\nthe background and follows the source through download, transcription,\nanalysis, and publication. Supported videos can contribute audio, visual\nframes, descriptions, and comments. Longer sources are processed in full,\nand the capture detail explains partial failures and available fallbacks.\n\nConfigure AI providers per account and set the order in which Voxen tries\nthem for fast, standard, vision, and speech-to-text tasks. Google Gemini 4\nHydrogen is the default for fast, standard, and vision tasks when enabling\nGoogle on an empty chain. Existing model choices are preserved. Self-hosters\ncan optionally offer local CPU speech-to-text.\n\n## An assistant grounded in your library\n\nThe continuous assistant draws on prior conversations and current library\nevidence. Ask it to find sources, research a question in the background, or\ncreate a note. Library organization proposals include evidence and can be\nreviewed before changes are applied. The organization workflow tracks applied\nchanges and supports restoration where available.\n\n## More precise search and MCP tools\n\nFind versioned passages using titles, tags, folders, and headings, then open\nthe cited section in the original source. Search and navigation tools expose\npagination and truncation so clients can distinguish partial results from\ncomplete ones. MCP clients can submit a capture and check its progress\nasynchronously. OAuth supports newer clients while preserving existing grants.\n\n## Self-hosted upgrades from 0.15.x\n\n- Before starting the new web image, stop writes and take a verified\n  PostgreSQL and storage backup. Preserve the instance's `MASTER_KEY` with\n  the backup. Run `scripts/export-chat-archive.sh` against the old database\n  using Python with `psycopg` or the `psql` client. Verify the seven JSON\n  exports and store them securely. The upgrade drops the legacy conversation,\n  message, and cost tables. The new assistant starts with its own history.\n  Legacy automation, research, and Mem0 integration are retired.\n- Let the deployment apply the Prisma migrations before serving traffic.\n  Rolling back across the legacy table drop requires restoring the\n  pre-upgrade database backup.\n- Retire the old worker and proxy agent after upgrading. To enable capture,\n  configure the new `capture-worker` alongside web with the same\n  `CAPTURE_WORKER_TOKEN` and a private `CAPTURE_WORKER_URL`. Users activate\n  their providers under **Account → AI providers**. Local speech-to-text\n  additionally needs the optional `stt-local` service and `STT_LOCAL_URL`. The sidecar build can use a mirror\n  when the upstream ONNX Runtime archive is unavailable. Both sources must\n  match the same pinned SHA-256.\n- Reuse the configured PostgreSQL and Redis services and the existing storage\n  driver and data. For new single-host deployments with local storage, attach a\n  persistent volume at `/data/storage`. See `docs/en/DEPLOY.md` for Compose\n  and Easypanel setup."
+      },
+      "pt-BR": {
+        "title": "Voxen 0.16.0 — capture, pesquise e organize seu conhecimento",
+        "body": "## Um workspace no desktop e no celular\n\nAlterne entre chat, biblioteca, detalhes de fontes, notas e grafo em um único\nworkspace. A interface reformulada facilita o acesso à pesquisa e aos\ncontroles da conta. As fontes abrem no trecho relevante, os rascunhos das notas\nsão preservados durante a navegação, e as visualizações em 2D e 3D do grafo\nfacilitam explorar conteúdos relacionados. A interface respeita a preferência\npor movimento reduzido.\n\n## Capture links e arquivos com seus provedores de IA\n\nCapture links públicos compatíveis ou envie arquivos. Em dispositivos\ncompatíveis, o app instalado da Voxen recebe links pelo menu de\ncompartilhamento. A captura segue em segundo plano pelo download,\npela transcrição, pela análise e pela publicação. Vídeos compatíveis podem\ncontribuir com áudio, quadros, descrições e comentários. Fontes longas são\nprocessadas por inteiro, e os detalhes da captura mostram falhas parciais e\nalternativas disponíveis.\n\nConfigure provedores de IA por conta e defina a ordem de tentativa para\ntarefas rápidas, padrão, visuais e de transcrição. O Google Gemini 4 Hydrogen\né o padrão para tarefas rápidas, padrão e visuais quando o Google é ativado\nem uma cadeia vazia. As escolhas de modelo existentes são preservadas.\nInstalações self-hosted também podem oferecer transcrição local por CPU.\n\n## Um assistente que usa evidências da sua biblioteca\n\nO assistente contínuo usa conversas anteriores e evidências da biblioteca.\nPeça para localizar fontes, pesquisar uma pergunta em segundo plano ou criar\numa nota. As propostas de organização mostram as evidências e podem ser\nrevisadas antes de aplicar mudanças. O fluxo registra o que foi aplicado e\npermite restaurar as mudanças compatíveis.\n\n## Busca mais precisa e novas ferramentas MCP\n\nEncontre trechos versionados por títulos, tags, pastas e seções, e abra a\npassagem citada na fonte original. Ferramentas de busca e navegação mostram\npaginação e truncamento para que clientes reconheçam resultados parciais.\nClientes MCP podem enviar e acompanhar capturas de forma assíncrona. O\nOAuth atende clientes mais novos e preserva autorizações já concedidas.\n\n## Atualização de instalações self-hosted da versão 0.15.x\n\n- Antes de iniciar a nova imagem web, interrompa as gravações e faça um\n  backup verificado do PostgreSQL e do armazenamento. Guarde a `MASTER_KEY`\n  da instância com o backup. Execute `scripts/export-chat-archive.sh` no banco\n  antigo usando Python com `psycopg` ou o cliente `psql`. Confira os sete\n  arquivos JSON e guarde-os em local seguro. A migration remove as tabelas\n  de conversas, mensagens e custos do chat legado. O novo assistente começa\n  com seu próprio histórico. As automações, pesquisas e a integração com\n  Mem0 do sistema legado foram descontinuadas.\n- Aguarde a implantação aplicar as migrations do Prisma antes de atender\n  tráfego. Para retornar a uma versão anterior depois da remoção das tabelas,\n  restaure o backup do banco feito antes da atualização.\n- Desative o worker e o proxy agent antigos após atualizar. Para habilitar\n  captura, configure o novo `capture-worker` junto ao web, com o mesmo\n  `CAPTURE_WORKER_TOKEN` e uma `CAPTURE_WORKER_URL` privada. Os usuários\n  ativam seus provedores em **Conta → Provedores de IA**. A transcrição local\n  também exige o serviço opcional `stt-local` e a variável `STT_LOCAL_URL`. A imagem pode usar\n  um espelho quando o arquivo do ONNX Runtime estiver indisponível na origem.\n  As duas origens precisam fornecer o mesmo SHA-256 fixado.\n- Reuse os serviços PostgreSQL e Redis e o driver e os dados de armazenamento\n  existentes. Em novas implantações de um único host com armazenamento local,\n  monte um volume persistente em `/data/storage`. Consulte `docs/DEPLOY.md`\n  para configurar Compose e Easypanel."
+      }
+    }
+  },
+  {
     "version": "0.15.1-dev.1796519480",
     "channel": "dev",
     "type": "fix",
