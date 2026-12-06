@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.15.1-dev.1796519480 — 2026-12-05 · Dev
+
+### 🐛 Reliable builds for local speech-to-text
+
+The local speech-to-text image can use a verified mirror when the upstream
+ONNX Runtime download is unavailable. The runtime version and archive checksum
+stay pinned.
+
 ## v0.15.1-dev.1796512796 — 2026-12-05 · Dev
 
 ### ✨ Gemini 4 Hydrogen for Google AI settings
