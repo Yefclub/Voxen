@@ -1,5 +1,72 @@
 # Changelog
 
+## v0.16.0 — 2026-12-06 · Produção
+
+### Voxen 0.16.0 — capture, search, and organize your knowledge
+
+## One workspace across desktop and mobile
+
+Move between chat, the library, source details, notes, and the graph in a
+single workspace. The redesigned shell keeps search and account controls
+within reach. Source details open on the relevant passage, note drafts survive
+navigation, and the 2D and 3D graph views make related material easier to
+explore. The workspace respects reduced-motion preferences.
+
+## Capture links and files with your own AI providers
+
+Capture supported public links or upload files. On supported devices,
+the installed Voxen app can receive links from the share menu. Capture runs in
+the background and follows the source through download, transcription,
+analysis, and publication. Supported videos can contribute audio, visual
+frames, descriptions, and comments. Longer sources are processed in full,
+and the capture detail explains partial failures and available fallbacks.
+
+Configure AI providers per account and set the order in which Voxen tries
+them for fast, standard, vision, and speech-to-text tasks. Google Gemini 4
+Hydrogen is the default for fast, standard, and vision tasks when enabling
+Google on an empty chain. Existing model choices are preserved. Self-hosters
+can optionally offer local CPU speech-to-text.
+
+## An assistant grounded in your library
+
+The continuous assistant draws on prior conversations and current library
+evidence. Ask it to find sources, research a question in the background, or
+create a note. Library organization proposals include evidence and can be
+reviewed before changes are applied. The organization workflow tracks applied
+changes and supports restoration where available.
+
+## More precise search and MCP tools
+
+Find versioned passages using titles, tags, folders, and headings, then open
+the cited section in the original source. Search and navigation tools expose
+pagination and truncation so clients can distinguish partial results from
+complete ones. MCP clients can submit a capture and check its progress
+asynchronously. OAuth supports newer clients while preserving existing grants.
+
+## Self-hosted upgrades from 0.15.x
+
+- Before starting the new web image, stop writes and take a verified
+  PostgreSQL and storage backup. Preserve the instance's `MASTER_KEY` with
+  the backup. Run `scripts/export-chat-archive.sh` against the old database
+  using Python with `psycopg` or the `psql` client. Verify the seven JSON
+  exports and store them securely. The upgrade drops the legacy conversation,
+  message, and cost tables. The new assistant starts with its own history.
+  Legacy automation, research, and Mem0 integration are retired.
+- Let the deployment apply the Prisma migrations before serving traffic.
+  Rolling back across the legacy table drop requires restoring the
+  pre-upgrade database backup.
+- Retire the old worker and proxy agent after upgrading. To enable capture,
+  configure the new `capture-worker` alongside web with the same
+  `CAPTURE_WORKER_TOKEN` and a private `CAPTURE_WORKER_URL`. Users activate
+  their providers under **Account → AI providers**. Local speech-to-text
+  additionally needs the optional `stt-local` service and `STT_LOCAL_URL`. The sidecar build can use a mirror
+  when the upstream ONNX Runtime archive is unavailable. Both sources must
+  match the same pinned SHA-256.
+- Reuse the configured PostgreSQL and Redis services and the existing storage
+  driver and data. For new single-host deployments with local storage, attach a
+  persistent volume at `/data/storage`. See `docs/en/DEPLOY.md` for Compose
+  and Easypanel setup.
+
 ## v0.15.1-dev.1796519480 — 2026-12-05 · Dev
 
 ### 🐛 Reliable builds for local speech-to-text
