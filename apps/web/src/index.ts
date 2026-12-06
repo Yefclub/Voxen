@@ -1,3 +1,5 @@
+import { VOXEN_VERSION, VOXEN_GIT_SHA, VOXEN_BUILT_AT } from './lib/build-identity';
+export { formatDevVersionFromDeploy } from './lib/build-identity';
 // ============================================================================
 // Voxen Web — entrypoint
 // ============================================================================
@@ -9,30 +11,18 @@ import { auth } from './lib/auth';
 import { db } from './lib/db';
 import { getAppLanguage, getSetting, isSetupComplete } from './lib/settings';
 import { adminRoutes } from './routes/admin';
-import { adminModelsRoutes } from './routes/admin-models';
 import { adminConfigRevisionRoutes } from './routes/admin-config-revisions';
-import { integrationCookieRoutes } from './routes/integration-cookies';
-import { getPublicActiveCapabilities } from './lib/capabilities';
-import { jobsRoutes } from './routes/jobs';
 import { libraryRoutes } from './routes/library';
 import { setupRoutes } from './routes/setup';
 import { transcriptsRoutes } from './routes/transcripts';
-import { savedMediaRoutes } from './routes/saved-media';
 import { onboardingRoutes } from './routes/onboarding';
 import { accountRoutes } from './routes/account';
-import { costRoutes } from './routes/cost';
 import { notesRoutes } from './routes/notes';
-import { automationsRoutes } from './routes/automations';
 import { mcpRoutes } from './routes/mcp';
 import { mcpTokenRoutes } from './routes/mcp-tokens';
 import { graphRoutes } from './routes/graph';
 import { guideRoutes } from './routes/guide';
 import { createReleasesRoutes } from './routes/releases';
-import { shareTargetRoutes } from './routes/share-target';
-import { chatRoutes } from './routes/chat';
-import { extensionMetaRoutes } from './routes/extension-meta';
-import { researchArtifactsRoutes } from './routes/research-artifacts';
-import { transcriptEnrichmentRoutes } from './routes/transcript-enrichments';
 import { getRedisPublisher } from './lib/redis';
 import { clientIp } from './lib/client-ip';
 import { rateLimit } from './lib/rate-limit';
@@ -40,12 +30,32 @@ import { resolveStorageDriver, storageGet } from './lib/storage';
 import { publicAuthenticationRoutes } from './routes/public-authentication';
 import { mcpOAuthDiscoveryRoutes } from './routes/mcp-oauth';
 import { mcpOAuthAccountRoutes } from './routes/mcp-oauth-account';
+import { MAX_MEDIA_UPLOAD_REQUEST_BYTES } from './lib/media-upload';
 import { requestLogging } from './lib/request-logging';
+import { captureRoutes } from './routes/captures';
+import { assistantRoutes } from './routes/assistant';
+import { researchRoutes } from './routes/research';
+import { organizationRoutes } from './routes/organization';
+import { shareTargetRoutes } from './routes/share-target';
+import { startKnowledgeRuntimes } from './lib/background-runtime';
 import { structuredDiagnostic, validCorrelationId } from './lib/structured-log';
 
 const app = new Hono();
 
 app.use('*', requestLogging);
+
+// Bun accepts up to MAX_MEDIA_UPLOAD_REQUEST_BYTES (capture uploads, spec 220);
+// every other route keeps the previous 128 MB ceiling. Checked on the declared
+// length so the request stream is never wrapped (cancellation must propagate).
+const DEFAULT_BODY_LIMIT_BYTES = 128 * 1024 * 1024;
+const LARGE_BODY_PATHS = new Set(['/api/captures/upload', '/share-target']);
+app.use('*', async (c, next) => {
+  const declared = Number(c.req.header('content-length') ?? '0');
+  if (declared > DEFAULT_BODY_LIMIT_BYTES && !LARGE_BODY_PATHS.has(new URL(c.req.url).pathname)) {
+    return c.json({ error: 'Corpo da requisição grande demais.' }, 413);
+  }
+  return next();
+});
 
 app.onError((error, c) => {
   structuredDiagnostic('error', 'unhandled-request-error', 'UNHANDLED_REQUEST_ERROR', error, {
@@ -59,36 +69,6 @@ app.onError((error, c) => {
 // Healthcheck liveness — sempre 200, mesmo antes do setup (spec 000)
 app.get('/health', (c) => c.json({ ok: true, service: 'web' }));
 
-// Versão da build — fonte canônica em ordem de prioridade:
-//   1. env VOXEN_VERSION (release.yml injeta da tag git; Makefile injeta
-//      via `git describe --tags --always --dirty` no dev local)
-//   2. package.json quando já contém uma prerelease (o version-dev é canônico)
-//   3. Easypanel source deploy de uma versão estável: package next-patch +
-//      DEPLOY_TIMESTAMP (`X.Y.Z-dev.<unix_epoch_seconds>`) quando há GIT_SHA
-//   4. package.json (fallback se build foi feito sem injeção)
-// Tag git é a verdade no Voxen — package.json fica como fallback estável.
-async function loadAppVersion(): Promise<string> {
-  if (process.env.VOXEN_VERSION) return process.env.VOXEN_VERSION;
-  try {
-    const pkg = await Bun.file(new URL('../package.json', import.meta.url)).json();
-    const packageVersion = typeof pkg.version === 'string' ? pkg.version : '0.1.0';
-    return (
-      formatDevVersionFromDeploy(
-        packageVersion,
-        process.env.DEPLOY_TIMESTAMP,
-        process.env.VOXEN_GIT_SHA || process.env.GIT_SHA,
-      ) ?? packageVersion
-    );
-  } catch {
-    return '0.1.0';
-  }
-}
-const VOXEN_VERSION = await loadAppVersion();
-const VOXEN_GIT_SHA = process.env.VOXEN_GIT_SHA || process.env.GIT_SHA || '';
-const VOXEN_BUILT_AT =
-  process.env.VOXEN_BUILT_AT ||
-  deployTimestampToIso(process.env.DEPLOY_TIMESTAMP) ||
-  new Date().toISOString();
 app.get('/api/version', (c) => {
   return c.json({
     version: VOXEN_VERSION,
@@ -96,39 +76,6 @@ app.get('/api/version', (c) => {
     builtAt: VOXEN_BUILT_AT,
   });
 });
-
-export function formatDevVersionFromDeploy(
-  packageVersion: string,
-  deployTimestamp?: string,
-  gitSha?: string,
-): string | null {
-  // Uma versão produzida pelo workflow version-dev precisa coincidir
-  // literalmente com releases.json. Reescrevê-la no startup criaria uma
-  // versão sintética sem notas correspondentes.
-  if (packageVersion.includes('-')) return null;
-  const stamp = deployTimestampToUnixSeconds(deployTimestamp);
-  if (!stamp || !gitSha) return null;
-  const base = packageVersion.split('-', 1)[0] ?? packageVersion;
-  const parts = base.split('.').map((part) => Number(part));
-  if (parts.length !== 3 || parts.some((part) => !Number.isInteger(part) || part < 0)) return null;
-  const [major, minor, patch] = parts as [number, number, number];
-  return `${major}.${minor}.${patch + 1}-dev.${stamp}`;
-}
-
-function deployTimestampToUnixSeconds(value?: string): string | null {
-  if (!value || !/^\d+$/.test(value)) return null;
-  const numeric = Number(value);
-  if (!Number.isSafeInteger(numeric) || numeric <= 0) return null;
-  const seconds = numeric > 9_999_999_999 ? Math.floor(numeric / 1000) : numeric;
-  return String(seconds);
-}
-
-function deployTimestampToIso(value?: string): string | null {
-  const seconds = deployTimestampToUnixSeconds(value);
-  if (!seconds) return null;
-  const date = new Date(Number(seconds) * 1000);
-  return Number.isNaN(date.getTime()) ? null : date.toISOString();
-}
 
 // Healthcheck deep — checa DB + Redis + S3 em paralelo.
 // 200 se todos ok, 503 se algum falhar. Pra monitoramento externo (Uptime
@@ -173,15 +120,6 @@ app.get('/health/deep', async (c) => {
 
 app.route('/', mcpOAuthDiscoveryRoutes);
 app.route('/', publicAuthenticationRoutes);
-
-// Capabilities: features opcionais que o admin pode habilitar/desabilitar.
-// UI consulta pra mostrar/esconder botões (ex: upload de imagem só aparece
-// se admin configurou modelo de visão).
-app.get('/api/capabilities', async (c) => {
-  const session = await auth.api.getSession({ headers: c.req.raw.headers });
-  if (!session) return c.json({ error: 'Não autenticado.' }, 401);
-  return c.json(await getPublicActiveCapabilities());
-});
 
 // /api/me — devolve session corrente + flag de setupComplete (sempre exposta)
 app.get('/api/me', async (c) => {
@@ -230,21 +168,12 @@ app.route('/api/setup', setupRoutes);
 // Admin endpoints (protegidos por middleware no próprio router)
 app.route('/api/admin', adminRoutes);
 
-// Seleção manual de modelos por finalidade (spec 123, admin only)
-app.route('/api/admin/models', adminModelsRoutes);
+// Config revisions (admin only)
 
 app.route('/api/admin/config-revisions', adminConfigRevisionRoutes);
 
-// Cookies de plataforma capturados pela extensão, dedicados ao usuário da sessão.
-app.route('/api/integrations/cookies', integrationCookieRoutes);
-
-// Jobs endpoints (download + transcrição — spec 002)
-app.route('/api/jobs', jobsRoutes);
-
 // Transcripts endpoints (list + canonical Markdown from selected storage)
 app.route('/api/transcripts', transcriptsRoutes);
-app.route('/api/saved-media', savedMediaRoutes);
-app.route('/api/transcripts', transcriptEnrichmentRoutes);
 
 // Onboarding (admin first-run) + avatar upload
 app.route('/api/onboarding', onboardingRoutes);
@@ -252,16 +181,14 @@ app.route('/api/onboarding', onboardingRoutes);
 // Conta do user (perfil + senha)
 app.route('/api/account', accountRoutes);
 
-// Painel de custos (admin)
-app.route('/api/admin/custos', costRoutes);
-
 // KB manual de notas (CRUD + FTS + tree)
 app.route('/api/notes', notesRoutes);
-app.route('/api/research-artifacts', researchArtifactsRoutes);
 // Organização compartilhada da biblioteca
 app.route('/api/library', libraryRoutes);
-// Automações (jobs periódicos com continuidade — spec 008)
-app.route('/api/automations', automationsRoutes);
+app.route('/api/captures', captureRoutes);
+app.route('/api/chat', assistantRoutes);
+app.route('/api/research', researchRoutes);
+app.route('/api/organization', organizationRoutes);
 // MCP server (auth via Bearer token; SEM cookie de sessão — IAs externas)
 app.route('/mcp', mcpRoutes);
 app.route('/api/mcp/tokens', mcpTokenRoutes);
@@ -272,12 +199,8 @@ app.route('/api/graph', graphRoutes);
 app.route('/api/guide', guideRoutes);
 // Changelog / release notes (releases.json)
 app.route('/api/releases', createReleasesRoutes(VOXEN_VERSION));
-// Conversa canônica por usuário, streaming e ferramentas da Base de conhecimento.
-app.route('/api/chat', chatRoutes);
-// PWA Web Share Target (Android/Chrome instalado)
+// PWA Web Share Target (installed Android/Chrome app) → capture jobs
 app.route('/share-target', shareTargetRoutes);
-// Extensão browser — version.json (update check)
-app.route('/extension', extensionMetaRoutes);
 
 // Authenticated avatar proxy for the selected storage driver.
 app.get('/api/avatar/:userId', async (c) => {
@@ -350,6 +273,11 @@ app.get('*', async (c) => {
     );
   }
   const url = new URL(c.req.url);
+  // Removed Product 2 API surface must fail explicitly (spec 215): unknown
+  // /api/* paths never fall through to the SPA shell.
+  if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
+    return c.json({ error: 'Endpoint não encontrado.' }, 404);
+  }
   const reqPath = url.pathname === '/' ? '/index.html' : url.pathname;
   const filePath = join(distDir, reqPath);
   // SPA fallback: qualquer rota desconhecida vira index.html (React Router)
@@ -400,42 +328,51 @@ app.get('*', async (c) => {
 // O default precisa ter `{ port, fetch }` (formato BunServeOptions).
 const port = Number(process.env.PORT ?? 3000);
 
-// Sincroniza o authfile do chisel embutido com o `proxy_agent_token` no boot
-// (uma vez). Best-effort: roda fora do path de serve e nunca quebra o startup.
 // Só em produção (entrypoint seta NODE_ENV=production): em dev/test o import de
 // `../src/index` pelos testes não deve tocar /run/voxen nem DB.
 if (process.env.NODE_ENV === 'production') {
-  void import('./lib/proxy-agent-tunnel')
-    .then(({ syncChiselAuthfile }) => syncChiselAuthfile())
-    .catch((err) => {
-      structuredDiagnostic('warning', 'proxy-agent-sync-failed', 'PROXY_AGENT_SYNC_FAILED', err);
-    });
-
-  // Turnos do chat são duráveis: Redis impede execução duplicada e esta
-  // reconciliação retoma o que ficou pendente após restart/deploy.
-  void import('./lib/chat/turn-runtime')
-    .then(({ reconcilePendingChatTurns }) => {
-      void reconcilePendingChatTurns().catch((err) => {
-        structuredDiagnostic(
-          'warning',
-          'chat-reconciliation-failed',
-          'CHAT_RECONCILIATION_FAILED',
-          err,
-        );
-      });
-      setInterval(() => {
-        void reconcilePendingChatTurns().catch((err) => {
+  const { ensureMcpOauthResourceUpgrade } = await import('./lib/mcp-oauth-upgrade');
+  const { resolveMcpOAuthResource } = await import('./lib/auth');
+  await ensureMcpOauthResourceUpgrade(resolveMcpOAuthResource());
+  void import('./lib/mcp-audit-retention')
+    .then(({ maintainMcpOAuthAudit }) => {
+      void maintainMcpOAuthAudit();
+      setInterval(() => void maintainMcpOAuthAudit(), 60_000).unref();
+    })
+    .catch((error) =>
+      structuredDiagnostic(
+        'warning',
+        'mcp-audit-maintenance-failed',
+        'MCP_AUDIT_MAINTENANCE_FAILED',
+        error,
+      ),
+    );
+  // Knowledge deletions are retained Product 1 maintenance (spec 215): the web
+  // process drains DELETE_KNOWLEDGE jobs so they complete and recover after
+  // restart without the analysis worker. Fresh jobs wait out a short
+  // cancellation window before the drain picks them up.
+  void import('./lib/knowledge-deletion-executor')
+    .then(({ drainPendingKnowledgeDeletions }) => {
+      const drain = (): void => {
+        void drainPendingKnowledgeDeletions().catch((err) => {
           structuredDiagnostic(
             'warning',
-            'chat-reconciliation-failed',
-            'CHAT_RECONCILIATION_FAILED',
+            'knowledge-deletion-drain-failed',
+            'KNOWLEDGE_DELETION_DRAIN_FAILED',
             err,
           );
         });
-      }, 30_000);
+      };
+      drain();
+      setInterval(drain, 15_000).unref();
     })
     .catch((err) => {
-      structuredDiagnostic('warning', 'chat-runtime-unavailable', 'CHAT_RUNTIME_UNAVAILABLE', err);
+      structuredDiagnostic(
+        'warning',
+        'knowledge-deletion-executor-unavailable',
+        'KNOWLEDGE_DELETION_EXECUTOR_UNAVAILABLE',
+        err,
+      );
     });
 
   void import('./routes/graph')
@@ -463,22 +400,72 @@ if (process.env.NODE_ENV === 'production') {
     });
 }
 
-// Proxy de WebSocket do túnel: antes de cair no Hono, tentamos fazer upgrade do
-// path do túnel (default /_tunnel) e encaminhar pro chisel server local. Só
-// intercepta o path EXATO do túnel; qualquer outra rota segue pro Hono normal.
-import { tryUpgradeTunnel, tunnelWebSocketHandler } from './lib/tunnel-proxy';
+// Link capture (spec 220): durable CAPTURE_* jobs drained in the web process,
+// one at a time, woken by Redis `jobs:new` and a periodic sweep that also
+// reclaims expired leases and backoff-delayed retries. Runs in production and
+// local development (Compose forces NODE_ENV=development); never under tests.
+if (process.env.NODE_ENV !== 'test') {
+  startKnowledgeRuntimes();
+  void import('./lib/assistant/runner')
+    .then(({ drainAssistantRuns }) => {
+      const drain = () => {
+        void drainAssistantRuns().catch(() => console.error('[assistant] drain failed'));
+      };
+      drain();
+      setInterval(drain, 1500).unref();
+    })
+    .catch(() => console.error('[assistant] runner unavailable'));
+  void Promise.all([
+    import('./lib/capture/runner'),
+    import('./lib/capture/deps'),
+    import('./lib/redis'),
+  ])
+    .then(
+      ([
+        { drainCaptureJobs, purgeStaleCaptureArtifacts },
+        { getCaptureDeps },
+        { createSubscriber },
+      ]) => {
+        const drain = (): void => {
+          void drainCaptureJobs(getCaptureDeps()).catch((err) => {
+            structuredDiagnostic('warning', 'capture-drain-failed', 'CAPTURE_DRAIN_FAILED', err);
+          });
+        };
+        drain();
+        setInterval(drain, 15_000).unref();
+        const purge = (): void => {
+          void purgeStaleCaptureArtifacts().catch((err) => {
+            structuredDiagnostic('warning', 'capture-purge-failed', 'CAPTURE_PURGE_FAILED', err);
+          });
+        };
+        setInterval(purge, 60 * 60_000).unref();
+        const wakeups = createSubscriber();
+        wakeups.on('message', () => drain());
+        wakeups.on('error', () => undefined);
+        void wakeups.subscribe('jobs:new').catch(() => undefined);
+      },
+    )
+    .catch((err) => {
+      structuredDiagnostic(
+        'warning',
+        'capture-runner-unavailable',
+        'CAPTURE_RUNNER_UNAVAILABLE',
+        err,
+      );
+    });
+}
+
 import type { Server } from 'bun';
 
 function isLongLivedStreamRequest(req: Request): boolean {
-  if (req.method === 'POST') {
-    const path = new URL(req.url).pathname;
-    // Chat SSE: turno pode ficar aberto minutos (request_transcription).
-    return path === '/api/chat' || path.endsWith('/api/chat');
-  }
   if (req.method === 'GET') {
     const path = new URL(req.url).pathname;
-    // Jobs SSE: heartbeat a cada 10s, mas idle do Bun ainda pode matar a conexão.
-    return /\/api\/jobs\/[^/]+\/events$/.test(path) || path.endsWith('/api/graph/events');
+    // Graph SSE: idle do Bun ainda pode matar a conexão.
+    return (
+      path.endsWith('/api/graph/events') ||
+      path.endsWith('/api/chat/events') ||
+      (path.startsWith('/api/captures/') && path.endsWith('/events'))
+    );
   }
   return false;
 }
@@ -488,26 +475,21 @@ export default {
   // Bun.serve fecha conexões ociosas em 10s por padrão (inclui streams quietos).
   // 255s é o máximo da API; streams longos desabilitam o timeout por request.
   idleTimeout: 255,
+  // Capture uploads accept up to 500 MB (spec 220); Bun's default is 128 MB.
+  maxRequestBodySize: MAX_MEDIA_UPLOAD_REQUEST_BYTES,
   // `server` é injetado pelo Bun no runtime real. Em testes, importadores chamam
-  // `app.fetch(req)` direto (sem server) — por isso é opcional: sem server não há
-  // como fazer `server.upgrade`, então pulamos o proxy e seguimos pro Hono.
+  // `app.fetch(req)` direto (sem server) — por isso é opcional.
   // Tipamos o retorno como `Response | Promise<Response>` pra não poluir os
-  // callers de teste (que fazem `const res = await app.fetch(req)`); no upgrade
-  // bem-sucedido o Bun aceita `undefined` em runtime — encapsulamos com cast.
+  // callers de teste (que fazem `const res = await app.fetch(req)`).
   fetch(req: Request, server?: Server<unknown>): Response | Promise<Response> {
     if (server) {
       if (isLongLivedStreamRequest(req)) {
         // 0 = sem idle timeout nesta request (docs Bun: SSE / long streams).
         server.timeout(req, 0);
       }
-      const upgraded = tryUpgradeTunnel(req, server);
-      // `tryUpgradeTunnel`: `undefined` = upgrade aceito (o Bun assume a resposta);
-      // `Response` = interceptou e recusou; `null` = não é o path do túnel.
-      if (upgraded !== null) return upgraded as unknown as Response;
     }
     return app.fetch(req, server ? { server } : undefined);
   },
-  websocket: tunnelWebSocketHandler,
 };
 
 // Em testes, importadores fazem `import app from '../src/index'` e Bun NÃO

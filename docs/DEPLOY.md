@@ -38,7 +38,7 @@ Aguarde a propagação (`dig voxen.seudominio.com` deve retornar o IP).
 
 - Ubuntu 22.04+ / Debian 12+ / qualquer Linux com kernel 5.x+
 - Docker Engine **24+** e Docker Compose **v2**
-- 2 GB RAM mínimo, 4 GB recomendado (worker + ffmpeg + runtime de chat)
+- 2 GB RAM mínimo, 4 GB recomendado
 - 20 GB de disco (DB + storage persistente + imagens)
 - Portas 80 e 443 livres (se for usar HTTPS direto)
 
@@ -65,6 +65,10 @@ REDIS_PASSWORD=...
 BETTER_AUTH_SECRET=...    # min 32 chars
 MASTER_KEY=...            # openssl rand -base64 32
 
+# Captura de links (opcional): só web e capture-worker recebem
+CAPTURE_WORKER_TOKEN=...  # openssl rand -hex 32
+CAPTURE_WORKER_URL=http://capture-worker:8080
+
 # Padrão recomendado para instalação em um único host
 STORAGE_DRIVER=local
 STORAGE_LOCAL_PATH=/data/storage
@@ -74,10 +78,81 @@ STORAGE_LOCAL_PATH=/data/storage
 > formato é o mesmo em todos os modos: `openssl rand -base64 32`. Faça backup
 > desse valor junto com Postgres e o storage selecionado.
 
+### 4. Captura de links (`capture-worker`)
+
+A captura de links e arquivos (spec 220) precisa de um segundo serviço, o
+`capture-worker`, construído a partir de `apps/capture-worker/Dockerfile`. O
+Compose já o define na rede interna, sem portas publicadas, com root
+filesystem somente leitura, todas as capabilities removidas,
+`no-new-privileges` e limites de CPU/memória. Ele roda yt-dlp, Deno,
+ffmpeg/ffprobe, Trafilatura e o proxy de saída Smokescreen.
+
+- Gere `CAPTURE_WORKER_TOKEN` com `openssl rand -hex 32` (o `make dev` já
+  gera; placeholders são recusados na inicialização) e entregue só ao `web` e ao `capture-worker`. O worker nunca recebe
+  `MASTER_KEY`, chaves de provedor nem credenciais de banco.
+- O `web` acessa o worker por `CAPTURE_WORKER_URL`
+  (`http://capture-worker:8080` no Compose).
+- Sem o worker, base, busca, MCP, notas e ingestão de conteúdo preparado
+  continuam funcionando; as capturas terminam com `WORKER_UNAVAILABLE` depois
+  das tentativas.
+- Interpretação e STT usam a chave que cada usuário cadastra em **Conta →
+  Provedores de IA** (`/conta/ia`): OpenAI, Anthropic, OpenRouter, xAI ou
+  Google Gemini. Nada
+  de provedor vai para o `.env`.
+- A imagem do worker traz ffmpeg/ffprobe LGPL sem modificação (build BtbN
+  `linux64-lgpl`), usado só como binário separado e nunca linkado ao código da
+  Voxen. As demais dependências são MIT, Apache-2.0, BSD, ISC ou Unlicense
+  (yt-dlp), exceto três dependências transitivas MPL sem modificação e
+  restritas ao worker (`certifi`, `tld`, `golang-lru`). Ver ADR-014 em
+  [`DECISIONS.md`](DECISIONS.md).
+- Sem cookies e sem captura logada. IP residencial (home-lab) é bloqueado
+  com menos frequência que IP de datacenter; quando a plataforma bloqueia, a
+  captura sugere enviar o arquivo.
+- Para compartilhar links do celular, instale o PWA pelo menu do navegador;
+  ele vira destino de compartilhamento e abre `/capturar` com a captura nova.
+
+### Transcrição de fala local opcional (`stt-local`)
+
+A transcrição de fala pode rodar na própria CPU do servidor em vez de um
+provedor na nuvem (spec 221). O serviço `stt-local`, construído a partir de
+`apps/stt-local/Dockerfile`, serve o NVIDIA Parakeet TDT 0.6B v3 (int8) atrás
+de um endpoint compatível com a OpenAI. Ele não precisa de chave, não guarda
+segredos, aceita só WAV e processa uma transcrição por vez. Reserve cerca de
+2,5 GB de RAM residente: depois do primeiro áudio longo a memória fica perto
+desse pico até o container reiniciar (em hosts apertados use
+`PARAKEET_CHUNK_SECONDS=40`: cerca de 1,9 GB, uns 40% mais lento). Um kill por
+falta de memória aparece como falha retentável da entrada `local`, e a cadeia
+de STT segue enquanto o container reinicia. Detalhes, pins e licenças (pesos do
+modelo CC-BY-4.0) estão em
+[`apps/stt-local/README.md`](../apps/stt-local/README.md).
+
+- Docker Compose: `docker compose --profile stt-local up -d --build stt-local`,
+  defina `STT_LOCAL_URL=http://stt-local:5092` no `.env` e recrie o `web`
+  (`docker compose up -d web`). O serviço não publica portas e fica só na
+  `stt-net`, uma rede `internal: true` (sem saída para a internet) da qual o
+  `web` participa e o `capture-worker` não.
+- Easypanel e Openship: adicione outro serviço chamado `stt-local` com
+  **Source → GitHub**,
+  Dockerfile `apps/stt-local/Dockerfile` e build path `/`, sem domínio, sem
+  porta pública e sem variáveis de ambiente. Defina limite de 3 GB de memória
+  e 2 CPUs e adicione `STT_LOCAL_URL=http://<projeto>_stt-local:5092` (o
+  hostname interno que a plataforma mostra para o serviço) ao App Voxen, com
+  redeploy. Risco residual nessas plataformas: elas não criam rede só interna,
+  então o sidecar fica na rede do projeto. Todo serviço do projeto, inclusive
+  o `capture-worker` (que lida com downloads não confiáveis), alcança o
+  endpoint dele, que não tem autenticação, e o próprio sidecar tem saída para a
+  internet. O isolamento descrito acima só é garantido no Docker Compose.
+  Mantenha-o sem exposição; ele continua rodando como usuário sem privilégios,
+  numa imagem sem binários setuid/setgid e sem segredos.
+- Deixe `STT_LOCAL_URL` vazio quando o serviço não estiver rodando. Cada
+  usuário adiciona a entrada `local` (sem chave) à sua cadeia de STT em
+  **Conta → Provedores de IA**; enquanto o sidecar estiver fora, essa entrada é
+  pulada e a cadeia segue.
+
 ### Drivers de storage e atualização segura
 
 Instalações novas em um único host usam o volume compartilhado
-`storage_data`, montado em `/data/storage` no web e no worker. O banco continua
+`storage_data`, montado em `/data/storage` no web. O banco continua
 armazenando apenas chaves relativas e nunca paths do host. Esse é o caminho
 recomendado para home-lab, VPS, Compose e Easypanel.
 Os entrypoints de produção recusam iniciar o driver local quando esse caminho
@@ -103,7 +178,7 @@ atual configurado, pare os dois escritores e prepare `.env.s3` com as variáveis
 S3 da origem/destino. Para copiar do volume local para S3:
 
 ```bash
-docker compose stop web worker
+docker compose stop web
 docker run --rm --network voxen_voxen-net --env-file .env.s3 \
   -v voxen_storage_data:/data:ro --entrypoint sh amazon/aws-cli:2 -c '
   export AWS_ACCESS_KEY_ID="$S3_ACCESS_KEY" AWS_SECRET_ACCESS_KEY="$S3_SECRET_KEY" AWS_DEFAULT_REGION="$S3_REGION"
@@ -114,7 +189,7 @@ docker run --rm --network voxen_voxen-net --env-file .env.s3 \
 Para S3 → local, monte o volume como `:/data` (leitura e escrita) e inverta os
 dois últimos argumentos do `sync`. Confira quantidade de objetos/arquivos e
 bytes totais, preserve o backup de origem, só então altere `STORAGE_DRIVER` e
-suba web/worker. Valide transcrições antigas, ranges de mídia e
+suba o web. Valide documentos, ranges de mídia e
 `GET /health/deep` antes de remover a origem. Nunca troque o driver com algum
 escritor ativo: não existe dual-write online nem rollback automático.
 
@@ -413,8 +488,7 @@ Siga os passos da seção [Servidor + nginx do host](#servidor--nginx-do-host) a
 ### Troubleshooting LXC
 
 - **Docker não inicia**: confira `nesting=1` nas features do CT. Se for unprivileged, talvez precise habilitar `keyctl=1` também.
-- **ffmpeg lento**: aumente CPU/RAM do CT. Worker faz chunking + transcrição em paralelo, gosta de cores.
-- **Storage não persiste**: cheque se o volume `storage_data` está no rootfs do CT e montado em `/data/storage` nos dois serviços.
+- **Storage não persiste**: cheque se o volume `storage_data` está no rootfs do CT e montado em `/data/storage` no serviço web.
 
 ---
 
@@ -423,9 +497,10 @@ Siga os passos da seção [Servidor + nginx do host](#servidor--nginx-do-host) a
 Easypanel cuida automaticamente de HTTPS, domínio, backups e renovação. O
 caminho recomendado é **um único App via Source → Docker image**, com Postgres,
 Redis e um volume persistente do App montado em `/data/storage`. A
-imagem combinada do Voxen executa `web/API`, `worker` e o runtime de chat
-integrado no mesmo App; não crie serviços atuais separados para `voxen-web`,
-`voxen-worker` ou `voxen-chat`.
+imagem combinada do Voxen executa o `web/API` integrado no mesmo App. A
+captura de links precisa de um segundo App, `capture-worker` (ver
+[Captura no Easypanel](#captura-no-easypanel)); sem ele a Voxen funciona e as
+capturas terminam com `WORKER_UNAVAILABLE`.
 
 ### 1. Provisionar dependências
 
@@ -454,7 +529,7 @@ Image` para a tag `vX.Y.Z` e atualiza também `latest`. Em `dev`, a imagem é
 publicada somente depois que o PR automático de versão passa pelo CI e é
 mesclado; assim a tag `dev` acompanha o código versionado sem publicar commits
 intermediários. A execução manual do mesmo workflow continua disponível. A
-imagem já contém `web/API`, `worker` e runtime de chat integrado.
+imagem já contém o `web/API`.
 
 Por que essa é a opção recomendada: no Source **GitHub repository**, o Easypanel
 constrói a imagem no servidor e, conforme a
@@ -477,11 +552,9 @@ Trate logs de build desse modo como sensíveis. Não cole logs públicos sem
 redigir `BETTER_AUTH_SECRET`, `MASTER_KEY`, `DATABASE_URL`, `REDIS_URL` e
 `S3_*`.
 
-Em home-lab, este App único já reúne toda a aplicação Voxen. Em VPS ou
-datacenter, o `ghcr.io/yefclub/voxen-proxy-agent` é **opcional** e roda em outro
-host com IP residencial apenas quando plataformas de mídia bloquearem o IP da
-VPS. Ele encaminha o tráfego de extração e não substitui nem duplica o App
-Voxen.
+Em home-lab, este App mais o App opcional `capture-worker` reúnem toda a
+aplicação Voxen. O mesmo vale para VPS ou datacenter: não há agente ou túnel
+separado.
 
 ### 3. Variáveis de ambiente
 
@@ -534,7 +607,7 @@ Easypanel UI → Domains. Adicione `voxen.seudominio.com` apontando para a porta
 Easypanel UI → Deploy. Acompanhe os logs.
 
 No startup, a imagem roda `prisma generate`, `prisma migrate deploy` e sobe o
-`web/API`, `worker` e runtime de chat integrado no mesmo container. Antes disso
+`web/API` no mesmo container. Antes disso
 ela valida Postgres, Redis e o driver de storage selecionado, incluindo uma
 escrita e leitura de diagnóstico.
 
@@ -546,6 +619,23 @@ curl https://voxen.seudominio.com/health/deep
 ```
 
 `/health/deep` precisa retornar `ok: true`; ele valida Postgres, Redis e storage.
+
+### Captura no Easypanel
+
+1. Crie um segundo App `capture-worker` com **Source → GitHub**, Dockerfile
+   `apps/capture-worker/Dockerfile` e build path `/`. Ele não precisa de
+   secrets em build-time.
+2. Não adicione domínio nem porta pública a ele.
+3. No Environment dele, defina só `CAPTURE_WORKER_TOKEN`.
+4. No App Voxen, adicione o mesmo `CAPTURE_WORKER_TOKEN` e
+   `CAPTURE_WORKER_URL=http://<projeto>_capture-worker:8080` (o hostname
+   interno que o Easypanel mostra para o App) e faça redeploy.
+5. Defina limite de memória (2 GB) no App do worker. O Easypanel (como o
+   Openship) não aplica o filesystem somente leitura, a remoção de
+   capabilities nem o `no-new-privileges` do serviço do Compose; lá o worker
+   ainda roda como usuário sem privilégios, numa imagem sem binários
+   setuid/setgid e sem outro segredo além do token, mas o hardening completo
+   do container exige Docker Compose.
 
 ### 6. Backups
 
@@ -560,7 +650,7 @@ Configure backups de:
 ## Easypanel Compose (alternativo)
 
 O Compose atual também funciona e, por padrão, sobe Postgres, Redis, o volume
-local, web/API, worker e runtime de chat integrado. No Easypanel, porém, prefira
+local e o `web/API`. No Easypanel, porém, prefira
 **Easypanel App**: o painel gerencia melhor porta, domínio, logs e serviços
 separados.
 
@@ -636,12 +726,12 @@ interno com alias diferente de `minio`, defina
 `VOXEN_S3_BACKUP_MODE=compose-minio`; para S3 externo ele falha de propósito,
 mesmo se houver um volume residual: configure snapshots, versionamento ou backup
 no provedor e verifique a restauração separadamente.
-Durante o backup local, web e worker são pausados e somente os serviços que já
+Durante o backup local, o web é pausado e somente os serviços que já
 estavam ativos são retomados. Artefatos finais só são publicados depois que
 `pg_dump`, master key e storage terminam com sucesso.
 `make restore-storage BACKUP=... RESTORE_CONFIRM=restore` restaura somente o
 storage e é destrutivo. Rode via cron diário. **A master key é o mais crítico**
-— sem ela, os secrets cifrados (OpenRouter key, modelos default) viram lixo.
+— sem ela, os secrets cifrados viram lixo.
 
 ---
 
@@ -678,11 +768,11 @@ e o erro no check correspondente — perfeito pra alerta automático.
 Outras ferramentas:
 
 - `docker compose ps` — status dos containers
-- `docker compose logs -f web worker` — logs ao vivo
+- `docker compose logs -f web` — logs ao vivo
 
 ### Logs estruturados e coleta de incidentes
 
-Web e worker emitem eventos JSON de uma linha com `service`, `event`, `level`,
+O web emite eventos JSON de uma linha com `service`, `event`, `level`,
 `timestamp` e, quando aplicável, `request_id`, `job_id` e `error_code`. O web
 também devolve `x-request-id` em cada resposta. Payloads, mensagens externas,
 cookies, tokens e secrets não entram nesses eventos.
@@ -691,7 +781,7 @@ O coletor ignora linhas legadas ou prefixos do Docker/Easypanel e aceita filtros
 combináveis:
 
 ```bash
-docker compose logs --since 2h web worker 2>&1 \
+docker compose logs --since 2h web 2>&1 \
   | node scripts/collect-voxen-logs.mjs --level error
 
 docker service logs yefclub_voxen-app --since 2h 2>&1 \
@@ -785,47 +875,13 @@ funcionam direto, sem necessidade de configurações extras de mitigação.
 | IP fixo / portas 80-443    | Geralmente não — use Cloudflare Tunnel | Sim, padrão                |
 | Hardware                   | Você compra/reaproveita                | Provisionado pelo provedor |
 
-### Mitigações em VPS quando home-lab não é opção
+### Captura de mídia
 
-1. **Upload manual**: continua funcionando 100%. Quando um link do YouTube
-   for bloqueado, o usuário baixa pelo navegador (com ferramenta local de
-   sua preferência) e faz upload pelo Voxen.
-2. **Agente de proxy residencial (recomendado)**: rode o
-   [Agente de proxy residencial](#agente-de-proxy-residencial) num host com IP
-   de casa (mini-PC, NAS, Raspberry Pi). O Voxen abre um túnel reverso pra esse
-   agente e o worker passa a baixar saindo pela sua internet residencial — sem
-   abrir portas no roteador de casa, sem contratar proxy pago. É o jeito de ter
-   o IP residencial mesmo com a aplicação rodando numa VPS.
-3. **Transcript/legendas primeiro**: o worker tenta obter legendas do YouTube
-   antes de baixar áudio. Quando há transcript acessível, a transcrição não
-   consome OpenRouter e evita o download de mídia; quando não há, o fluxo cai
-   nos fallbacks normais (`yt-dlp` legendas → áudio → upload manual).
-4. **PO token/bgutil opt-in**: se você opera um provider HTTP bgutil próprio,
-   defina `YTDLP_BGUTIL_BASE_URL=http://host:4416` no ambiente do worker. O
-   Voxen então passa esse provider ao `yt-dlp` e prefere o client `mweb`. Não
-   use providers públicos; isso é mitigação frágil, não garantia de download.
-5. **Híbrido**: rode Voxen no VPS (uptime, HTTPS gerenciado) e direcione o
-   tráfego do worker por um IP residencial. O caminho suportado pra isso é o
-   [Agente de proxy residencial](#agente-de-proxy-residencial) (item 2); ele
-   resolve o "híbrido" sem configuração de rede manual nem VPN.
-6. **Impersonation de browser (TikTok/Instagram)**: o worker já inclui o
-   backend `curl_cffi`, e extractors como o do TikTok pedem impersonation de
-   browser (TLS/JA3) automaticamente. Se uma plataforma quebrar com o padrão,
-   force um alvo definindo `YTDLP_IMPERSONATE` no ambiente do worker (ex.:
-   `chrome` ou `chrome-124:windows-10`). Vazio = auto-seleção pelo extractor.
-7. **Cookies do yt-dlp (extração autenticada)**: alguns conteúdos só vêm
-   completos com uma sessão logada. O **Instagram** serve um rendition só-vídeo
-   (sem áudio) quando não há login — o download de áudio então falha; o
-   **YouTube** às vezes dispara o anti-bot ("Sign in to confirm you're not a
-   bot"). Em **Admin → Integrações → Cookies do yt-dlp**, cole o conteúdo de um
-   `cookies.txt` (formato Netscape) exportado por uma extensão de browser (ex.:
-   "Get cookies.txt LOCALLY") estando logado na conta. O worker passa esses
-   cookies ao `yt-dlp` em todos os caminhos (probe, áudio, legendas). O valor é
-   **cifrado em DB** com a master key, nunca é reexibido nem logado, e o worker o
-   materializa só num arquivo temporário `600` de vida curta. Trade-offs:
-   cookies **expiram** (reexporte quando pararem de funcionar), são da **conta do
-   próprio owner**, e o uso deve **respeitar os termos de uso** de cada
-   plataforma. Combine com proxy residencial quando o bloqueio for por IP.
+A captura voltou na spec 220 como extensão da Voxen, no container
+`capture-worker`, sem cookies e sem proxy residencial. Em VPS, plataformas
+como YouTube e Instagram bloqueiam o IP de datacenter com mais frequência;
+nesse caso a captura termina com `IP_BLOCKED` ou `LOGIN_REQUIRED` e sugere
+enviar o arquivo.
 
 ### Decisão arquitetural
 
@@ -837,130 +893,25 @@ ressalva acima.
 
 ---
 
-## Agente de proxy residencial
+## Agente de proxy residencial (removido)
 
-Se o Voxen roda numa VPS (IP de datacenter), o YouTube e plataformas similares
-costumam bloquear os downloads. O **agente de proxy residencial** resolve isso
-sem você precisar mover a aplicação: você roda um container leve num host com
-**IP residencial** (mini-PC, NAS, Raspberry Pi, Easypanel doméstico) e ele
-roteia só o tráfego de extração de mídia pela sua internet de casa. A aplicação
-inteira continua na VPS.
-
-### Como funciona
-
-O host de casa fica atrás de NAT/CGNAT, então quem disca é o agente (túnel
-reverso). O agente conecta de volta ao Voxen por TLS e passa a oferecer, **só
-em `127.0.0.1:1080` dentro do servidor Voxen**, um SOCKS5 cujo egress sai pela
-sua internet residencial. O worker usa esse SOCKS automaticamente. Nenhuma porta
-é aberta no roteador de casa, e o SOCKS nunca é exposto à rede.
-
-```
-[ Worker (Voxen) ] --socks5h://127.0.0.1:1080--> [ chisel server (voxen-app) ]
-                                                          ^  túnel TLS (wss) via /_tunnel
-                                                          |
-                                          [ voxen-proxy-agent (seu IP residencial) ]
-                                                          |
-                                                          v
-                                                 internet de casa --> YouTube/IG/TikTok
-```
-
-O túnel usa [chisel](https://github.com/jpillora/chisel) (MIT). O servidor já
-vem embutido na imagem `voxen-app` e o agente é a imagem
-`ghcr.io/yefclub/voxen-proxy-agent`.
-
-### Pré-requisitos
-
-- **TLS no host do Voxen.** A `APP_BASE_URL` deve ser `https://` — o agente só
-  aceita discar por TLS. Em Easypanel/Cloudflare/nginx isso já está coberto.
-- **Path do túnel acessível.** O agente conecta na **própria URL do Voxen** no
-  path `/_tunnel` (proxy WebSocket interno encaminha pro chisel embutido). Não é
-  preciso subdomínio `tunnel.` separado nem expor a porta de controle (8088)
-  publicamente. Se um reverse proxy na frente do Voxen filtra paths, libere o
-  upgrade de WebSocket em `/_tunnel`.
-- **Um host com IP residencial e Docker.** Só precisa de saída na porta 443; sem
-  porta de entrada.
-
-### 1. Gerar o token (UI de Integrações)
-
-1. Entre como admin → **Admin → Integrações → Agente de Proxy**.
-2. Clique em **Gerar token**. O token aparece **uma única vez** — copie agora
-   (ele fica cifrado no banco e não é reexibido; depois só dá pra rotacionar ou
-   revogar).
-3. A página mostra a **URL de conexão do túnel** (derivada da `APP_BASE_URL`,
-   algo como `https://voxen.seudominio.com/_tunnel`) e um **snippet
-   `docker run`** já com URL e token preenchidos.
-
-### 2. Rodar o agente no host residencial
-
-Copie o snippet da UI, ou use o modelo abaixo (substitua URL e token):
-
-```bash
-docker run -d --name voxen-proxy-agent --restart unless-stopped \
-  -e VOXEN_TUNNEL_URL="https://voxen.seudominio.com/_tunnel" \
-  -e VOXEN_TUNNEL_TOKEN="cole-o-token-aqui" \
-  ghcr.io/yefclub/voxen-proxy-agent:latest
-```
-
-> O agente não expõe portas no host de casa — **não use `-p`**. Reconexão é
-> automática e infinita. Detalhes de variáveis e Docker Compose em
-> [`apps/proxy-agent/README.md`](../apps/proxy-agent/README.md).
-
-Ao gerar o token, o Voxen aponta o worker pro SOCKS local do túnel
-automaticamente (setting `yt_dlp_proxy_urls = socks5h://127.0.0.1:1080`). Não há
-configuração manual de proxy: o setting é gerenciado pelo próprio fluxo de
-token (setado ao gerar, limpo ao revogar).
-
-### 3. Verificar status ao vivo
-
-A seção do Agente de Proxy mostra o estado **em tempo real** (polling a cada
-~9s):
-
-- **Conectado e funcionando** (verde) — o agente discou e o SOCKS reverso está
-  no ar; os próximos downloads sairão pelo IP residencial.
-- **Desconectado** (cinza) — nenhum agente conectado (ainda subindo, token
-  errado, ou TLS/path do túnel bloqueado).
-
-Pra confirmar no worker, cada job que usa proxy loga uma linha `proxy-active`
-com o proxy **mascarado** (esquema + host + porta, sem credenciais) — auditoria
-de que o egress saiu pelo agente.
-
-### Conexão única (single) + conflito
-
-Só **um** agente pode estar conectado por vez. A garantia vem do port-bind: o
-SOCKS reverso liga `127.0.0.1:1080` e um 2º agente não consegue bindar a mesma
-porta. Quando isso acontece, o Voxen detecta (o servidor loga `address already
-in use`) e a UI mostra um aviso âmbar **"Múltiplos agentes detectados — rode
-apenas um"**. Se vir esse aviso, derrube os agentes extras e mantenha só um.
-
-### Rotação e revogação
-
-- **Rotacionar**: gere o token de novo — o anterior para de funcionar na hora.
-  Atualize o `VOXEN_TUNNEL_TOKEN` do agente e recrie o container.
-- **Revogar**: o botão **Revogar token** apaga o token e fecha o túnel; o setting
-  do proxy do worker é limpo (volta a baixar pelo IP do próprio servidor).
-
-### Troubleshooting do agente
-
-| Sintoma                               | Causa provável                                                   | Fix                                                                                                     |
-| ------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| UI fica "Desconectado" após subir     | URL/token errados, ou path `/_tunnel` bloqueado no reverse proxy | Confira `docker logs voxen-proxy-agent`; valide a URL da UI; libere upgrade de WebSocket em `/_tunnel`  |
-| Agente recusa iniciar com erro de URL | `VOXEN_TUNNEL_URL` sem `https://` (TLS obrigatório)              | Use a URL `https://` da UI; o agente normaliza `wss://`→`https://`, mas rejeita `ws://`/`http://`       |
-| Aviso âmbar "múltiplos agentes"       | Mais de um agente discando ao mesmo tempo                        | Mantenha **um só** agente rodando (single-connection); derrube os extras                                |
-| Downloads ainda bloqueados com agente | Worker não está usando o SOCKS, ou token expirado                | Confira a linha `proxy-active` nos logs do worker; rotacione o token; confirme status "Conectado" na UI |
-
----
+> Nota (spec 215, issue #894): o serviço dedicado de proxy/túnel
+> (`apps/proxy-agent`, imagem `ghcr.io/yefclub/voxen-proxy-agent`, servidor
+> chisel embutido e rotas `/api/admin/proxy-agent*`) foi removido do Voxen.
+> A captura de links voltou na spec 220 pelo `capture-worker`, sem proxy
+> residencial nem túnel.
 
 ## Troubleshooting
 
-| Sintoma                              | Causa                                      | Fix                                                                                                                                                                  |
-| ------------------------------------ | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `EADDRINUSE :3000`                   | Porta já ocupada                           | Mude a porta exposta no compose ou pare o processo conflitante                                                                                                       |
-| 502 do nginx                         | Web container ainda iniciando              | `docker compose logs web` — esperar healthcheck passar                                                                                                               |
-| Chat retorna 412 "Setup incompleto"  | Admin não fez onboarding                   | Login como admin → `/onboarding` → cola OpenRouter key                                                                                                               |
-| Job fica eternamente RUNNING         | Worker sem heartbeat ou migration pendente | Confirme `prisma migrate deploy` e reinicie o worker; lease vencido volta à fila automaticamente ou vira FAILED após 3 tentativas                                    |
-| SSE corta a cada 60s                 | nginx com `proxy_buffering on`             | Garanta `proxy_buffering off` no location (já vem no `voxen.conf.example`)                                                                                           |
-| `MASTER_KEY não definido`            | Environment sem master key                 | Gere com `openssl rand -base64 32` e salve no `.env`/Environment                                                                                                     |
-| `NoSuchBucket` no `/health/deep`     | Bucket MinIO não criado                    | `make minio-init` ou crie `voxen-transcripts` na console                                                                                                             |
-| "YouTube bloqueou o download" em VPS | IP de datacenter marcado pelo YouTube      | Veja [Home-lab vs VPS](#home-lab-vs-vps). Opções: migrar pra home-lab, instalar o [Agente de proxy residencial](#agente-de-proxy-residencial), ou usar upload manual |
+| Sintoma                              | Causa                                 | Fix                                                                                                                  |
+| ------------------------------------ | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `EADDRINUSE :3000`                   | Porta já ocupada                      | Mude a porta exposta no compose ou pare o processo conflitante                                                       |
+| 502 do nginx                         | Web container ainda iniciando         | `docker compose logs web` — esperar healthcheck passar                                                               |
+| Setup incompleto                     | Admin não fez onboarding              | Login como admin → `/onboarding` e conclua idioma/fuso                                                               |
+| Job fica eternamente RUNNING         | Migration pendente ou lease vencido   | Confirme `prisma migrate deploy`; leases vencidos voltam à fila automaticamente ou viram FAILED após 3 tentativas    |
+| SSE corta a cada 60s                 | nginx com `proxy_buffering on`        | Garanta `proxy_buffering off` no location (já vem no `voxen.conf.example`)                                           |
+| `MASTER_KEY não definido`            | Environment sem master key            | Gere com `openssl rand -base64 32` e salve no `.env`/Environment                                                     |
+| `NoSuchBucket` no `/health/deep`     | Bucket MinIO não criado               | `make minio-init` ou crie `voxen-transcripts` na console                                                             |
+| "YouTube bloqueou o download" em VPS | IP de datacenter marcado pelo YouTube | Veja [Home-lab vs VPS](#home-lab-vs-vps). Opções: migrar pra home-lab ou importar conteúdo já preparado via HTTP/MCP |
 
 Pra debug profundo, leia [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) e [`docs/SECURITY.md`](SECURITY.md).

@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.2.x
+          bun-version: 1.4.4
       - uses: pnpm/action-setup@v6
       - run: pnpm install --frozen-lockfile
       - name: Prisma generate
@@ -35,13 +35,6 @@ jobs:
       - name: Format check
         run: bun run format:check
         working-directory: apps/web
-      # A extensão é irmã de apps/web, não filha: o eslint/prettier rodando
-      # com cwd em apps/web nunca a alcançou, e ela ficou sem nenhum gate de
-      # estilo desde que existe. `test:extension` era o único check sobre
-      # esses arquivos.
-      - name: Format check (apps/extension)
-        run: pnpm exec prettier --check ../extension
-        working-directory: apps/web
 
   typecheck-ts:
     name: Typecheck TS (apps/web)
@@ -50,7 +43,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.2.x
+          bun-version: 1.4.4
       - uses: pnpm/action-setup@v6
       - run: pnpm install --frozen-lockfile
       - name: Prisma generate
@@ -94,19 +87,14 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "22.23.4"
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.2.x
+          bun-version: 1.4.4
       - uses: pnpm/action-setup@v6
       - run: pnpm install --frozen-lockfile
       - name: Test release automation
         run: node --test scripts/*.test.mjs
-      # Testes da extensão MV3 (apps/extension/tests) — não dependem de DB nem
-      # de Prisma, então rodam antes e falham rápido.
-      - name: Test extension
-        run: bun run test:extension
-        working-directory: apps/web
       - name: Prisma generate
         run: pnpm exec prisma generate --schema=../../prisma/schema.prisma
         working-directory: apps/web
@@ -123,75 +111,10 @@ jobs:
           path: apps/web/coverage/lcov.info
           retention-days: 7
 
-  lint-py-worker:
-    name: Lint Python (apps/worker)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-      - uses: astral-sh/setup-uv@v8.1.0
-      - run: uv sync --frozen
-        working-directory: apps/worker
-      - run: uv run ruff check .
-        working-directory: apps/worker
-      - run: uv run ruff format --check .
-        working-directory: apps/worker
-      - run: uv run mypy src
-        working-directory: apps/worker
-
-  test-py-worker:
-    name: Test Python (apps/worker)
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_DB: voxen_worker_test
-          POSTGRES_USER: voxen
-          POSTGRES_PASSWORD: dev
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U voxen"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      DATABASE_URL: postgresql://voxen:dev@localhost:5432/voxen_worker_test
-    steps:
-      - uses: actions/checkout@v6
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.2.x
-      - uses: pnpm/action-setup@v6
-      - run: pnpm install --frozen-lockfile
-      - name: Prisma migrate deploy
-        run: pnpm exec prisma migrate deploy --schema=../../prisma/schema.prisma
-        working-directory: apps/web
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-      - uses: astral-sh/setup-uv@v8.1.0
-      - run: uv sync --frozen
-        working-directory: apps/worker
-      - name: Test with coverage
-        run: |
-          mkdir -p coverage
-          uv run pytest --cov=src --cov-report=term --cov-report=json:coverage/coverage.json
-        working-directory: apps/worker
-      - name: Upload worker coverage
-        uses: actions/upload-artifact@v7
-        with:
-          name: worker-coverage
-          path: apps/worker/coverage/coverage.json
-          retention-days: 7
-
   quality-gate:
     name: Quality Gate
     runs-on: ubuntu-latest
-    needs: [test-ts, test-py-worker]
+    needs: [test-ts]
     if: ${{ always() }}
     steps:
       - uses: actions/checkout@v6
@@ -199,7 +122,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "22.23.4"
       - uses: pnpm/action-setup@v6
       - run: pnpm install --frozen-lockfile
       - name: Fetch target baseline
@@ -211,12 +134,6 @@ jobs:
         with:
           name: web-coverage
           path: quality-gate/input/web
-      - name: Download worker coverage
-        if: ${{ always() }}
-        uses: actions/download-artifact@v8
-        with:
-          name: worker-coverage
-          path: quality-gate/input/worker
       - name: Preserve raw coverage evidence
         if: ${{ always() }}
         run: |
@@ -226,12 +143,6 @@ jobs:
             cp quality-gate/input/web/lcov.info quality-gate/output/raw/web-lcov.info
           else
             echo "Web coverage artifact is missing."
-            missing=1
-          fi
-          if [ -f quality-gate/input/worker/coverage.json ]; then
-            cp quality-gate/input/worker/coverage.json quality-gate/output/raw/worker-coverage.json
-          else
-            echo "Worker coverage artifact is missing."
             missing=1
           fi
           exit "$missing"
@@ -279,7 +190,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "22.23.4"
       - uses: pnpm/action-setup@v6
       - run: pnpm install --frozen-lockfile
       - name: Fetch target migration history
@@ -300,15 +211,13 @@ jobs:
           if-no-files-found: error
 
   # ==========================================================================
-  # As três imagens são construídas em PARALELO. Antes eram três passos
-  # sequenciais num job só, e o job custava o tempo somado: web 3m57s +
-  # worker 3m01s + Easypanel 2m47s = 10m40s, o caminho crítico do CI inteiro
-  # (o segundo job mais lento leva 2m10s). Como `version-dev` abre PR e espera
-  # estes mesmos checks para mergear o bump, todo commit de versão pagava os
-  # dez minutos.
+  # As duas imagens são construídas em PARALELO. Antes eram passos
+  # sequenciais num job só, e o job custava o tempo somado. Como o
+  # `version-dev` abre PR e espera estes mesmos checks para mergear o bump,
+  # todo commit de versão pagava o caminho crítico inteiro.
   #
   # `scope` distinto por imagem é obrigatório, não cosmético: o cache
-  # `type=gha` usa um escopo único por padrão, então três builds concorrentes
+  # `type=gha` usa um escopo único por padrão, então builds concorrentes
   # com `mode=max` sobrescreveriam o cache um do outro a cada run.
   # ==========================================================================
   docker-build-web:
@@ -325,21 +234,6 @@ jobs:
           push: false
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
-
-  docker-build-worker:
-    name: Docker build (worker)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: docker/setup-buildx-action@v4
-      - name: Build worker
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: apps/worker/Dockerfile
-          push: false
-          cache-from: type=gha,scope=worker
-          cache-to: type=gha,mode=max,scope=worker
 
   docker-build-easypanel:
     name: Docker build (Easypanel App)
@@ -371,50 +265,35 @@ jobs:
           docker run -d --name smoke-redis --network voxen-smoke --network-alias redis \
             redis:7-alpine redis-server --requirepass dev
 
-          docker run -d --name smoke-minio --network voxen-smoke --network-alias minio \
-            -e MINIO_ROOT_USER=voxen \
-            -e MINIO_ROOT_PASSWORD=voxen_dev_minio_password \
-            quay.io/minio/minio:latest server /data
-
           for i in $(seq 1 30); do
             docker exec smoke-postgres pg_isready -U voxen -d voxen && break
             test "$i" != 30
             sleep 2
           done
 
-          for i in $(seq 1 30); do
-            docker exec smoke-redis redis-cli -a dev ping | grep -q PONG && break
-            test "$i" != 30
-            sleep 2
-          done
-
-          for i in $(seq 1 30); do
-            docker run --rm --network voxen-smoke curlimages/curl:latest \
-              -fsS http://minio:9000/minio/health/ready && break
-            test "$i" != 30
-            sleep 2
-          done
-
-          docker run --rm --network voxen-smoke --entrypoint sh quay.io/minio/mc:latest -c \
-            'mc alias set voxen http://minio:9000 voxen voxen_dev_minio_password && mc mb --ignore-existing voxen/voxen-transcripts'
-
           docker run -d --name voxen-easypanel --network voxen-smoke -p 3000:3000 \
+            --mount type=volume,source=voxen-smoke-storage,target=/data/storage \
             -e APP_BASE_URL=http://localhost:3000 \
             -e DATABASE_URL=postgresql://voxen:dev@postgres:5432/voxen \
             -e REDIS_URL=redis://:dev@redis:6379/0 \
             -e BETTER_AUTH_SECRET=ci-secret-not-for-production-use-at-least-32-bytes-yes-this-is-long-enough \
             -e MASTER_KEY=dm94ZW5fY2lfbWFzdGVyX2tleV8zMl9ieXRlcyEhISE= \
-            -e S3_ENDPOINT=http://minio:9000 \
-            -e S3_ACCESS_KEY=voxen \
-            -e S3_SECRET_KEY=voxen_dev_minio_password \
-            -e S3_BUCKET=voxen-transcripts \
-            -e S3_REGION=us-east-1 \
-            -e S3_FORCE_PATH_STYLE=true \
+            -e STORAGE_DRIVER=local \
+            -e STORAGE_LOCAL_PATH=/data/storage \
             voxen-easypanel:ci
 
           for i in $(seq 1 60); do
             if curl -fsS http://localhost:3000/health/deep; then
-              exit 0
+              docker exec voxen-easypanel sh -c 'printf "volume-persistence" > /data/storage/ci-smoke-marker'
+              docker restart voxen-easypanel
+              for retry in $(seq 1 60); do
+                if curl -fsS http://localhost:3000/health/deep; then
+                  docker exec voxen-easypanel sh -c 'test "$(cat /data/storage/ci-smoke-marker)" = "volume-persistence" && rm /data/storage/ci-smoke-marker'
+                  exit 0
+                fi
+                sleep 3
+              done
+              break
             fi
             docker logs --tail=80 voxen-easypanel
             sleep 3
@@ -422,6 +301,38 @@ jobs:
 
           docker logs voxen-easypanel
           exit 1
+
+  # capture-worker (spec 220): its pytest suite runs only inside the image
+  # (`--target test`, real ffmpeg/yt-dlp). The test stage is built on top of
+  # the runtime stage, so this one build also proves the runtime image builds
+  # and exports its cache for the Trivy scan. The run flags mirror Compose.
+  docker-build-capture-worker:
+    name: Docker build (capture-worker)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: docker/setup-buildx-action@v4
+      - name: Build capture-worker (runtime + tests)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: apps/capture-worker/Dockerfile
+          target: test
+          push: false
+          load: true
+          tags: voxen-capture-worker:test
+          cache-from: type=gha,scope=capture-worker
+          cache-to: type=gha,mode=max,scope=capture-worker
+      - name: Lint capture-worker
+        run: |
+          docker run --rm --entrypoint sh -e RUFF_CACHE_DIR=/tmp/ruff \
+            --read-only --tmpfs /tmp:size=64m voxen-capture-worker:test \
+            -c 'ruff check src tests && ruff format --check src tests'
+      - name: Run capture-worker tests
+        run: |
+          docker run --rm --read-only --tmpfs /tmp:size=1g,mode=1777 \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --pids-limit 256 --memory 2g voxen-capture-worker:test
 
   # ==========================================================================
   # Agregador. Existe por causa do NOME: `Docker build (apps + Easypanel)` é
@@ -439,18 +350,18 @@ jobs:
     name: Docker build (apps + Easypanel)
     runs-on: ubuntu-latest
     if: always()
-    needs: [docker-build-web, docker-build-worker, docker-build-easypanel]
+    needs: [docker-build-web, docker-build-easypanel, docker-build-capture-worker]
     steps:
       - name: Assert image builds succeeded
         env:
           WEB: ${{ needs.docker-build-web.result }}
-          WORKER: ${{ needs.docker-build-worker.result }}
           EASYPANEL: ${{ needs.docker-build-easypanel.result }}
+          CAPTURE_WORKER: ${{ needs.docker-build-capture-worker.result }}
         run: |
           set -eu
-          echo "web=$WEB worker=$WORKER easypanel=$EASYPANEL"
+          echo "web=$WEB easypanel=$EASYPANEL capture-worker=$CAPTURE_WORKER"
           failed=0
-          for pair in "web:$WEB" "worker:$WORKER" "easypanel:$EASYPANEL"; do
+          for pair in "web:$WEB" "easypanel:$EASYPANEL" "capture-worker:$CAPTURE_WORKER"; do
             if [ "${pair#*:}" != "success" ]; then
               echo "::error::Image build ${pair%%:*} did not pass (${pair#*:})."
               failed=1

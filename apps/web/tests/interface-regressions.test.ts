@@ -39,13 +39,6 @@ describe('regressões de interface confirmadas em produção', () => {
     expect(notes).toContain('focusRefreshInFlight');
   });
 
-  test('detalhe de job volta para a fila e possui heading principal', () => {
-    const jobs = read('pages/jobs-detalhe.tsx');
-    expect(jobs).toContain('<Link to="/fila">');
-    expect(jobs).toContain('<h1');
-    expect(jobs).not.toContain('<Link to="/">');
-  });
-
   test('novidades não duplica retorno inline e flutuante no mobile', () => {
     const news = read('pages/novidades.tsx');
     expect(news).toContain('className="hidden md:inline-flex"');
@@ -60,11 +53,12 @@ describe('regressões de interface confirmadas em produção', () => {
     expect(layout).toContain("if (isChatRoute(pathname)) return 'chat'");
   });
 
-  test('reset de scroll ocorre antes da pintura e apenas ao trocar de seção', () => {
+  test('starts a new page at its title while query changes preserve the current view', () => {
     const layout = read('components/layout/app-layout.tsx');
     expect(layout).toContain('useLayoutEffect');
-    expect(layout).toContain('[sectionKey]');
-    expect(layout).not.toContain('[location.pathname]');
+    expect(layout).toContain('[location.pathname]');
+    expect(layout).not.toContain('[location.search]');
+    expect(layout).toContain('key={getSectionKey(location.pathname)}');
   });
 
   test('fallback lazy preserva uma superfície local em vez de spinner central', () => {
@@ -73,16 +67,5 @@ describe('regressões de interface confirmadas em produção', () => {
     expect(layout).not.toContain(
       'className="flex h-full min-h-48 items-center justify-center p-6"',
     );
-  });
-
-  test('chat mantém histórico, prosa e composer na mesma coluna legível', () => {
-    const chat = read('pages/chat.tsx');
-    const styles = read('index.css');
-    expect(chat).not.toContain('max-w-5xl');
-    expect(chat.match(/max-w-3xl/gu)?.length ?? 0).toBeGreaterThanOrEqual(4);
-    expect(chat).toContain('chat-response-markdown');
-    expect(chat).toContain('[&_p]:max-w-3xl');
-    expect(styles).toContain(".chat-response-markdown [data-horizontal-scroll='true']");
-    expect(styles).toContain('width: min(64rem, calc(100vw - 24rem))');
   });
 });

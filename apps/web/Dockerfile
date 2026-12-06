@@ -5,11 +5,11 @@
 #   `vite build` pra gerar `dist/` com assets. Esta stage é descartada.
 # Stage `build-server`: instala APENAS prod deps. Trivy scaneia o store; sem
 #   devDeps significa sem CVEs em ferramentas de build.
-# Stage `runtime`: bun:1.3-alpine; USER non-root; prisma generate + migrate
+# Stage `runtime`: bun:1.4.4-alpine; USER non-root; prisma generate + migrate
 #   deploy no entrypoint. Inclui `dist/` do `build-front`.
 # ============================================================================
 
-FROM node:22-alpine AS build-front
+FROM node:22.23.4-alpine AS build-front
 WORKDIR /app
 
 ARG VOXEN_VERSION
@@ -40,7 +40,7 @@ COPY packages ./packages
 # Build do front → apps/web/dist
 RUN cd apps/web && pnpm exec vite build
 
-FROM node:22-alpine AS build-server
+FROM node:22.23.4-alpine AS build-server
 WORKDIR /app
 
 RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
@@ -59,7 +59,9 @@ COPY prisma ./prisma
 COPY apps/web ./apps/web
 COPY packages ./packages
 
-FROM oven/bun:1.3-alpine AS runtime
+FROM node:22.23.4-alpine AS node-runtime
+
+FROM oven/bun:1.4.4-alpine AS runtime
 WORKDIR /app
 
 # Build args injetados pelo CI/Compose pra mostrar versão no /api/version e
@@ -73,19 +75,16 @@ ENV VOXEN_VERSION=${VOXEN_VERSION:-}
 ENV VOXEN_GIT_SHA=${VOXEN_GIT_SHA:-}
 ENV VOXEN_BUILT_AT=${VOXEN_BUILT_AT:-}
 
+# Pin the Node.js binary used by the Prisma CLI.
+COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
+
 # `apk upgrade` aplica patches de segurança da base alpine (ex: CVE-2026-45447
 # em libcrypto3) sem depender de bump da imagem oven/bun.
 RUN apk upgrade --no-cache && \
-    apk add --no-cache nodejs npm wget && \
-    npm install -g prisma@6.19.3 --omit=dev && \
-    npm install --prefix /usr/local/lib/node_modules/prisma/node_modules/@prisma/config deepmerge-ts@8.0.0 --omit=dev && \
-    rm -rf /usr/local/lib/node_modules/prisma/node_modules/deepmerge-ts && \
+    apk add --no-cache wget && \
     addgroup -S voxen && adduser -S -G voxen -u 1001 voxen && \
     mkdir -p /data/storage && \
-    chown -R voxen:voxen /data/storage && \
-    # Prisma 6 precisa escrever no diretório de instalação pra baixar engines
-    # em runtime — dá chown pra voxen senão `prisma generate` falha.
-    chown -R voxen:voxen /usr/local/lib/node_modules/prisma /usr/local/lib/node_modules/@prisma 2>/dev/null || true
+    chown -R voxen:voxen /data/storage
 
 COPY --from=build-server --chown=voxen:voxen /app/node_modules ./node_modules
 COPY --from=build-server --chown=voxen:voxen /app/apps/web ./apps/web
@@ -98,8 +97,11 @@ COPY --chown=voxen:voxen releases.json ./releases.json
 COPY --chown=voxen:voxen apps/web/entrypoint.sh /entrypoint.sh
 COPY --chown=voxen:voxen scripts/prisma-migrate-deploy.sh /prisma-migrate-deploy.sh
 RUN chmod +x /entrypoint.sh /prisma-migrate-deploy.sh
+# Use the lockfile's Prisma CLI and prefetch engines for this runtime platform.
+RUN ln -s /app/apps/web/node_modules/prisma/build/index.js /usr/local/bin/prisma
 
 USER voxen
+RUN prisma --version
 EXPOSE 3000
 
 HEALTHCHECK --interval=10s --timeout=5s --retries=5 \

@@ -1,7 +1,6 @@
 import { z } from 'zod';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { McpServer } from '@modelcontextprotocol/server';
 import { db } from '../lib/db';
-import { getTranscriptBrief } from '../lib/agent-content';
 import {
   NoteAnchorValidationError,
   noteSourceCreateData,
@@ -12,16 +11,21 @@ import { noteContentChecksum } from '../lib/note-revisions';
 import {
   NoteRevisionConflictError,
   commitNoteVersion,
-  recordInitialNoteRevision,
   syncNoteGraph,
 } from '../lib/note-versioning';
-import { createAutoJobForUser, createAutoJobsForUser } from './jobs';
 import { fail, ok } from './mcp-tool-helpers';
 import { registerMcpNoteRevisionWriteTools } from './mcp-note-revision-write-tools';
-import { TRANSCRIPT_BRIEF_SCHEMA } from './mcp-transcription-schemas';
 import { noteWriteFailure } from './mcp-note-write-errors';
 import { registerMcpTranscriptCorrectionWriteTools } from './mcp-transcript-correction-tools';
 import { registerMcpKnowledgeDeletionTool } from './mcp-knowledge-deletion-tool';
+import {
+  createPreparedNote,
+  PreparedIngestContractError,
+  PreparedNoteMetadataSchema,
+  toPreparedNoteMetadata,
+  type PreparedNoteResult,
+} from '../lib/prepared-note-ingest';
+import { PREPARED_CONTRACT_VERSION } from '../lib/prepared-ingest';
 
 const MCP_NOTE_ANCHOR_SCHEMA = z.object({
   transcript_id: z.string().min(1),
@@ -58,7 +62,9 @@ export function registerWriteTools(server: McpServer, userId: string): void {
       title: 'Criar nota',
       description:
         'Cria uma nota (markdown) na KB do usuário. Use para salvar/ingerir informação que ' +
-        'o usuário pediu para guardar. Retorna o id da nota criada.',
+        'o usuário pediu para guardar. Retorna o id da nota criada. ' +
+        'Contrato de ingestão v1: informe idempotency_key para que retentativas ' +
+        'devolvam a nota original em vez de duplicar (resposta inclui duplicate=true).',
       inputSchema: {
         title: z.string().min(1).max(200).describe('Título da nota.'),
         content: z.string().max(200_000).optional().describe('Conteúdo markdown.'),
@@ -72,6 +78,21 @@ export function registerWriteTools(server: McpServer, userId: string): void {
           .max(100)
           .optional()
           .describe('Passagens verificadas por linhas e/ou timestamps que sustentam a nota.'),
+        contract_version: z
+          .string()
+          .max(16)
+          .optional()
+          .describe('Versão do contrato de ingestão; atualmente somente "1".'),
+        idempotency_key: z
+          .string()
+          .max(128)
+          .optional()
+          .describe(
+            'Chave de idempotência do produtor (letras, dígitos, ":", "_", "-"; escopo do workspace).',
+          ),
+        producer_id: z.string().max(128).optional().describe('Identidade do produtor externo.'),
+        external_id: z.string().max(256).optional().describe('ID do documento no produtor.'),
+        ...PreparedNoteMetadataSchema.shape,
       },
       outputSchema: {
         id: z.string(),
@@ -79,6 +100,7 @@ export function registerWriteTools(server: McpServer, userId: string): void {
         revision: z.number(),
         checksum: z.string(),
         graphSync: z.string(),
+        duplicate: z.boolean(),
       },
       annotations: {
         readOnlyHint: false,
@@ -105,34 +127,32 @@ export function registerWriteTools(server: McpServer, userId: string): void {
         if (error instanceof NoteAnchorValidationError) return fail(error.message);
         throw error;
       }
-      const note = await db.$transaction(async (tx) => {
-        const created = await tx.note.create({
-          data: {
-            userId,
-            kind: 'NOTE',
-            title,
-            content: args.content ?? '',
-            sourceType: transcriptIds.length > 0 ? 'TRANSCRIPT' : null,
-            sourceId: transcriptIds[0] ?? null,
-            ...(transcriptIds.length > 0
-              ? {
-                  transcriptSources: {
-                    create: noteSourceCreateData(userId, transcriptIds, anchors),
-                  },
-                }
-              : {}),
-          },
+      let result: PreparedNoteResult;
+      try {
+        result = await createPreparedNote(userId, {
+          title,
+          content: args.content,
+          transcriptIds,
+          anchors,
+          actor: 'MCP',
+          idempotencyKey: args.idempotency_key,
+          producerId: args.producer_id,
+          externalId: args.external_id,
+          contractVersion: args.contract_version,
+          metadata: toPreparedNoteMetadata(args),
         });
-        await recordInitialNoteRevision(tx, created, 'MCP');
-        return created;
-      });
-      const graphSync = await syncNoteGraph(userId, note.id);
+      } catch (error) {
+        if (error instanceof PreparedIngestContractError) return fail(error.message);
+        throw error;
+      }
+      const graphSync = result.duplicate ? 'DUPLICATE' : await syncNoteGraph(userId, result.id);
       return ok({
-        id: note.id,
-        title: note.title,
-        revision: note.revision,
-        checksum: noteContentChecksum(note.title, note.content),
+        id: result.id,
+        title: result.title,
+        revision: result.revision,
+        checksum: result.checksum,
         graphSync,
+        duplicate: result.duplicate,
       });
     },
   );
@@ -302,88 +322,45 @@ export function registerWriteTools(server: McpServer, userId: string): void {
   registerMcpKnowledgeDeletionTool(server, userId);
 
   server.registerTool(
-    'voxen_request_transcription',
+    'voxen_import_notes',
     {
-      title: 'Solicitar transcrição',
+      title: 'Importar notas em lote',
       description:
-        'Enfileira a transcrição/indexação de uma URL (vídeo YouTube/Instagram/TikTok/X ou ' +
-        'página web). Retorna um job_id; acompanhe com voxen_get_job_status(job_id) até ' +
-        'status=DONE para receber um brief com resumo, tags e relacionados. Se a URL já foi ' +
-        'transcrita, devolve o brief imediatamente. Leia o documento completo só como último recurso.',
+        'Importa até 20 notas preparadas de uma vez, com resultado independente por item ' +
+        `(criada, duplicada ou erro). Mesma semântica de idempotência de voxen_create_note. ` +
+        `Contrato de ingestão v${PREPARED_CONTRACT_VERSION}. Para cargas maiores que o orçamento ` +
+        'da chamada, divida em vários lotes.',
       inputSchema: {
-        url: z.string().min(1).max(2048).describe('URL do vídeo ou página a transcrever/indexar.'),
-      },
-      outputSchema: {
-        outcome: z.string(),
-        jobId: z.string().nullable(),
-        transcriptId: z.string().nullable(),
-        message: z.string(),
-        brief: TRANSCRIPT_BRIEF_SCHEMA.nullable(),
-      },
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        openWorldHint: true,
-        title: 'Solicitar transcrição',
-      },
-    },
-    async (args) => {
-      const result = await createAutoJobForUser(userId, args.url);
-      switch (result.outcome) {
-        case 'created':
-          return ok({
-            outcome: 'created',
-            jobId: result.jobId,
-            transcriptId: null,
-            message: 'Job enfileirado. Use voxen_get_job_status(job_id) até status=DONE.',
-            brief: null,
-          });
-        case 'existing_transcript':
-          return ok({
-            outcome: 'existing_transcript',
-            jobId: null,
-            transcriptId: result.transcriptId,
-            message: 'URL já transcrita. Use o brief e leia trechos só se necessário.',
-            brief: await getTranscriptBrief(userId, result.transcriptId),
-          });
-        case 'inflight':
-          return ok({
-            outcome: 'inflight',
-            jobId: result.jobId ?? null,
-            transcriptId: null,
-            message: 'URL já está sendo processada. Acompanhe com voxen_get_job_status.',
-            brief: null,
-          });
-        default:
-          return fail(result.error);
-      }
-    },
-  );
-
-  server.registerTool(
-    'voxen_request_transcriptions',
-    {
-      title: 'Solicitar várias transcrições',
-      description:
-        'Enfileira de 1 a 20 URLs de uma só vez. Cada entrada tem resultado e job independentes; ' +
-        'uma URL inválida ou já existente não desfaz as demais.',
-      inputSchema: {
-        urls: z
-          .array(z.string().min(1).max(2048))
+        items: z
+          .array(
+            z.object({
+              // Sem min(): título vazio vira outcome error do item, sem abortar o lote.
+              title: z.string().max(200).describe('Título da nota.'),
+              content: z.string().max(200_000).optional().describe('Conteúdo markdown.'),
+              source_transcript_ids: z.array(z.string().min(1)).max(50).optional(),
+              source_anchors: z.array(MCP_NOTE_ANCHOR_SCHEMA).max(100).optional(),
+              idempotency_key: z.string().max(128).optional(),
+              producer_id: z.string().max(128).optional(),
+              external_id: z.string().max(256).optional(),
+              ...PreparedNoteMetadataSchema.shape,
+            }),
+          )
           .min(1)
-          .max(20)
-          .describe('URLs de vídeos, posts ou páginas a transcrever/indexar.'),
+          .max(20),
+        contract_version: z.string().max(16).optional(),
+        producer_id: z.string().max(128).optional(),
       },
       outputSchema: {
         total: z.number(),
         created: z.number(),
+        duplicated: z.number(),
         items: z.array(
           z.object({
             index: z.number(),
-            url: z.string(),
             outcome: z.string(),
-            jobId: z.string().nullable(),
-            transcriptId: z.string().nullable(),
+            noteId: z.string().nullable(),
+            title: z.string().nullable(),
+            revision: z.number().nullable(),
             error: z.string().nullable(),
           }),
         ),
@@ -391,69 +368,112 @@ export function registerWriteTools(server: McpServer, userId: string): void {
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
-        openWorldHint: true,
-        title: 'Solicitar várias transcrições',
-      },
-    },
-    async (args) => {
-      const items = await createAutoJobsForUser(userId, args.urls);
-      return ok({
-        total: items.length,
-        created: items.filter((item) => item.result.outcome === 'created').length,
-        items: items.map((item) => ({
-          index: item.index,
-          url: item.input,
-          outcome: item.result.outcome,
-          jobId: 'jobId' in item.result ? (item.result.jobId ?? null) : null,
-          transcriptId: 'transcriptId' in item.result ? (item.result.transcriptId ?? null) : null,
-          error: 'error' in item.result ? item.result.error : null,
-        })),
-      });
-    },
-  );
-
-  server.registerTool(
-    'voxen_get_job_status',
-    {
-      title: 'Status de um job',
-      description:
-        'Consulta o status de um job de transcrição/indexação: QUEUED, RUNNING, DONE, FAILED ' +
-        'ou CANCELLED. Quando DONE, retorna transcript_id e um brief read-only com resumo, tags e ' +
-        'relacionados já armazenados; quando FAILED, retorna o erro.',
-      inputSchema: {
-        job_id: z.string().min(1).describe('ID do job retornado por request_transcription.'),
-      },
-      outputSchema: {
-        id: z.string(),
-        status: z.string(),
-        transcriptId: z.string().nullable(),
-        error: z.string().nullable(),
-        brief: TRANSCRIPT_BRIEF_SCHEMA.nullable(),
-      },
-      annotations: {
-        readOnlyHint: true,
-        destructiveHint: false,
         idempotentHint: true,
         openWorldHint: false,
-        title: 'Status de um job',
+        title: 'Importar notas em lote',
       },
     },
     async (args) => {
-      const job = await db.job.findFirst({
-        where: { id: args.job_id.trim(), userId },
-        select: { id: true, status: true, transcriptId: true, errorMsg: true },
-      });
-      if (!job) return fail('Job não encontrado.');
-      const brief =
-        (job.status === 'DONE' || job.status === 'COMPLETED_WITH_WARNINGS') && job.transcriptId
-          ? await getTranscriptBrief(userId, job.transcriptId, { enrichMissing: false })
-          : null;
+      const items: Array<{
+        index: number;
+        outcome: 'created' | 'duplicate' | 'error';
+        noteId: string | null;
+        title: string | null;
+        revision: number | null;
+        error: string | null;
+      }> = [];
+      for (const [index, item] of args.items.entries()) {
+        const title = item.title.trim();
+        if (!title) {
+          items.push({
+            index,
+            outcome: 'error',
+            noteId: null,
+            title: null,
+            revision: null,
+            error: 'Título obrigatório.',
+          });
+          continue;
+        }
+        let transcriptIds: string[];
+        try {
+          const anchorInputs = toNoteAnchorInputs(item.source_anchors);
+          const resolved = await resolveMcpTranscriptSourceIds(userId, [
+            ...(item.source_transcript_ids ?? []),
+            ...anchorInputs.map((anchor) => anchor.transcriptId),
+          ]);
+          if (resolved === null) {
+            items.push({
+              index,
+              outcome: 'error',
+              noteId: null,
+              title: null,
+              revision: null,
+              error: 'Uma ou mais transcrições de origem não existem na sua Base de conhecimento.',
+            });
+            continue;
+          }
+          transcriptIds = resolved;
+          const anchors = await validateNoteAnchors(userId, anchorInputs);
+          let result: PreparedNoteResult;
+          try {
+            result = await createPreparedNote(userId, {
+              title,
+              content: item.content,
+              transcriptIds,
+              anchors,
+              actor: 'MCP',
+              idempotencyKey: item.idempotency_key,
+              producerId: item.producer_id ?? args.producer_id,
+              externalId: item.external_id,
+              contractVersion: args.contract_version,
+              metadata: toPreparedNoteMetadata(item),
+            });
+          } catch (error) {
+            if (error instanceof PreparedIngestContractError) {
+              items.push({
+                index,
+                outcome: 'error',
+                noteId: null,
+                title: null,
+                revision: null,
+                error: error.message,
+              });
+              continue;
+            }
+            throw error;
+          }
+          if (!result.duplicate) {
+            await syncNoteGraph(userId, result.id).catch(() => undefined);
+          }
+          items.push({
+            index,
+            outcome: result.duplicate ? 'duplicate' : 'created',
+            noteId: result.id,
+            title: result.title,
+            revision: result.revision,
+            error: null,
+          });
+        } catch (error) {
+          if (error instanceof NoteAnchorValidationError) {
+            items.push({
+              index,
+              outcome: 'error',
+              noteId: null,
+              title: null,
+              revision: null,
+              error: error.message,
+            });
+            continue;
+          }
+          throw error;
+        }
+      }
       return ok({
-        id: job.id,
-        status: job.status,
-        transcriptId: job.transcriptId ?? null,
-        error: job.errorMsg ?? null,
-        brief,
+        total: items.length,
+        created: items.filter((item) => item.outcome === 'created').length,
+        duplicated: items.filter((item) => item.outcome === 'duplicate').length,
+        items,
       });
     },
   );

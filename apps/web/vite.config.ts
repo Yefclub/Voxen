@@ -62,13 +62,15 @@ export default defineConfig({
         id: '/',
         name: 'Voxen',
         short_name: 'Voxen',
-        description: 'Base de conhecimento self-hosted com IA, transcricao e biblioteca.',
+        description:
+          'Base de conhecimento self-hosted com captura de links e arquivos interpretados por IA.',
         lang: 'pt-BR',
         start_url: '/',
         scope: '/',
         display: 'standalone',
-        background_color: '#111113',
-        theme_color: '#111113',
+        orientation: 'portrait',
+        background_color: '#141a18',
+        theme_color: '#141a18',
         categories: ['productivity', 'education', 'utilities'],
         icons: [
           {
@@ -122,7 +124,7 @@ export default defineConfig({
           {
             name: 'Capturar conteúdo',
             short_name: 'Capturar',
-            url: '/',
+            url: '/capturar',
             icons: [{ src: '/voxen-maskable-192.png', sizes: '192x192', type: 'image/png' }],
           },
           {
@@ -159,10 +161,6 @@ export default defineConfig({
                   '.pdf',
                   '.txt',
                   '.md',
-                  '.csv',
-                  '.docx',
-                  '.pptx',
-                  '.xlsx',
                 ],
               },
             ],

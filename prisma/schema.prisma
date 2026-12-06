@@ -68,16 +68,10 @@ model User {
   savedMedia                    SavedMedia[]
   jobs                          Job[]
   sourceContentVersions         SourceContentVersion[]
-  researchArtifacts             ResearchArtifact[]
   transcriptEnrichments         TranscriptEnrichment[]
   transcriptCorrectionRevisions TranscriptCorrectionRevision[]
   interestEvents                InterestEvent[]
   interestProjections           InterestProjection[]
-  costEvents                    CostEvent[]
-  conversations                 Conversation[]
-  chatApprovals                 ChatApproval[]
-  chatTurns                     ChatTurn[]
-  chatStreamLease               ChatStreamLease?
   notes                         Note[]
   noteRevisions                 NoteRevision[]
   libraryFolders                LibraryFolder[]
@@ -87,55 +81,29 @@ model User {
   brainFacts                    BrainFact[]
   brainEntityAliases            BrainEntityAlias[]
   brainCompilations             BrainCompilation[]
+  organizationRuns              OrganizationRun[]
   telegramLink                  TelegramLink?
-  automations                   Automation[]
-  automationRuns                AutomationRun[]
   tags                          Tag[]
   mcpTokens                     McpToken[]
+  preparedIngestKeys            PreparedIngestKey[]
   oauthClients                  OauthClient[]
   oauthRefreshTokens            OauthRefreshToken[]
   oauthAccessTokens             OauthAccessToken[]
   oauthConsents                 OauthConsent[]
   configRevisions               ConfigRevision[]               @relation("ConfigRevisionActor")
+  assistantConversation         AssistantConversation?
+  assistantMessages             AssistantMessage[]
+  assistantRuns                 AssistantRun[]
+  assistantEvents               AssistantEvent[]
+  assistantMemories             AssistantMemory[]
+  assistantActions              AssistantAction[]
+  assistantProposals            AssistantProposal[]
+  passageIndexes                PassageIndexSource[]
 
   @@index([status])
   @@index([role])
 }
 
-// Persistent fencing token for optional external conversational memory.
-// A row blocks every replica from writing while account deletion is in flight.
-model MemoryShadowFence {
-  userId    String   @id
-  owner     String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-}
-
-model MemoryShadowWriter {
-  id        String   @id
-  userId    String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([userId, updatedAt])
-}
-
-model MemoryShadowSubject {
-  userId    String   @id
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-}
-
-model MemoryShadowConfig {
-  id               String   @id
-  scopeFingerprint String
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
-}
-
-// Vínculo Telegram chat_id ↔ Voxen userId.
-// Setup feito via código de 6 dígitos gerado em /conta → user envia /start
-// <código> no bot → worker resolve e cria o link.
 model TelegramLink {
   id       String   @id @default(cuid())
   userId   String   @unique
@@ -268,102 +236,130 @@ model Jwks {
   privateKey String    @db.Text
   createdAt  DateTime  @default(now())
   expiresAt  DateTime?
+  alg        String?
+  crv        String?
 }
 
 model OauthClient {
-  id                      String              @id @default(cuid())
-  clientId                String              @unique
-  clientSecret            String?
-  disabled                Boolean?            @default(false)
-  skipConsent             Boolean?
-  enableEndSession        Boolean?
-  subjectType             String?
-  scopes                  String[]            @default([])
-  userId                  String?
-  createdAt               DateTime?           @default(now())
-  updatedAt               DateTime?           @updatedAt
-  name                    String?
-  uri                     String?
-  icon                    String?
-  contacts                String[]            @default([])
-  tos                     String?
-  policy                  String?
-  softwareId              String?
-  softwareVersion         String?
-  softwareStatement       String?
-  redirectUris            String[]            @default([])
-  postLogoutRedirectUris  String[]            @default([])
-  tokenEndpointAuthMethod String?
-  grantTypes              String[]            @default([])
-  responseTypes           String[]            @default([])
-  public                  Boolean?
-  type                    String?
-  requirePKCE             Boolean?            @default(true)
-  referenceId             String?
-  metadata                Json?
-  user                    User?               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  oauthRefreshTokens      OauthRefreshToken[]
-  oauthAccessTokens       OauthAccessToken[]
-  oauthConsents           OauthConsent[]
+  id                               String              @id @default(cuid())
+  clientId                         String              @unique
+  clientSecret                     String?
+  disabled                         Boolean?            @default(false)
+  skipConsent                      Boolean?
+  enableEndSession                 Boolean?
+  subjectType                      String?
+  scopes                           String[]            @default([])
+  userId                           String?
+  createdAt                        DateTime?           @default(now())
+  updatedAt                        DateTime?           @updatedAt
+  name                             String?
+  uri                              String?
+  icon                             String?
+  contacts                         String[]            @default([])
+  tos                              String?
+  policy                           String?
+  softwareId                       String?
+  softwareVersion                  String?
+  softwareStatement                String?
+  redirectUris                     String[]            @default([])
+  postLogoutRedirectUris           String[]            @default([])
+  tokenEndpointAuthMethod          String?
+  grantTypes                       String[]            @default([])
+  responseTypes                    String[]            @default([])
+  public                           Boolean?
+  type                             String?
+  requirePKCE                      Boolean?            @default(true)
+  referenceId                      String?
+  metadata                         Json?
+  user                             User?               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  oauthRefreshTokens               OauthRefreshToken[]
+  oauthAccessTokens                OauthAccessToken[]
+  oauthConsents                    OauthConsent[]
+  clientDiscoveryId                String?
+  clientCredentialsScopes          String[]            @default([])
+  backchannelLogoutUri             String?
+  backchannelLogoutSessionRequired Boolean?
+  applicationType                  String?
+  jwks                             String?
+  jwksUri                          String?
+  dpopBoundAccessTokens            Boolean?            @default(false)
+
+  oauthClientResources OauthClientResource[]
 
   @@index([userId])
   @@index([disabled])
 }
 
 model OauthRefreshToken {
-  id                String             @id @default(cuid())
-  token             String             @unique
-  clientId          String
-  sessionId         String?
-  userId            String
-  referenceId       String?
-  expiresAt         DateTime?
-  createdAt         DateTime?          @default(now())
-  revoked           DateTime?
-  authTime          DateTime?
-  scopes            String[]           @default([])
-  oauthClient       OauthClient        @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
-  session           Session?           @relation(fields: [sessionId], references: [id], onDelete: SetNull)
-  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  oauthAccessTokens OauthAccessToken[]
+  id                      String             @id @default(cuid())
+  token                   String             @unique
+  clientId                String
+  sessionId               String?
+  userId                  String
+  referenceId             String?
+  expiresAt               DateTime?
+  createdAt               DateTime?          @default(now())
+  revoked                 DateTime?
+  authTime                DateTime?
+  scopes                  String[]           @default([])
+  oauthClient             OauthClient        @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  session                 Session?           @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  user                    User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  oauthAccessTokens       OauthAccessToken[]
+  authorizationCodeId     String?
+  resources               String[]           @default([])
+  requestedUserInfoClaims String[]           @default([])
+  rotatedAt               DateTime?
+  rotationReplayResponse  String?
+  rotationReplayExpiresAt DateTime?
+  confirmation            Json?
 
   @@index([clientId])
   @@index([sessionId])
   @@index([userId])
+  @@index([authorizationCodeId])
 }
 
 model OauthAccessToken {
-  id                String             @id @default(cuid())
-  token             String?            @unique
-  clientId          String
-  sessionId         String?
-  userId            String?
-  referenceId       String?
-  refreshId         String?
-  expiresAt         DateTime?
-  createdAt         DateTime?          @default(now())
-  scopes            String[]           @default([])
-  oauthClient       OauthClient        @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
-  session           Session?           @relation(fields: [sessionId], references: [id], onDelete: SetNull)
-  user              User?              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  oauthRefreshToken OauthRefreshToken? @relation(fields: [refreshId], references: [id], onDelete: Cascade)
+  id                      String             @id @default(cuid())
+  token                   String?            @unique
+  clientId                String
+  sessionId               String?
+  userId                  String?
+  referenceId             String?
+  refreshId               String?
+  expiresAt               DateTime?
+  createdAt               DateTime?          @default(now())
+  scopes                  String[]           @default([])
+  oauthClient             OauthClient        @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  session                 Session?           @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  user                    User?              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  oauthRefreshToken       OauthRefreshToken? @relation(fields: [refreshId], references: [id], onDelete: Cascade)
+  authorizationCodeId     String?
+  resources               String[]           @default([])
+  requestedUserInfoClaims String[]           @default([])
+  revoked                 DateTime?
+  confirmation            Json?
 
   @@index([clientId])
   @@index([sessionId])
   @@index([userId])
   @@index([refreshId])
+  @@index([authorizationCodeId])
 }
 
 model OauthConsent {
-  id          String      @id @default(cuid())
-  clientId    String
-  userId      String?
-  referenceId String?
-  scopes      String[]    @default([])
-  createdAt   DateTime?   @default(now())
-  updatedAt   DateTime?   @updatedAt
-  oauthClient OauthClient @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
-  user        User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                      String      @id @default(cuid())
+  clientId                String
+  userId                  String?
+  referenceId             String?
+  scopes                  String[]    @default([])
+  createdAt               DateTime?   @default(now())
+  updatedAt               DateTime?   @updatedAt
+  oauthClient             OauthClient @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  user                    User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resources               String[]    @default([])
+  requestedUserInfoClaims String[]    @default([])
 
   @@unique([clientId, userId])
   @@index([clientId])
@@ -385,6 +381,7 @@ model McpOauthAuditEvent {
   @@index([event, createdAt])
   @@index([clientId, createdAt])
   @@index([targetUserId, createdAt])
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
 }
 
 // Short-lived denylist for revoked OAuth JWTs. Only the random signed `jti` is
@@ -418,8 +415,6 @@ model ConfigRevision {
   actor                 User?                  @relation("ConfigRevisionActor", fields: [actorUserId], references: [id], onDelete: SetNull)
   changes               ConfigRevisionChange[]
   jobs                  Job[]
-  chatTurns             ChatTurn[]
-  researchArtifacts     ResearchArtifact[]
   transcriptEnrichments TranscriptEnrichment[]
 
   @@index([createdAt(sort: Desc)])
@@ -438,38 +433,6 @@ model ConfigRevisionChange {
   @@unique([revisionId, key])
   @@index([key])
 }
-
-enum ResearchArtifactType {
-  BRIEFING
-  FAQ
-  STUDY_GUIDE
-  TIMELINE
-  MIND_MAP
-}
-
-// Derivado privado: conteúdo sintetizado nunca é usado como fonte de busca.
-model ResearchArtifact {
-  id                 String               @id @default(cuid())
-  userId             String
-  type               ResearchArtifactType
-  title              String
-  content            String               @db.Text
-  citations          Json                 @default("[]")
-  scope              Json                 @default("{}")
-  unavailableSources Json                 @default("[]")
-  configRevisionId   String?
-  createdAt          DateTime             @default(now())
-  updatedAt          DateTime             @default(now()) @updatedAt
-  user               User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
-  configRevision     ConfigRevision?      @relation(fields: [configRevisionId], references: [id], onDelete: SetNull)
-
-  @@index([userId, createdAt(sort: Desc)])
-  @@index([configRevisionId])
-}
-
-// ============================================================================
-// TRANSCRIPTS (corpo no Garage; texto + frontmatter espelhado aqui)
-// ============================================================================
 
 enum TranscriptSource {
   YOUTUBE
@@ -616,19 +579,20 @@ model Transcript {
   job                      Job?
   sourceRefreshJobs        Job[]                          @relation("SourceRefreshJobs")
   sourceVersions           SourceContentVersion[]
-  conversations            Conversation[]
   tags                     TranscriptTag[]
   noteSources              NoteTranscriptSource[]
   transcriptEnrichments    TranscriptEnrichment[]
   correctionRevisions      TranscriptCorrectionRevision[]
   interestEvents           InterestEvent[]
   brainCompilation         BrainCompilation?
+  organizationRuns         OrganizationRun[]
   savedMedia               SavedMedia?
   // Índice GIN no tsvector criado via SQL na migration
 
   @@unique([id, userId])
   @@index([userId, createdAt(sort: Desc)])
   @@index([userId, status, createdAt(sort: Desc)])
+  @@index([userId, status, createdAt(sort: Desc), id(sort: Desc)])
   @@index([userId, folderId])
   @@index([userId, source])
   @@index([userId, language])
@@ -779,6 +743,60 @@ model Chunk {
   @@index([transcriptId, startSec])
 }
 
+// Spec 230: a source generation fences derived text independently of AI jobs.
+model PassageIndexSource {
+  userId            String
+  sourceType        String
+  sourceId          String
+  generation        BigInt                   @default(1)
+  indexedGeneration BigInt?
+  status            String                   @default("PENDING")
+  attempt           Int                      @default(0)
+  leaseToken        String?
+  leaseExpiresAt    DateTime?
+  nextAttemptAt     DateTime?
+  revision          String?
+  snapshot          String?
+  checksum          String?
+  title             String                   @default("")
+  searchVector      Unsupported("tsvector")?
+  limitations       String[]                 @default([])
+  passageCount      Int                      @default(0)
+  errorCode         String?
+  indexedAt         DateTime?
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @default(now()) @updatedAt
+  user              User                     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  passages          RetrievalPassage[]
+
+  @@id([userId, sourceType, sourceId])
+  @@index([searchVector(ops: raw("tsvector_ops"))], type: Gin, map: "PassageIndexSource_searchVector_idx")
+  @@index([status, nextAttemptAt, leaseExpiresAt, updatedAt], map: "PassageIndexSource_due_idx")
+}
+
+model RetrievalPassage {
+  key          String                   @id
+  userId       String
+  sourceType   String
+  sourceId     String
+  checksum     String
+  text         String                   @db.Text
+  kind         String
+  authority    String?
+  section      String?
+  startOffset  Int
+  endOffset    Int
+  startLine    Int
+  endLine      Int
+  startSec     Int?
+  endSec       Int?
+  searchVector Unsupported("tsvector")?
+  source       PassageIndexSource       @relation(fields: [userId, sourceType, sourceId], references: [userId, sourceType, sourceId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([userId, sourceType, sourceId, startOffset])
+  @@index([searchVector(ops: raw("tsvector_ops"))], type: Gin, map: "RetrievalPassage_searchVector_idx")
+}
+
 // ============================================================================
 // BRAIN — grafo de conhecimento Postgres-first
 // ============================================================================
@@ -823,6 +841,12 @@ enum BrainCompilationStatus {
   COMPLETED
   FAILED
   SKIPPED
+}
+
+enum BrainEvidenceAuthority {
+  CAPTURED_SOURCE
+  USER_CORRECTED
+  PREPARED_DOCUMENT
 }
 
 model BrainNode {
@@ -877,7 +901,7 @@ model BrainEdge {
 }
 
 model BrainSource {
-  id            String          @id @default(cuid())
+  id            String                  @id @default(cuid())
   userId        String
   nodeId        String?
   edgeId        String?
@@ -891,13 +915,14 @@ model BrainSource {
   endSec        Int?
   segmentKey    String?
   evidenceKey   String?
-  excerpt       String?         @db.Text
-  invalidatedAt DateTime?       @db.Timestamptz(3)
-  createdAt     DateTime        @default(now())
-  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  node          BrainNode?      @relation(fields: [nodeId], references: [id], onDelete: Cascade)
-  edge          BrainEdge?      @relation(fields: [edgeId], references: [id], onDelete: Cascade)
-  fact          BrainFact?      @relation(fields: [factId], references: [id], onDelete: Cascade)
+  excerpt       String?                 @db.Text
+  authority     BrainEvidenceAuthority?
+  invalidatedAt DateTime?               @db.Timestamptz(3)
+  createdAt     DateTime                @default(now())
+  user          User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  node          BrainNode?              @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  edge          BrainEdge?              @relation(fields: [edgeId], references: [id], onDelete: Cascade)
+  fact          BrainFact?              @relation(fields: [factId], references: [id], onDelete: Cascade)
 
   @@unique([userId, evidenceKey])
   @@index([userId, sourceType, sourceId])
@@ -1008,6 +1033,88 @@ model BrainCompilationSegment {
   @@index([leaseExpiresAt])
 }
 
+enum OrganizationRunStatus {
+  PENDING
+  RUNNING
+  RETRY
+  COMPLETED
+  FAILED
+  CANCELLED
+  SKIPPED
+}
+
+model OrganizationRun {
+  id                 String                      @id @default(cuid())
+  userId             String
+  transcriptId       String
+  runKey             String
+  trigger            TranscriptEnrichmentTrigger
+  status             OrganizationRunStatus       @default(PENDING)
+  generationSettings Json                        @default("{}")
+  totalSections      Int                         @default(0)
+  completedSections  Int                         @default(0)
+  costUsd            Decimal?                    @db.Decimal(12, 6)
+  tokensIn           Int                         @default(0)
+  tokensOut          Int                         @default(0)
+  model              String?
+  warnings           Json                        @default("[]")
+  lastError          String?
+  leaseOwner         String?
+  leaseExpiresAt     DateTime?
+  attempt            Int                         @default(0)
+  nextAttemptAt      DateTime?
+  startedAt          DateTime?
+  finishedAt         DateTime?
+  cancelRequestedAt  DateTime?
+  revision           Int                         @default(1)
+  createdAt          DateTime                    @default(now())
+  updatedAt          DateTime                    @default(now()) @updatedAt
+  user               User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transcript         Transcript                  @relation(fields: [transcriptId], references: [id], onDelete: Cascade)
+  sections           OrganizationSection[]
+  requests           OrganizationRequest[]
+
+  @@unique([userId, transcriptId, runKey])
+  @@index([userId, transcriptId, createdAt(sort: Desc)])
+  @@index([status, nextAttemptAt, createdAt])
+  @@index([status, leaseExpiresAt])
+}
+
+model OrganizationSection {
+  id                String                @id @default(cuid())
+  runId             String
+  sectionKey        String
+  ordinal           Int
+  startLine         Int
+  endLine           Int
+  status            OrganizationRunStatus @default(PENDING)
+  attempts          Int                   @default(0)
+  callPending       Boolean               @default(false)
+  analysis          Json?
+  nodeCount         Int                   @default(0)
+  relationshipCount Int                   @default(0)
+  reason            String?               @db.Text
+  warnings          Json                  @default("[]")
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @default(now()) @updatedAt
+  run               OrganizationRun       @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, sectionKey])
+  @@unique([runId, ordinal])
+}
+
+model OrganizationRequest {
+  userId       String
+  transcriptId String
+  key          String
+  runId        String
+  createdAt    DateTime        @default(now())
+  run          OrganizationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@id([userId, transcriptId, key])
+  @@index([runId])
+}
+
 // ============================================================================
 // JOBS (download + transcribe)
 // ============================================================================
@@ -1021,6 +1128,8 @@ enum JobType {
   UPLOAD_AND_ANALYZE_DOCUMENT
   ANALYZE_X
   DELETE_KNOWLEDGE
+  CAPTURE_LINK
+  CAPTURE_UPLOAD
 }
 
 enum KnowledgeDeletionTargetType {
@@ -1106,6 +1215,12 @@ model Job {
   queuedAt            DateTime                     @default(now())
   startedAt           DateTime?
   finishedAt          DateTime?
+  // Spec 220 capture jobs: stable error code, estimated cost, non-secret
+  // step metadata, and retry backoff gate.
+  captureErrorCode    String?
+  captureCostUsd      Decimal?                     @db.Decimal(10, 6)
+  captureMeta         Json                         @default("{}")
+  notBefore           DateTime?
   user                User                         @relation(fields: [userId], references: [id], onDelete: Cascade)
   transcript          Transcript?                  @relation(fields: [transcriptId], references: [id], onDelete: SetNull)
   refreshTranscript   Transcript?                  @relation("SourceRefreshJobs", fields: [refreshTranscriptId], references: [id], onDelete: SetNull)
@@ -1121,6 +1236,7 @@ model Job {
   @@index([userId, refreshTranscriptId, status])
   @@index([userId, savedMediaId, status])
   @@index([userId, deletionTargetType, deletionTargetId, status])
+  @@index([type, status, notBefore])
 }
 
 model JobProgressEvent {
@@ -1142,237 +1258,6 @@ model JobProgressEvent {
 // ============================================================================
 // COST EVENTS (painel de custos)
 // ============================================================================
-
-enum CostEventKind {
-  CHAT
-  WEB_SEARCH
-  TRANSCRIBE
-  DOCUMENT
-  X_SEARCH
-  EMBED // não usado no MVP (sem embeddings), mas reservado
-}
-
-model CostEvent {
-  id        String        @id @default(cuid())
-  userId    String
-  ts        DateTime      @default(now())
-  kind      CostEventKind
-  model     String
-  tokensIn  Int           @default(0)
-  tokensOut Int           @default(0)
-  costUsd   Decimal       @db.Decimal(10, 6)
-  jobId     String?
-  meta      Json?
-  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId, ts(sort: Desc)])
-  @@index([ts])
-  @@index([kind])
-}
-
-// Diagnósticos administrativos de falha por capacidade. Não armazena prompt,
-// resposta, segredo ou conteúdo de workspace — só o resultado seguro do probe.
-model AiCapabilityCheck {
-  id           String   @id @default(cuid())
-  capability   String
-  model        String
-  success      Boolean
-  errorMessage String?
-  latencyMs    Int?
-  checkedAt    DateTime @default(now())
-
-  @@index([capability, success, checkedAt(sort: Desc)])
-}
-
-// ============================================================================
-// CHAT (conversas persistidas)
-// ============================================================================
-
-model Conversation {
-  id                 String               @id @default(cuid())
-  // Uma linha do tempo canônica por workspace. Contextos de transcrição
-  // entram como referências/mensagens, nunca como outra sessão.
-  userId             String               @unique
-  title              String               @default("Vox")
-  thinking           Boolean              @default(false)
-  // Conversa contextual de uma transcrição (chat por transcrição). Null = chat
-  // geral. SetNull no delete da transcrição: a conversa sobrevive como geral.
-  transcriptId       String?
-  archivedAt         DateTime?
-  // Quantas vezes a conversa já foi compactada. Útil pra debug + UI exibir
-  // "compactada N vezes" quando relevante.
-  compactionCount    Int                  @default(0)
-  // Folha da trilha ativa (spec 127). A conversa é uma ÁRVORE: versionar uma
-  // mensagem cria um ramo irmão, e este ponteiro diz qual ramo está em uso.
-  // Null = conversa nunca ramificada; a trilha é a linha do tempo inteira.
-  //
-  // Sem chave estrangeira de propósito: Conversation -> ChatMessage ->
-  // Conversation fecharia um ciclo de relação no Prisma só para garantir algo
-  // que a leitura já trata — ponteiro pendurado cai na última mensagem
-  // (`resolveActiveTrail`), e `clearConversation` zera o ponteiro na mesma
-  // transação que apaga as mensagens.
-  activeLeafId       String?
-  // A conversa já é uma árvore de verdade (spec 127): toda mensagem exceto a
-  // raiz tem antecessor registrado. Marcada na primeira escrita estrutural.
-  //
-  // Precisa ser explícito, não inferido de "quantas mensagens estão sem
-  // antecessor": com inferência, versionar a PRIMEIRA mensagem cria uma
-  // segunda raiz legítima e a leitura confundiria isso com dados legados —
-  // prependendo a versão abandonada no histórico enviado ao modelo.
-  messagesLinearized Boolean              @default(false)
-  createdAt          DateTime             @default(now())
-  updatedAt          DateTime             @updatedAt
-  user               User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
-  transcript         Transcript?          @relation(fields: [transcriptId], references: [id], onDelete: SetNull)
-  messages           ChatMessage[]
-  approvals          ChatApproval[]
-  turns              ChatTurn[]
-  compactionLease    ChatCompactionLease?
-
-  @@index([updatedAt(sort: Desc)])
-  @@index([transcriptId])
-}
-
-enum ChatApprovalStatus {
-  PENDING
-  APPROVED
-  REJECTED
-  EXPIRED
-}
-
-model ChatApproval {
-  id                 String             @id @default(cuid())
-  userId             String
-  conversationId     String
-  providerApprovalId String
-  action             String
-  payload            Json
-  status             ChatApprovalStatus @default(PENDING)
-  /// Null = no wall-clock TTL (spec 090). Legacy rows may still have a timestamp.
-  expiresAt          DateTime?
-  createdAt          DateTime           @default(now())
-  decidedAt          DateTime?
-  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  conversation       Conversation       @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-
-  @@unique([userId, providerApprovalId])
-  @@index([userId, status, expiresAt])
-  @@index([conversationId, createdAt])
-}
-
-model ChatCompactionLease {
-  conversationId String       @id
-  ownerId        String
-  expiresAt      DateTime
-  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-
-  @@index([expiresAt])
-}
-
-model ChatStreamLease {
-  userId    String   @id
-  ownerId   String
-  expiresAt DateTime
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([expiresAt])
-}
-
-enum ChatTurnStatus {
-  PENDING
-  RUNNING
-  DONE
-  FAILED
-  CANCELLED
-}
-
-model ChatTurn {
-  id                 String          @id @default(cuid())
-  userId             String
-  conversationId     String
-  userMessageId      String          @unique
-  assistantMessageId String          @unique
-  configRevisionId   String?
-  status             ChatTurnStatus  @default(PENDING)
-  errorMsg           String?         @db.Text
-  createdAt          DateTime        @default(now())
-  updatedAt          DateTime        @updatedAt
-  finishedAt         DateTime?
-  user               User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  conversation       Conversation    @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  configRevision     ConfigRevision? @relation(fields: [configRevisionId], references: [id], onDelete: SetNull)
-
-  @@index([userId, status, updatedAt])
-  @@index([conversationId, createdAt(sort: Desc)])
-  @@index([status, updatedAt])
-  @@index([configRevisionId])
-}
-
-enum ChatRole {
-  USER
-  ASSISTANT
-  // SYSTEM: mensagens auto-geradas pelo Voxen (resumo de compactação,
-  // resultado de job de automação, etc). Não foram digitadas pelo user
-  // nem geradas pelo agente em resposta direta.
-  SYSTEM
-}
-
-enum ChatMessageKind {
-  NORMAL
-  COMPACTION_SUMMARY
-  HITL_RESPONSE
-}
-
-model ChatMessage {
-  id             String          @id @default(cuid())
-  conversationId String
-  role           ChatRole
-  // NORMAL = mensagem regular do chat
-  // COMPACTION_SUMMARY = mensagem-resumo que substitui um lote de mensagens
-  //   antigas após compactação automática de memória. Tem role=SYSTEM.
-  kind           ChatMessageKind @default(NORMAL)
-  content        String          @db.Text
-  // tools usadas pela resposta (array de {name, args, preview}) — JSONB
-  tools          Json?
-  // Linha do tempo visual do turno (raciocínio + grupos de tools). Nunca é
-  // reenviada ao modelo; serve para restaurar a UI após reload.
-  segments       Json?
-  // Evidências estruturadas extraídas exclusivamente de verify_citations.
-  // Mensagens legadas permanecem null e degradam sem selo de verificação.
-  citations      Json?
-  // Anexos vinculados à mensagem do usuário (array de {jobId, name, kind}) —
-  // JSONB. Preenchido pelo servidor a partir de jobs de upload do PRÓPRIO
-  // usuário; nunca copiado cru do payload do cliente (spec 126).
-  attachments    Json?
-  // Quando setado, esta mensagem foi "compactada" — significa que seu
-  // conteúdo já foi substituído por uma COMPACTION_SUMMARY mais recente.
-  // Fica no DB pra histórico (user pode expandir e ver), mas NÃO é enviada
-  // mais no contexto da próxima chamada ao modelo.
-  compactedAt    DateTime?
-  // Antecessor na árvore da conversa (spec 127). A trilha exibida e enviada ao
-  // modelo é a caminhada da folha ativa até a raiz — numa árvore, `createdAt`
-  // deixa de definir a sequência, porque uma versão criada depois pode estar
-  // acima na trilha.
-  //
-  // Null significa raiz OU mensagem anterior ao versionamento. Os dados legados
-  // fica todo nulo e continua legível como trilha linear contínua, sem
-  // migração de dados obrigatória.
-  parentId       String?
-  createdAt      DateTime        @default(now())
-  conversation   Conversation    @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  parent         ChatMessage?    @relation("ChatMessageBranch", fields: [parentId], references: [id], onDelete: SetNull)
-  children       ChatMessage[]   @relation("ChatMessageBranch")
-
-  @@index([conversationId, createdAt])
-  @@index([conversationId, compactedAt])
-  @@index([conversationId, parentId])
-}
-
-// ============================================================================
-// NOTES — KB manual escrita pelo user ou pela Vox (via tools)
-// ============================================================================
-// Estrutura em árvore: kind=FOLDER agrupa, kind=NOTE tem conteúdo markdown.
-// FTS via tsvector na coluna `searchVector` (mantida por trigger SQL).
 
 enum NoteKind {
   NOTE
@@ -1398,6 +1283,12 @@ model Note {
   // Conteúdo markdown. FOLDER ignora este campo.
   content           String                   @default("") @db.Text
   revision          Int                      @default(1)
+  // Generic prepared-document metadata (spec 216 §2): provenance of the
+  // external document. Nullable — unknown for existing rows; folders ignore.
+  language          String?
+  author            String?
+  sourceUrl         String?
+  publishedAt       DateTime?
   // tsvector mantido por trigger SQL (sync com title+content).
   searchVector      Unsupported("tsvector")?
   createdAt         DateTime                 @default(now())
@@ -1411,6 +1302,7 @@ model Note {
   @@index([userId, parentId])
   @@index([userId, sourceType, sourceId])
   @@index([userId, updatedAt(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
 }
 
 model NoteRevision {
@@ -1429,6 +1321,25 @@ model NoteRevision {
 
   @@unique([noteId, revision])
   @@index([userId, noteId, createdAt(sort: Desc)])
+}
+
+// Workspace-scoped idempotency for prepared-content ingestion (spec 216).
+// The same producer retry (same user + key) resolves to the original target
+// instead of creating a duplicate document or revision.
+model PreparedIngestKey {
+  id              String   @id @default(cuid())
+  userId          String
+  key             String
+  targetType      String
+  targetId        String
+  producerId      String?
+  externalId      String?
+  contractVersion String   @default("1")
+  createdAt       DateTime @default(now())
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+  @@index([userId, targetType, targetId])
 }
 
 // Fontes explícitas de uma nota. A coluna Note.sourceType/sourceId permanece
@@ -1503,48 +1414,59 @@ enum TranscriptEnrichmentTrigger {
 }
 
 model TranscriptEnrichment {
-  id                String                          @id @default(cuid())
-  userId            String
-  transcriptId      String
-  configRevisionId  String?
-  runKey            String
-  type              TranscriptEnrichmentType        @default(WEB_RESEARCH)
-  status            TranscriptEnrichmentStatus      @default(PENDING)
-  reviewState       TranscriptEnrichmentReviewState @default(SUGGESTED)
-  trigger           TranscriptEnrichmentTrigger
-  title             String                          @default("")
-  content           String                          @default("") @db.Text
-  citations         Json                            @default("[]")
-  queries           Json                            @default("[]")
-  rationale         String?                         @db.Text
-  noResearchReason  String?                         @db.Text
-  sourceVersion     Int                             @default(0)
-  sourceChecksum    String?
-  model             String?
-  costUsd           Decimal?                        @db.Decimal(10, 6)
-  tokensIn          Int                             @default(0)
-  tokensOut         Int                             @default(0)
-  searchCallCount   Int                             @default(0)
-  searchResultCount Int                             @default(0)
-  attempt           Int                             @default(0)
-  nextAttemptAt     DateTime?
-  startedAt         DateTime?
-  generatedAt       DateTime?
-  checkedAt         DateTime?
-  expiresAt         DateTime?
-  acceptedAt        DateTime?
-  dismissedAt       DateTime?
-  editedAt          DateTime?
-  cancelRequestedAt DateTime?
-  staleReason       String?                         @db.Text
-  lastError         String?                         @db.Text
-  createdAt         DateTime                        @default(now())
-  updatedAt         DateTime                        @default(now()) @updatedAt
-  user              User                            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  transcript        Transcript                      @relation(fields: [transcriptId], references: [id], onDelete: Cascade)
-  configRevision    ConfigRevision?                 @relation(fields: [configRevisionId], references: [id], onDelete: SetNull)
+  id                           String                          @id @default(cuid())
+  userId                       String
+  transcriptId                 String
+  configRevisionId             String?
+  runKey                       String
+  type                         TranscriptEnrichmentType        @default(WEB_RESEARCH)
+  status                       TranscriptEnrichmentStatus      @default(PENDING)
+  reviewState                  TranscriptEnrichmentReviewState @default(SUGGESTED)
+  trigger                      TranscriptEnrichmentTrigger
+  title                        String                          @default("")
+  content                      String                          @default("") @db.Text
+  citations                    Json                            @default("[]")
+  queries                      Json                            @default("[]")
+  rationale                    String?                         @db.Text
+  noResearchReason             String?                         @db.Text
+  sourceVersion                Int                             @default(0)
+  sourceChecksum               String?
+  model                        String?
+  costUsd                      Decimal?                        @db.Decimal(10, 6)
+  tokensIn                     Int                             @default(0)
+  tokensOut                    Int                             @default(0)
+  searchCallCount              Int                             @default(0)
+  searchResultCount            Int                             @default(0)
+  generationSettings           Json                            @default("{}")
+  leaseOwner                   String?
+  leaseExpiresAt               DateTime?
+  attempt                      Int                             @default(0)
+  nextAttemptAt                DateTime?
+  startedAt                    DateTime?
+  generatedAt                  DateTime?
+  checkedAt                    DateTime?
+  expiresAt                    DateTime?
+  acceptedAt                   DateTime?
+  dismissedAt                  DateTime?
+  editedAt                     DateTime?
+  cancelRequestedAt            DateTime?
+  staleReason                  String?                         @db.Text
+  lastError                    String?                         @db.Text
+  revision                     Int                             @default(1)
+  brainProjectedRevision       Int                             @default(1)
+  brainProjectionPending       Boolean                         @default(false)
+  brainProjectionAttempt       Int                             @default(0)
+  brainProjectionNextAttemptAt DateTime?
+  brainProjectionErrorCode     String?
+  brainProjectedAt             DateTime?
+  createdAt                    DateTime                        @default(now())
+  updatedAt                    DateTime                        @default(now()) @updatedAt
+  user                         User                            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transcript                   Transcript                      @relation(fields: [transcriptId], references: [id], onDelete: Cascade)
+  configRevision               ConfigRevision?                 @relation(fields: [configRevisionId], references: [id], onDelete: SetNull)
 
   @@unique([userId, transcriptId, runKey])
+  @@index([brainProjectionPending, brainProjectionNextAttemptAt, updatedAt], map: "TranscriptEnrichment_projection_due_idx")
   @@index([userId, transcriptId, createdAt(sort: Desc)])
   @@index([status, nextAttemptAt, createdAt])
   @@index([userId, reviewState, updatedAt(sort: Desc)])
@@ -1555,81 +1477,147 @@ model TranscriptEnrichment {
 // AUTOMAÇÕES (jobs periódicos com continuidade — spec .specs/008-automacoes.md)
 // ============================================================================
 
-enum AutomationType {
-  PERIODIC_SUMMARY // resumo periódico (puxa transcrições/notas via tools)
-  WEB_RESEARCH // pesquisa web sobre um tema e cria nota
+model OauthResource {
+  id                            String                @id @default(cuid())
+  identifier                    String                @unique
+  name                          String
+  accessTokenTtl                Int?
+  refreshTokenTtl               Int?
+  signingAlgorithm              String?
+  signingKeyId                  String?
+  allowedScopes                 String[]              @default([])
+  customClaims                  Json?
+  dpopBoundAccessTokensRequired Boolean?              @default(false)
+  disabled                      Boolean?              @default(false)
+  createdAt                     DateTime?
+  updatedAt                     DateTime?
+  policyVersion                 Int?                  @default(1)
+  metadata                      Json?
+  oauthClientResources          OauthClientResource[]
 }
 
-enum AutomationFrequency {
-  DAILY
-  WEEKLY
-  MONTHLY
+model OauthClientResource {
+  id            String        @id @default(cuid())
+  clientId      String
+  resourceId    String
+  metadata      Json?
+  createdAt     DateTime?
+  oauthClient   OauthClient   @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  oauthResource OauthResource @relation(fields: [resourceId], references: [identifier], onDelete: Cascade)
+
+  @@unique([clientId, resourceId])
+  @@index([clientId])
+  @@index([resourceId])
 }
 
-enum AutomationStatus {
-  ACTIVE
-  PAUSED
+model OauthClientAssertion {
+  id        String   @id @default(cuid())
+  expiresAt DateTime
+
+  @@index([expiresAt])
 }
 
-enum AutomationDelivery {
-  IN_APP
-  TELEGRAM
-  BOTH
+// Continuous assistant (spec 228). Publications and action receipts survive rewind.
+model AssistantConversation {
+  userId       String   @id
+  revision     Int      @default(0)
+  nextPosition Int      @default(1)
+  activeRunId  String?
+  updatedAt    DateTime @default(now()) @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
-enum AutomationRunStatus {
-  PENDING
-  RUNNING
-  SUCCESS
-  FAILED
+model AssistantMessage {
+  id        String   @id @default(cuid())
+  userId    String
+  position  Int
+  role      String
+  text      String   @default("") @db.Text
+  details   Json     @default("{}")
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, position])
 }
 
-model Automation {
-  id         String              @id @default(cuid())
-  userId     String
-  name       String
-  type       AutomationType
-  prompt     String              @db.Text
-  frequency  AutomationFrequency
-  hour       Int // 0-23 (no timezone do automation)
-  minute     Int // 0-59
-  dayOfWeek  Int? // 0=segunda..6=domingo (só WEEKLY)
-  dayOfMonth Int? // 1-31 (só MONTHLY; clampa último dia do mês)
-  timezone   String              @default("America/Sao_Paulo")
-  delivery   AutomationDelivery  @default(IN_APP)
-  status     AutomationStatus    @default(ACTIVE)
-  lastRunAt  DateTime?
-  nextRunAt  DateTime?
-  createdAt  DateTime            @default(now())
-  updatedAt  DateTime            @default(now()) @updatedAt
+model AssistantRun {
+  id                 String              @id @default(cuid())
+  userId             String
+  requestKey         String
+  revision           Int
+  inputPosition      Int
+  outputMessageId    String
+  intent             Json?
+  approvedProposalId String?
+  status             String              @default("QUEUED")
+  workerId           String?
+  leaseExpiresAt     DateTime?
+  errorCode          String?
+  model              String?
+  inputTokens        Int                 @default(0)
+  outputTokens       Int                 @default(0)
+  costUsd            Decimal?            @db.Decimal(10, 6)
+  createdAt          DateTime            @default(now())
+  finishedAt         DateTime?
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  events             AssistantEvent[]
+  proposals          AssistantProposal[]
 
-  user User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  runs AutomationRun[]
-
-  @@index([userId])
-  @@index([status, nextRunAt])
+  @@unique([userId, requestKey])
+  @@index([status, leaseExpiresAt, createdAt])
+  @@index([userId, inputPosition])
 }
 
-model AutomationRun {
-  id           String              @id @default(cuid())
-  automationId String
-  userId       String // duplicado p/ scoping rápido em queries de tool
-  status       AutomationRunStatus @default(PENDING)
-  startedAt    DateTime?
-  finishedAt   DateTime?
-  outputMd     String?             @db.Text
-  errorMessage String?             @db.Text
-  tokensIn     Int                 @default(0)
-  tokensOut    Int                 @default(0)
-  costUsd      Decimal             @default(0) @db.Decimal(12, 6)
-  noteId       String? // se WEB_RESEARCH criou nota
-  telegramSent Boolean             @default(false)
-  triggeredBy  String              @default("scheduler") // scheduler | manual
-  createdAt    DateTime            @default(now())
+model AssistantEvent {
+  id        Int          @id @default(autoincrement())
+  userId    String
+  runId     String
+  revision  Int
+  kind      String
+  data      Json
+  createdAt DateTime     @default(now())
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  run       AssistantRun @relation(fields: [runId], references: [id], onDelete: Cascade)
 
-  automation Automation @relation(fields: [automationId], references: [id], onDelete: Cascade)
-  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, id])
+}
 
-  @@index([automationId, createdAt(sort: Desc)])
-  @@index([userId, createdAt(sort: Desc)])
+model AssistantMemory {
+  id              String   @id @default(cuid())
+  userId          String
+  throughPosition Int
+  sourceDigest    String
+  content         Json
+  createdAt       DateTime @default(now())
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, throughPosition])
+}
+
+model AssistantAction {
+  id        String   @id @default(cuid())
+  userId    String
+  key       String
+  name      String
+  result    Json
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+}
+
+model AssistantProposal {
+  id          String       @id @default(cuid())
+  userId      String
+  runId       String
+  revision    Int
+  fingerprint String
+  name        String
+  input       Json
+  status      String       @default("PENDING")
+  createdAt   DateTime     @default(now())
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  run         AssistantRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, runId, fingerprint])
 }

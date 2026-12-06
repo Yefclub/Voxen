@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { createHash, randomBytes } from 'node:crypto';
+import { generateKeyPair, exportJWK, calculateJwkThumbprint, SignJWT, decodeJwt } from 'jose';
 import app from '../src/index';
 import { db } from '../src/lib/db';
 import { resolveMcpOAuthResource } from '../src/lib/auth';
@@ -14,6 +15,8 @@ const TEST_SOURCE = `mcp-oauth-suite-${crypto.randomUUID()}`;
 
 async function request(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
+  if (path === '/mcp' && !headers.has('accept'))
+    headers.set('accept', 'application/json, text/event-stream');
   if (!headers.has('cf-connecting-ip')) headers.set('cf-connecting-ip', TEST_SOURCE);
   return app.fetch(new Request(`http://localhost${path}`, { ...init, headers }));
 }
@@ -60,9 +63,10 @@ describeIfDb('MCP OAuth 2.1 authorization server', () => {
     return (await response.json()) as { active: boolean };
   }
 
-  async function issueConfidentialTokens(): Promise<{
+  async function issueConfidentialTokens(dpopProof?: string): Promise<{
     accessToken: string;
     refreshToken: string;
+    tokenType: string;
   }> {
     const verifier = randomBytes(48).toString('base64url');
     const query = new URLSearchParams({
@@ -97,7 +101,10 @@ describeIfDb('MCP OAuth 2.1 authorization server', () => {
     expect(code?.length ?? 0).toBeGreaterThan(10);
     const token = await request('/api/auth/oauth2/token', {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        ...(dpopProof ? { DPoP: dpopProof } : {}),
+      },
       body: new URLSearchParams({
         grant_type: 'authorization_code',
         client_id: confidentialClientId,
@@ -108,9 +115,17 @@ describeIfDb('MCP OAuth 2.1 authorization server', () => {
         resource: resolveMcpOAuthResource(),
       }),
     });
-    expect(token.status).toBe(200);
-    const body = (await token.json()) as { access_token: string; refresh_token: string };
-    return { accessToken: body.access_token, refreshToken: body.refresh_token };
+    expect(token.status, await token.clone().text()).toBe(200);
+    const body = (await token.json()) as {
+      access_token: string;
+      refresh_token: string;
+      token_type: string;
+    };
+    return {
+      accessToken: body.access_token,
+      refreshToken: body.refresh_token,
+      tokenType: body.token_type,
+    };
   }
 
   beforeAll(async () => {
@@ -213,7 +228,7 @@ describeIfDb('MCP OAuth 2.1 authorization server', () => {
         scope: 'mcp:read offline_access',
       }),
     );
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(201);
     const body = (await response.json()) as {
       client_id: string;
       client_secret?: string;
@@ -263,7 +278,9 @@ describeIfDb('MCP OAuth 2.1 authorization server', () => {
       headers: { cookie },
       redirect: 'manual',
     });
-    expect(response.status).toBeGreaterThanOrEqual(400);
+    expect(response.status).toBe(302);
+    expect(oauthResponseHasErrorRedirect(response)).toBe(true);
+    expect(new URL(response.headers.get('location')!).pathname).toBe('/api/auth/error');
 
     const missingPkce = new URLSearchParams({
       client_id: clientId,
@@ -509,7 +526,7 @@ describeIfDb('MCP OAuth 2.1 authorization server', () => {
       headers: {
         authorization: `Bearer ${accessToken}`,
         'content-type': 'application/json',
-        accept: 'application/json',
+        accept: 'application/json, text/event-stream',
       },
       body: JSON.stringify({
         jsonrpc: '2.0',
@@ -620,7 +637,7 @@ describeIfDb('MCP OAuth 2.1 authorization server', () => {
         resource: resolveMcpOAuthResource(),
       }),
     });
-    expect(secondRefresh.status).toBe(200);
+    expect(secondRefresh.status, await secondRefresh.clone().text()).toBe(200);
     const secondRefreshed = (await secondRefresh.json()) as {
       access_token: string;
       refresh_token: string;
@@ -888,6 +905,44 @@ describeIfDb('MCP OAuth 2.1 authorization server', () => {
       select: { outcome: true },
     });
     expect(audit?.outcome).toBe('denied');
+  });
+
+  it('rejects proof-bound access on the Bearer transport while preserving revocation and ordinary Bearer access', async () => {
+    const { publicKey, privateKey } = await generateKeyPair('ES256');
+    const jwk = await exportJWK(publicKey);
+    const proof = await new SignJWT({ htm: 'POST', htu: 'http://localhost/api/auth/oauth2/token' })
+      .setProtectedHeader({ alg: 'ES256', typ: 'dpop+jwt', jwk })
+      .setIssuedAt()
+      .setJti(crypto.randomUUID())
+      .sign(privateKey);
+    const bound = await issueConfidentialTokens(proof);
+    expect(bound.tokenType).toBe('DPoP');
+    const payload = decodeJwt(bound.accessToken);
+    expect(payload.cnf).toEqual({ jkt: await calculateJwkThumbprint(jwk) });
+    const present = (token: string) =>
+      request('/mcp', {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+      });
+    expect((await present(bound.accessToken)).status).toBe(401);
+    const revoke = await request('/api/auth/oauth2/revoke', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: confidentialClientId,
+        client_secret: confidentialClientSecret,
+        token: bound.accessToken,
+      }),
+    });
+    expect(revoke.status).toBe(200);
+    expect(
+      await db.mcpOauthRevokedAccessToken.findUnique({ where: { tokenId: payload.jti! } }),
+    ).not.toBeNull();
+    const ordinary = await issueConfidentialTokens();
+    expect(ordinary.tokenType).toBe('Bearer');
+    expect(decodeJwt(ordinary.accessToken).cnf).toBeUndefined();
+    expect((await present(ordinary.accessToken)).status).toBe(200);
   });
 
   it('fails closed when OAuth is disabled', async () => {

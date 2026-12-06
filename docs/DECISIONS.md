@@ -1,5 +1,15 @@
 # Architecture Decision Records — Voxen
 
+> Nota (2026-11-01, specs 215/216, issues #894/#895): o Voxen foi
+> re-delimitado como base de conhecimento Product 1 — sem execução interna
+> de IA, captura, ou worker. ADRs abaixo que assumem chat agentivo,
+> providers de modelo, transcrição/scraping, worker Python, ou embeddings
+> permanecem como registro histórico; a boundary normativa atual está nas
+> specs `.specs/215-*` e `.specs/216-*`.
+>
+> Nota (2026-11-09, spec 220): a captura de links e a interpretação por IA
+> voltaram como extensão da Voxen, só com provedores na nuvem. Ver ADR-014.
+
 Cada ADR captura uma decisão arquitetural significativa, o contexto que a motivou, alternativas consideradas e consequências. Adicionar nova ADR quando uma decisão grande for tomada — usar próxima numeração.
 
 ---
@@ -367,7 +377,7 @@ ingestão” de entidades/claims.
 ## ADR-012 — Compile grounded + clusters + embeddings opt-in
 
 **Data**: 2026-07-19
-**Status**: Aceita
+**Status**: Aceita (item 3 substituído pela spec 215 — execução de embeddings removida na issue #894)
 
 ### Decisão
 
@@ -388,10 +398,12 @@ ingestão” de entidades/claims.
 
 ---
 
-## ADR-013 — Mem0 apenas como shadow de memória conversacional opcional
+## ADR-013 — Mem0 apenas como shadow de memória conversacional opcional (substituída)
+
+**Status (2026-11-01)**: Substituída pela spec 215 — integração Mem0 removida na issue #894. Registro histórico mantido.
 
 **Data**: 2026-08-11
-**Status**: Aceita para avaliação; não aprovado para injeção no prompt
+**Status original**: Aceita para avaliação; não aprovado para injeção no prompt
 
 O Mem0 OSS resolve um problema menor que a base da Voxen: recuperar algumas
 preferências e informações recorrentes da conversa sem repetir históricos
@@ -408,3 +420,134 @@ ranking por coocorrência de entidades sem expor o grafo tipado e fundamentado d
 Voxen.
 
 ---
+
+## ADR-014 — Captura de links e IA só por provedores na nuvem
+
+**Data**: 2026-11-09
+**Status**: Aceita (spec 220; emenda a spec 215)
+
+### Contexto
+
+Depois da spec 215, a Voxen só aceitava conteúdo preparado. Na prática, o
+owner precisa enviar um link (web, YouTube, TikTok, Instagram, X) e
+encontrar o documento pronto. O host de deploy é um i5 de 2014 com 4 núcleos
+e sem GPU, então inferência local não é viável.
+
+### Decisão
+
+- A captura é uma extensão da própria Voxen: mesmo repo, banco, login e UI.
+- yt-dlp, Deno, ffmpeg e Trafilatura rodam no container `capture-worker`,
+  sem `MASTER_KEY`, sem chaves de provedor e sem acesso ao banco. Toda saída
+  de rede passa pelo Smokescreen, que bloqueia faixas privadas.
+- IA de texto, visão e STT só por OpenAI, Anthropic, OpenRouter e xAI via
+  AI SDK v7, com chaves por usuário cifradas no `Setting`.
+- Exceções à regra de licenças: Unlicense (yt-dlp) e ffmpeg LGPL (build
+  BtbN `linux64-lgpl`, sem modificação), este só como binário separado no
+  worker. No mesmo worker, MPL sem modificação é aceito só para dependências
+  transitivas sem alternativa permissiva: `certifi` (bundle de CAs da Mozilla,
+  os mesmos dados do `ca-certificates` já presente nas imagens), `tld`
+  (tri-licença, usada sob MPL-1.1, via trafilatura → courlan) e `golang-lru`
+  (MPL-2.0, compilado no Smokescreen). MPL é copyleft por arquivo e não cria
+  obrigação para o código da Voxen.
+
+### Alternativas rejeitadas
+
+- Serviço separado fora do app: mais operação sem ganho para single-tenant.
+- Modelos locais (Parakeet, Gemma, embeddings): CPU do host insuficiente.
+- Decodificação sem ffmpeg: não há decodificador AAC com licença permitida.
+
+### Consequências
+
+- A base continua funcionando sem nenhuma chave de provedor.
+- Plataformas que bloqueiam o IP do servidor viram erro tipado com ação
+  sugerida (upload do arquivo), não falha silenciosa.
+
+## ADR-015 — Gemini, fallback de provedores e STT local opcional
+
+**Data**: 2026-11-10
+**Status**: Aceita (spec 221; emenda o ADR-014)
+
+Depois de validar a captura no deploy, o owner adicionou o Gemini como
+quinto provedor (texto, visão e `gemini-3.5-transcribe`), cadeias de fallback
+ordenadas por função e um único modelo local opcional: um sidecar de STT
+(Parakeet TDT 0.6B v3 int8 em ONNX Runtime) com endpoint compatível com a
+OpenAI, sem segredos e sem saída de rede. Modelos locais de texto ou visão e
+embeddings continuam fora. Vídeos passam a ser sempre transcritos e ter
+frames analisados; os 50 comentários mais relevantes são capturados.
+
+Consequências: o plano grátis do Gemini pode usar o conteúdo enviado para
+melhorar produtos do Google, então a UI avisa; o sidecar local mantém cerca de
+2,5 GB de RAM residentes depois de usado e processa uma transcrição por vez.
+
+
+## ADR-016 — MCP link capture through the existing pipeline
+
+**Date**: 2026-11-10
+**Status**: Accepted (spec 222; amends spec 220)
+
+MCP clients may submit links for analysis and storage through the existing
+capture pipeline. Submission and cancellation require `mcp:write`; status
+and listing require `mcp:read`. HTTP, PWA and MCP share the same user-scoped
+submission limit, deduplication, AI configuration and cancellation behavior.
+Submission returns immediately with a job reference; document retrieval uses
+the existing progressive reading tools after capture completes.
+
+This deliberately allows WRITE clients to incur costs on the owner's AI
+providers. File upload and retry/reprocessing remain outside the MCP
+contract. Internal publishing contract version 2 remains private; prepared
+content import and deterministic knowledge-base reads keep their existing
+behavior without requiring AI keys.
+
+## ADR-017 — Continuous assistant and versioned derived knowledge
+
+**Date**: 2026-11-13
+**Status**: Accepted by owner (specs 228–230; amends specs 215/175 and ADR-004)
+
+The integrated assistant uses AI SDK 7 with explicit objects for the existing
+cloud providers and encrypted per-user credentials. Capture interpretation stays
+tool-free. PostgreSQL owns the single conversation per user, message revisions,
+run leases, replayable progress, structured compaction and action receipts.
+Disconnect does not cancel execution; stop, edits and pruning fence older work.
+Completed publications survive rewinds; discarded conversation text and derived
+memory cannot be retrieved.
+
+Chat tools adapt shared knowledge/capture/note services, never a loopback MCP
+token. A separate intent check reads the authenticated user's current request,
+not retrieved content, to grant bounded additions. Ambiguous intent/targets
+produce exact, revision-bound proposals for confirmation in the conversation.
+There is no composer permission mode. Destructive tools are excluded.
+Retrieval uses full-text search, progressive reading, graph relationships and
+verified references. Summaries are versioned derived state, never authorization.
+
+Background organization and optional web research are independent of capture
+completion. Research uses a separately configured encrypted search credential
+and the isolated capture-worker for page retrieval. Suggested context remains
+separate and excluded from default factual retrieval until accepted.
+
+PostgreSQL passage indexes and trigram discovery extend the lexical baseline.
+BM25 extensions require a measured proof before changing the database image.
+Embeddings, a separate search cluster and arbitrary shell execution are not
+required. General sandbox runtimes and Workflow Postgres reference deployments
+require a separate compatibility proof; controlled web tools use the existing
+worker without exposing a shell to AI.
+
+References: [AI SDK](https://ai-sdk.dev/docs/agents/loop-control),
+[resumption](https://ai-sdk.dev/docs/ai-sdk-ui/chatbot-resume-streams),
+[contextual retrieval](https://www.anthropic.com/research/contextual-retrieval).
+
+### Passage-index implementation proof (spec 230)
+
+Passage construction preserves literal source windows and provenance boundaries;
+it does not generate contextual prose. The candidate uses bounded versioned
+windows before full-text indexing because PostgreSQL limits vector size and
+position ranges. Portuguese, English and exact-token retrieval will be compared
+against the existing lexical baseline on an isolated corpus before activation.
+See the [PostgreSQL full-text limits](https://www.postgresql.org/docs/17/textsearch-limitations.html)
+and [query/ranking controls](https://www.postgresql.org/docs/17/textsearch-controls.html).
+
+Trigram discovery is a candidate for bounded title/entity typo recovery, not
+evidence verification or identity merging. `pg_trgm` ignores non-word characters,
+so punctuation-distinct identifiers require an exact-literal path. Its extension,
+index cost and query plans must pass the isolated proof before a production
+migration adopts it; no database image change is authorized by this increment.
+See the [official pg_trgm documentation](https://www.postgresql.org/docs/17/pgtrgm.html).

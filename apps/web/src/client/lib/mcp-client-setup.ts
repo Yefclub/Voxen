@@ -26,7 +26,8 @@ function setupsEn(endpoint: string): McpClientSetup[] {
       id: 'codex',
       label: 'Codex',
       status: 'supported',
-      summary: 'Set VOXEN_MCP_TOKEN in the environment, then add this to config.toml.',
+      summary:
+        'Set VOXEN_MCP_TOKEN in the environment, then add this to config.toml. For OAuth, enable it in Voxen, use the guide’s URL-only configuration and run codex mcp login voxen.',
       config: `[mcp_servers.voxen]\nurl = "${endpoint}"\nbearer_token_env_var = "VOXEN_MCP_TOKEN"\ndefault_tools_approval_mode = "writes"`,
     },
     {
@@ -78,8 +79,8 @@ function setupsEn(endpoint: string): McpClientSetup[] {
       label: 'Cursor',
       status: 'conditional',
       summary:
-        'Custom Authorization headers vary by Cursor version. Use a secret header only when your installed version explicitly supports it; otherwise wait for Voxen OAuth.',
-      config: `Endpoint: ${endpoint}\nAuthorization: Bearer ${TOKEN_PLACEHOLDER}`,
+        'Use remote OAuth after the administrator enables it. The official guide also documents secret headers using environment variables. Validate your installed Cursor version.',
+      config: JSON.stringify({ mcpServers: { voxen: { url: endpoint } } }, null, 2),
     },
     {
       id: 'inspector',
@@ -108,7 +109,8 @@ function setupsPtBr(endpoint: string): McpClientSetup[] {
   const setups = setupsEn(endpoint);
   const translated: Record<McpClientId, Pick<McpClientSetup, 'summary' | 'config'>> = {
     codex: {
-      summary: 'Defina VOXEN_MCP_TOKEN no ambiente e adicione ao config.toml.',
+      summary:
+        'Defina VOXEN_MCP_TOKEN no ambiente e adicione ao config.toml. Para OAuth, habilite no Voxen, use a configuração só com URL do guia e execute codex mcp login voxen.',
       config: setups[0]!.config,
     },
     claude: {
@@ -125,7 +127,7 @@ function setupsPtBr(endpoint: string): McpClientSetup[] {
     },
     cursor: {
       summary:
-        'O suporte a header Authorization varia por versão. Use somente quando a sua instalação oferecer header secreto; caso contrário, aguarde o OAuth do Voxen.',
+        'Use OAuth remoto após o administrador habilitá-lo. O guia oficial também documenta headers secretos por variáveis de ambiente. Valide sua versão do Cursor.',
       config: setups[4]!.config,
     },
     inspector: {

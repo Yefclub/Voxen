@@ -36,9 +36,11 @@ export async function reindexTranscriptEnrichmentBrain(
     },
     select: {
       id: true,
+      revision: true,
       title: true,
       content: true,
       citations: true,
+      editedAt: true,
       transcriptId: true,
       updatedAt: true,
     },
@@ -58,7 +60,8 @@ export async function reindexTranscriptEnrichmentBrain(
     sourceType: 'EXTERNAL_ENRICHMENT',
     sourceId: enrichment.id,
     metadata: {
-      authority: 'external-derived',
+      authority: enrichment.editedAt ? 'external-curated' : 'external-derived',
+      enrichmentRevision: enrichment.revision,
       transcriptId: enrichment.transcriptId,
       citations: { items: enrichment.citations },
       brainIndexVersion: BRAIN_INDEX_VERSION,
@@ -101,6 +104,7 @@ export async function reindexTranscriptEnrichmentBrain(
   const remainsCurrent = await db.transcriptEnrichment.findFirst({
     where: {
       id: enrichment.id,
+      revision: enrichment.revision,
       userId,
       status: 'READY',
       reviewState: 'ACCEPTED',

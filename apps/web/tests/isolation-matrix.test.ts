@@ -27,7 +27,6 @@ type Fixture = {
   noteFolderAId: string;
   folderAId: string;
   jobAId: string;
-  messageAId: string;
   mcpTokenA: string;
 };
 
@@ -66,7 +65,7 @@ async function mcpCall(token: string, body: unknown): Promise<Response> {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
-      accept: 'application/json',
+      accept: 'application/json, text/event-stream',
       'content-type': 'application/json',
     },
     body: JSON.stringify(body),
@@ -150,7 +149,7 @@ describeIfDb('matriz de isolamento entre usuários (spec 137)', () => {
         frontmatter: {},
       },
     });
-    const [noteFolderA, noteA, noteB, jobA, conversationA] = await Promise.all([
+    const [noteFolderA, noteA, noteB, jobA] = await Promise.all([
       db.note.create({
         data: { userId: ownerA.id, kind: 'FOLDER', title: `${SECRET} — pasta de notas` },
       }),
@@ -168,25 +167,16 @@ describeIfDb('matriz de isolamento entre usuários (spec 137)', () => {
           sourceUrl: `https://example.com/isolation-job-a-${suffix}`,
         },
       }),
-      db.conversation.create({ data: { userId: ownerA.id } }),
     ]);
-    const messageA = await db.chatMessage.create({
-      data: { conversationId: conversationA.id, role: 'USER', content: SECRET },
+    await db.brainNode.create({
+      data: {
+        userId: ownerA.id,
+        key: `MANUAL:isolation-${suffix}`,
+        type: 'TOPIC',
+        label: SECRET,
+        sourceType: 'MANUAL',
+      },
     });
-    await Promise.all([
-      db.brainNode.create({
-        data: {
-          userId: ownerA.id,
-          key: `MANUAL:isolation-${suffix}`,
-          type: 'TOPIC',
-          label: SECRET,
-          sourceType: 'MANUAL',
-        },
-      }),
-      db.costEvent.create({
-        data: { userId: ownerA.id, kind: 'CHAT', model: `model-${SECRET}`, costUsd: '0.010000' },
-      }),
-    ]);
     const mcpTokenA = `isolation-mcp-${crypto.randomUUID().replaceAll('-', '')}`;
     await db.mcpToken.create({
       data: {
@@ -211,7 +201,6 @@ describeIfDb('matriz de isolamento entre usuários (spec 137)', () => {
       noteFolderAId: noteFolderA.id,
       folderAId: folderA.id,
       jobAId: jobA.id,
-      messageAId: messageA.id,
       mcpTokenA,
     };
   });
@@ -308,9 +297,8 @@ describeIfDb('matriz de isolamento entre usuários (spec 137)', () => {
     expect(tags.status).toBe(200);
     expect(await tags.text()).not.toContain(SECRET);
 
-    const jobs = await call('/api/jobs', withCookie(ownerBCookie));
-    expect(jobs.status).toBe(200);
-    expect(await jobs.text()).not.toContain(SECRET);
+    // Removed Product 2 route: fails closed without leaking cross-workspace data.
+    await expectSafeNotFound(await call('/api/jobs', withCookie(ownerBCookie)));
     await expectSafeNotFound(await call(`/api/jobs/${jobAId}`, withCookie(ownerBCookie)));
     await expectSafeNotFound(
       await call(`/api/jobs/${jobAId}/cancel`, { ...withCookie(ownerBCookie), method: 'POST' }),
@@ -337,13 +325,15 @@ describeIfDb('matriz de isolamento entre usuários (spec 137)', () => {
     });
   });
 
-  it('mantém chat, recuperação auxiliar, Brain e custos sem bypass de workspace', async () => {
-    const { ownerBCookie, ownerBId, transcriptAId, messageAId } = fixture;
+  it('mantém recuperação auxiliar, Brain e custos sem bypass de workspace', async () => {
+    const { ownerBCookie, ownerBId, transcriptAId } = fixture;
+    // Spec 228 restores an owner-scoped conversation; it must not expose the
+    // other workspace's content or retired message-version endpoints.
     const chat = await call('/api/chat', withCookie(ownerBCookie));
     expect(chat.status).toBe(200);
     expect(await chat.text()).not.toContain(SECRET);
     await expectSafeNotFound(
-      await call(`/api/chat/messages/${messageAId}/versions`, {
+      await call('/api/chat/messages/missing/versions', {
         ...withCookie(ownerBCookie, { content: 'não criar versão alheia' }),
         method: 'POST',
       }),
@@ -369,9 +359,14 @@ describeIfDb('matriz de isolamento entre usuários (spec 137)', () => {
       uploadObjectKey(ownerBId, 'upload-1', 'aula.mp4'),
     );
 
+    // Product 2 cost UI removed (spec 215): the route is gone. Non-admins
+    // are still rejected by the admin guard first; admins get 404.
     const nonAdminCosts = await call('/api/admin/custos', withCookie(ownerBCookie));
     expect(nonAdminCosts.status).toBe(403);
     expect(await nonAdminCosts.text()).not.toContain(SECRET);
+    const adminCosts = await call('/api/admin/custos', withCookie(fixture.adminCookie));
+    expect(adminCosts.status).toBe(404);
+    expect(await adminCosts.text()).not.toContain(SECRET);
     const adminUsers = await call('/api/admin/usuarios', withCookie(fixture.adminCookie));
     expect(adminUsers.status).toBe(200);
     expect(await adminUsers.text()).not.toContain(SECRET);

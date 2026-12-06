@@ -57,9 +57,11 @@ Antes de implementar qualquer coisa, confirme seu entendimento do pedido em 1-2 
 
 ## Visão Geral do Projeto
 
-Voxen é uma plataforma **web self-hosted single-tenant** de **base de conhecimento** alimentada por transcrição de vídeos (YouTube/Instagram/TikTok) e scraping de páginas web, com chat-agente que navega a Base de conhecimento via ferramentas (sem embeddings — abordagem harness/Karpathy).
+Voxen é uma plataforma **web self-hosted single-tenant** de **base de conhecimento**: produtores externos publicam documentos via contratos versionados HTTP/MCP e clientes MCP recuperam com busca full-text determinística e leituras progressivas (sem embeddings).
 
-**Posicionamento (importante).** Voxen **NÃO é SaaS comercial**, não é multi-tenant pago, não tem planos free/pago. É um produto pra usuários (indivíduos ou pequenos times) instalarem **no próprio servidor** e construírem sua KB interna de conteúdos. Owner do deploy controla tudo (chaves, modelos, usuários aprovados via better-auth).
+A captura de links (web, YouTube, TikTok, Instagram, X, upload e PWA share target) é uma extensão da própria Voxen, em entrega pela spec 220: o container `capture-worker` baixa o conteúdo sem `MASTER_KEY`, chaves de provedor ou acesso ao banco, e o web interpreta com IA por provedores na nuvem (OpenAI, Anthropic, OpenRouter, xAI, Gemini) com chaves por usuário cifradas no banco e fallback por função. O único modelo local permitido é o STT opcional `stt-local` (spec 221). Sem embeddings. A base (Produto 1) continua funcionando sem nenhuma chave de provedor.
+
+**Posicionamento (importante).** Voxen **NÃO é SaaS comercial**, não é multi-tenant pago, não tem planos free/pago. É um produto pra usuários (indivíduos ou pequenos times) instalarem **no próprio servidor** e construírem sua KB interna de conteúdos. Owner do deploy controla tudo (credenciais, usuários aprovados via better-auth).
 
 **Implicações na hora de propor features:**
 
@@ -72,7 +74,7 @@ Voxen é uma plataforma **web self-hosted single-tenant** de **base de conhecime
 Stack, layout de diretórios, serviços e portas do Compose e a lista de comandos
 mudam com o código — ler da fonte, não de memória:
 
-- Stack e versões: `package.json`, `apps/worker/pyproject.toml`, `docs/STACK.md`
+- Stack e versões: `package.json`, `docs/STACK.md`
 - Layout: `ls` na raiz; visão narrativa em `docs/ARCHITECTURE.md`
 - Serviços, portas e volumes: `docker-compose.yml`
 - Comandos de dev, teste, lint, typecheck e migrations: `Makefile` (é o entry
@@ -113,7 +115,7 @@ O detalhe operacional de cada etapa vive em skill, carregada sob demanda:
 | Spec EARS + ciclo SDD/TDD                      | skill `spec`           |
 | Migrations Prisma                              | `prisma/CLAUDE.md`     |
 | UI/UX, tokens de tema, verificação visual      | `apps/web/CLAUDE.md`   |
-| Formato `.md` de transcrição                   | `apps/worker/CLAUDE.md` |
+| Formato `.md` de transcrição                   | `docs/TRANSCRIPT-FORMAT.md` |
 
 ### Os 9 passos (em ordem)
 
@@ -161,24 +163,24 @@ Este projeto **proíbe qualquer marca de autoria de IA**, em qualquer lugar:
 
 ### Env e Secrets (CRÍTICO)
 
-- **`.env` APENAS na raiz do projeto**. NUNCA em `apps/web/` ou `apps/worker/`
+- **`.env` APENAS na raiz do projeto**. NUNCA em `apps/web/`
 - O `.env` na raiz contém SÓ o mínimo essencial:
-  - URLs de infra (`DATABASE_URL`, `REDIS_URL`, `S3_ENDPOINT`)
-  - Secrets de infra (`POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `BETTER_AUTH_SECRET`, `MASTER_KEY`)
+  - URLs de infra (`DATABASE_URL`, `REDIS_URL`, `S3_ENDPOINT`, `CAPTURE_WORKER_URL`, `STT_LOCAL_URL`)
+  - Secrets de infra (`POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `BETTER_AUTH_SECRET`, `MASTER_KEY`, `CAPTURE_WORKER_TOKEN`)
   - `APP_BASE_URL` e `NODE_ENV`
 - **TUDO O MAIS** vai em DB (tabela `settings`), cifrado com a master key
 - A **master key** vem de `MASTER_KEY` em todos os modos documentados; formato `openssl rand -base64 32`.
-- Secrets cifrados em DB incluem: OpenRouter API key, modelos default, config SMTP (futuro)
+- Secrets cifrados em DB incluem: tokens MCP/OAuth, chaves de provedor de IA por usuário (spec 220), config SMTP (futuro)
 - Se você precisa adicionar config nova: pergunta-se "muda em runtime?" — se sim, vai pra DB; se é infra, vai pra `.env` na raiz
 
 ### Isolamento de Workspaces (CRÍTICO)
 
-Cada user tem seu workspace. Tudo do user (transcrições, chunks, jobs, custos) é amarrado a `userId`.
+Cada user tem seu workspace. Tudo do user (transcrições, notas, jobs, grafo) é amarrado a `userId`.
 
 - **Query-time scoping**: toda query inclui `WHERE userId = :currentUser` (ou o equivalente via Prisma `where: { userId }`)
 - Em endpoints, sempre derivar `userId` da sessão (better-auth), nunca do body/query
 - Admin pode ver tudo via flag explícita no endpoint (`?scope=all`) protegida por role
-- RAG/chat: o agente integrado SÓ vê dados do `userId` corrente. As tools
+- MCP/leitura: clientes e ferramentas SÓ vêem dados do `userId` corrente. As tools
   recebem o escopo derivado da sessão e filtram no servidor.
 
 ### Código Limpo e Sem Legado
@@ -192,6 +194,8 @@ Cada user tem seu workspace. Tudo do user (transcrições, chunks, jobs, custos)
 
 - **SEMPRE open-source** com licença permissiva: MIT, Apache 2.0, BSD, ISC
 - **NUNCA** GPL, AGPL, SSPL, ou qualquer licença que obrigue a liberar código-fonte
+- **Exceções documentadas (spec 220, ADR-014)**: Unlicense (yt-dlp) é permitida; ffmpeg/ffprobe LGPL (build BtbN `linux64-lgpl`) só como binário separado, sem modificação, dentro do container `capture-worker` — nunca linkado, nunca em `apps/web`. No mesmo container, MPL usado sem modificação é aceito só quando a dependência transitiva não tem alternativa permissiva: `certifi` (bundle de CAs da Mozilla, os mesmos dados do `ca-certificates` já presente nas imagens), `tld` (tri-licença, usada sob MPL-1.1, via trafilatura → courlan) e `golang-lru` (MPL-2.0, compilado no binário do Smokescreen)
+- **Pesos de modelo (spec 221, ADR-015)**: só os pesos CC-BY-4.0 do Parakeet TDT 0.6B v3, dentro do container opcional `stt-local`, com atribuição no README do serviço
 - Antes de sugerir uma lib, verificar: licença, manutenção ativa (commits recentes), issues abertas críticas
 - Pesquisar na web o que existe antes de propor construir do zero
 - Ao comparar opções, trazer: licença, stars, última release, tamanho do bundle, dependências transitivas
@@ -227,7 +231,6 @@ Projeto open source do Yef (Carlos Kalyel) hospedado em `Yefclub/Voxen`. Owner/m
 - **Deploy**: Easypanel App via Dockerfile ou Docker Compose direto
 - **Auth**: better-auth com workflow de aprovação manual do admin (modelo restrito de adoção)
 - **Storage**: MinIO/S3-compatible (sem dependência obrigatória de cloud externa)
-- **LLM**: OpenRouter como agregador único (1 chave, billing unificado)
 - **CI/CD**: GitHub Actions (workflows em `.github/workflows/`)
 
 Decisões técnicas devem considerar: segurança self-hosted, soberania de dados, escalabilidade horizontal modesta (poucos users, muitos vídeos), e fácil deploy num único container/host.
@@ -276,8 +279,10 @@ skill não está sendo invocada quando deveria, o defeito é a `description` del
 
 ### Decisões que PRECISAM de confirmação
 
-- Criar branches e PRs
-- Mergear qualquer coisa
+Regra única: o fluxo acima (review independente + CI verde) já autoriza
+branches, PRs e merges em `dev`. Precisam de confirmação explícita do owner:
+
+- Mergear em `main` (qualquer release `dev→main`)
 - Deletar arquivos, branches, ou dados
 - Modificar configuração de CI/CD
 - Escolher entre opções de implementação quando há trade-offs significativos
@@ -292,3 +297,17 @@ Após executar qualquer skill, perguntar:
 Se feedback com ajuste → editar o `SKILL.md` imediatamente.
 
 Se durante execução o agente identificar problema no skill (output errado, passo desnecessário, comando que falhou) → corrigir proativamente e informar.
+
+## Integrated assistant (specs 228–230; owner authorized 2026-11-13)
+
+Internal chat is authorized again as one continuous conversation per user.
+Conversation rewind restores messages and derived memory while preserving
+published knowledge. The assistant uses the existing cloud-provider credentials
+and deterministic knowledge tools; explicitly granted additions use shared
+capture/note services with bounded, idempotent effects. Capture interpretation
+remains tool-free. Background organization and selective external research are
+separate from original source claims. PostgreSQL passage retrieval extends the
+lexical baseline. No embeddings, arbitrary shell, additional local model or
+mandatory external search cluster is introduced. These requirements amend the
+older chat-removal and read-only-agent restrictions; keyless Product 1,
+workspace isolation, provider restrictions and the Git/review flow still apply.

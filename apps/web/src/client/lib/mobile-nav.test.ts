@@ -28,14 +28,13 @@ describe('isBottomNavTab', () => {
     '/setup',
     '/conta',
     '/admin/usuarios',
-    '/admin/custos',
     '/admin/integracoes',
   ])('NÃO trata %s como aba de topo', (path) => {
     expect(isBottomNavTab(path)).toBe(false);
   });
 
-  test('/chat herda a mesma semântica de topo da rota canônica /', () => {
-    expect(isBottomNavTab('/chat')).toBe(true);
+  test('/chat is reachable from the contextual menu rather than a bottom tab', () => {
+    expect(isBottomNavTab('/chat')).toBe(false);
   });
 });
 
@@ -55,7 +54,6 @@ describe('showsMobileBack', () => {
     '/setup',
     '/conta',
     '/admin/usuarios',
-    '/admin/custos',
     '/admin/integracoes',
   ])('sub-páginas (%s) mostram voltar', (path) => {
     expect(showsMobileBack(path)).toBe(true);
@@ -108,17 +106,18 @@ describe('isChatRoute', () => {
 });
 
 describe('hidesBottomNav', () => {
-  test('rota de chat (/) no mobile esconde a bottom-nav', () => {
-    expect(hidesBottomNav('/', false)).toBe(true);
+  test('the legacy root keeps library navigation visible', () => {
+    expect(hidesBottomNav('/', false)).toBe(false);
   });
 
-  test('rota de chat (/chat) no mobile esconde a bottom-nav', () => {
+  test('the conversation owns its viewport so the composer stays above the keyboard', () => {
     expect(hidesBottomNav('/chat', false)).toBe(true);
+    expect(hasOwnMobileChrome('/chat')).toBe(true);
   });
 
-  test('rota de chat no DESKTOP não esconde (a bottom-nav nem monta lá, mas a decisão não depende disso)', () => {
+  test('the chat chrome decision remains consistent on desktop', () => {
     expect(hidesBottomNav('/', true)).toBe(false);
-    expect(hidesBottomNav('/chat', true)).toBe(false);
+    expect(hidesBottomNav('/chat', true)).toBe(true);
   });
 
   test('grafo esconde a bottom-nav independente de desktop/mobile (chrome próprio)', () => {
@@ -161,7 +160,7 @@ describe('decisão do botão de voltar flutuante (showsMobileBack && !hasOwnMobi
     expect(shouldShowBack(path)).toBe(true);
   });
 
-  test('/chat visitada diretamente é alias da home e abre o mesmo menu', () => {
+  test('/chat has contextual chrome rather than a second back button', () => {
     expect(shouldShowBack('/chat')).toBe(false);
   });
 });

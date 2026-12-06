@@ -4,7 +4,6 @@ import {
   MAX_MERMAID_FLOW_NODES,
   validateMermaidFlow,
 } from '../src/shared/mermaid-flow';
-import { buildTranscriptFlowPrompt, hasValidMermaidSyntax } from '../src/lib/transcript-flow';
 
 describe('Mermaid transcript flow contract', () => {
   it('accepts and normalizes a bounded flowchart fence', () => {
@@ -83,14 +82,6 @@ describe('Mermaid transcript flow contract', () => {
     });
   });
 
-  it.each([
-    ['reserved end token', 'flowchart TD\nend'],
-    ['incomplete subgraph', 'flowchart TD\nsubgraph'],
-    ['invalid nested square shape', 'flowchart TD\nA[foo[bar]]'],
-  ])('uses an isolated official parser before persistence: %s', async (_label, source) => {
-    expect(await hasValidMermaidSyntax(source)).toBe(false);
-  });
-
   it('rejects diagrams above the node bound', () => {
     const nodes = Array.from(
       { length: MAX_MERMAID_FLOW_NODES + 1 },
@@ -102,24 +93,14 @@ describe('Mermaid transcript flow contract', () => {
     });
   });
 
-  it('keeps prompt labels localized and forbids active content', () => {
-    expect(buildTranscriptFlowPrompt('en')).toContain('English labels');
-    expect(buildTranscriptFlowPrompt('pt-BR')).toContain('português brasileiro');
-    for (const prompt of [buildTranscriptFlowPrompt('en'), buildTranscriptFlowPrompt('pt-BR')]) {
-      expect(prompt).toContain('Do not use click');
-      expect(prompt).toContain('external resources');
-    }
-  });
-
   it('wires a lazy strict renderer, transcript UI, and read tools', async () => {
-    const [markdown, page, blocks, mcp, chat, schema, migration, pkg] = await Promise.all([
+    const [markdown, page, blocks, mcp, schema, migration, pkg] = await Promise.all([
       Bun.file(new URL('../src/client/components/ui/markdown.tsx', import.meta.url)).text(),
       Bun.file(new URL('../src/client/pages/transcricoes-detalhe.tsx', import.meta.url)).text(),
       Bun.file(
         new URL('../src/client/components/library/transcript-derived-content.tsx', import.meta.url),
       ).text(),
-      Bun.file(new URL('../src/routes/mcp.ts', import.meta.url)).text(),
-      Bun.file(new URL('../src/lib/chat/runtime.ts', import.meta.url)).text(),
+      Bun.file(new URL('../src/routes/mcp-transcript-discovery-tools.ts', import.meta.url)).text(),
       Bun.file(new URL('../../../prisma/schema.prisma', import.meta.url)).text(),
       Bun.file(
         new URL(
@@ -131,18 +112,17 @@ describe('Mermaid transcript flow contract', () => {
     ]);
 
     expect(pkg.dependencies.mermaid).toBe('11.16.1');
-    expect(pkg.dependencies.dompurify).toBe('3.4.13');
+    expect(pkg.dependencies.dompurify).toBe('3.5.0');
     expect(markdown).toContain("await import('mermaid')");
     expect(markdown).toContain("securityLevel: 'strict'");
     expect(markdown).toContain('validateMermaidFlow(source)');
     expect(markdown).toContain('script, foreignObject, iframe, image, a, object, embed');
     expect(markdown).toContain('touch-pan-x touch-pan-y');
-    expect(page).toContain('/flow`');
     expect(page).toContain('<TranscriptFlowBlock');
     expect(page).toContain('readOnly={!canUseContextualActions}');
+    expect(page).not.toContain('/api/transcripts/${id}/flow');
     expect(blocks).toContain('\\`\\`\\`mermaid');
     expect(mcp).toContain('flowchart: t.flowchartMd ?? null');
-    expect(chat).toContain('flowchart: transcript.flowchartMd');
     expect(schema).toContain('flowchartMd');
     expect(migration).toContain('ADD COLUMN IF NOT EXISTS "flowchartMd" TEXT');
   });

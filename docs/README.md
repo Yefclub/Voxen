@@ -7,6 +7,13 @@ documentation currently has two tracks:
 - **Português (Brasil)** remains available for the existing community and must
   be updated when a change affects translated operational guidance.
 
+Voxen é uma base de conhecimento self-hosted. Além da ingestão por contratos
+HTTP/MCP, ela captura links e arquivos (web, YouTube, TikTok, Instagram, X,
+upload e compartilhamento do PWA) pelo container `capture-worker` e interpreta
+o conteúdo com o provedor de IA na nuvem que cada usuário configura em Conta →
+Provedores de IA (OpenAI, Anthropic, OpenRouter, xAI ou Google Gemini). Sem modelos locais e
+sem embeddings; a base funciona sem nenhuma chave.
+
 ## English
 
 | Document                                             | Topic                                                 |
@@ -19,7 +26,6 @@ documentation currently has two tracks:
 | [`en/DECISIONS.md`](en/DECISIONS.md)                 | Architecture Decision Records                         |
 | [`en/SECURITY.md`](en/SECURITY.md)                   | Threat model, guards, secrets, and incident response  |
 | [`en/MCP.md`](en/MCP.md)                             | MCP clients, compatibility, security, troubleshooting |
-| [`en/MEM0-SHADOW.md`](en/MEM0-SHADOW.md)             | Optional Mem0 shadow evaluation and safety boundary   |
 | [`en/TRANSCRIPT-FORMAT.md`](en/TRANSCRIPT-FORMAT.md) | Markdown transcript schema                            |
 
 ## Research
@@ -43,5 +49,4 @@ updated as the codebase moves on.
 | [`DECISIONS.md`](DECISIONS.md)                 | Registro histórico de decisões arquiteturais             |
 | [`SECURITY.md`](SECURITY.md)                   | Threat model, guards, secrets e resposta a incidentes    |
 | [`MCP.md`](MCP.md)                             | Clientes MCP, compatibilidade, segurança e diagnóstico   |
-| [`MEM0-SHADOW.md`](MEM0-SHADOW.md)             | Avaliação opcional do Mem0 e limites de segurança        |
 | [`TRANSCRIPT-FORMAT.md`](TRANSCRIPT-FORMAT.md) | Schema Markdown de transcrições                          |

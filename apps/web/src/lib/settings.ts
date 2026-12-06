@@ -2,9 +2,10 @@
 // Settings — abstração sobre Setting (cifrado em AES-256-GCM)
 // ============================================================================
 // API:
-//   getSetting('openrouter_api_key')      → string | null (decifrado)
-//   setSetting('openrouter_api_key', val) → void          (cifra + upsert)
-//   isSetupComplete()                     → boolean
+//   getSetting('app_language')      → string | null (decifrado)
+//   setSetting('app_language', val) → void          (cifra + upsert)
+//   isSetupComplete()               → boolean (knowledge-base readiness,
+//     based on onboarding_done; never requires a model-provider key)
 //
 // Convenção: chaves GLOBAL não levam userId. Postgres trata múltiplos NULLs
 // como distintos em UNIQUE — então usamos `findFirst` + transação em vez de
@@ -12,56 +13,17 @@
 // ============================================================================
 
 import { db } from './db';
+import type { Prisma } from '../../prisma-generated/client';
 import { encrypt, decrypt } from './crypto';
 import { getMasterKey } from './master-key';
 import { DEFAULT_APP_TIMEZONE, normalizeAppTimezone } from './app-timezone';
 
 export type GlobalSettingKey =
-  | 'openrouter_api_key'
   | 'app_language'
   /** IANA timezone da instância (spec 095). Default America/Sao_Paulo. */
   | 'app_timezone'
-  | 'default_chat_model'
-  | 'default_transcription_model'
-  // Modelo dedicado a pesquisa na web. A tool `web_search` usa a server tool
-  // OpenRouter `openrouter:web_search`; não depende do sufixo deprecated :online.
-  | 'default_web_search_model'
-  // Modelo multimodal pra entender imagens (upload de mídia).
-  // Filtrado por modalities=['image'] no /api/openrouter/models.
-  | 'default_vision_model'
-  // Modelo multimodal/documental pra PDF nativo e análise de documentos.
-  // Filtrado por architecture.input_modalities=['file'] na OpenRouter.
-  | 'default_document_model'
-  // Modelo Grok/xAI dedicado a análise de posts e threads do X via OpenRouter.
-  | 'default_x_analysis_model'
-  | 'fallback_chat_model'
-  | 'fallback_transcription_model'
-  | 'fallback_web_search_model'
-  | 'fallback_vision_model'
-  | 'fallback_document_model'
-  | 'fallback_x_analysis_model'
-  // Proxy opcional usado pelo extrator de mídia. Em deploys home-lab (IP
-  // residencial) normalmente desnecessário; em VPS pode ajudar quando o
-  // YouTube bloqueia downloads de datacenter (proxy residencial controlado
-  // pelo operador).
-  | 'yt_dlp_proxy_urls'
-  // Conteúdo do cookies.txt (formato Netscape) para extração autenticada via
-  // yt-dlp (Instagram serve rendition só-vídeo sem login; YouTube anti-bot).
-  // Secret cifrado — espelha yt_dlp_proxy_urls. NUNCA retornado em texto por
-  // endpoint nem logado; worker materializa em arquivo temp 600. Ver spec 063.
-  | 'yt_dlp_cookies'
-  // Metadado (NÃO-secret) das capturas de cookie feitas pela extensão:
-  // JSON {"<plataforma>": {"capturedAt": "<ISO>"}}. Fica separado do valor
-  // porque o formato de `yt_dlp_cookies` é contrato com o yt-dlp — envelope
-  // ali quebraria o worker e qualquer cookies.txt colado à mão. Ver spec 121.
-  | 'platform_cookies_meta'
   | 'allow_signups'
   | 'onboarding_done'
-  // Opcional: timeout (segundos) da chamada de resumo via OpenRouter.
-  // Default 120s. Útil pra textos muito longos ou modelos lentos.
-  | 'summary_timeout_sec'
-  // Política separada da pesquisa posterior ao resumo. OFF é fail-closed.
-  | 'summary_research_mode'
   // MCP server token (formato `<userId>:<token>`). Endpoint /mcp aceita
   // Bearer <token> e mapeia pro userId. Legado: não é mais aceito pelo MCP;
   // permanece só para que o administrador possa revogá-lo explicitamente.
@@ -69,33 +31,26 @@ export type GlobalSettingKey =
   /** Permite usuários aprovados emitirem seus próprios tokens MCP. */
   | 'mcp_user_tokens_enabled'
   /** OAuth 2.1 do MCP é opt-in e permanece fail-closed até ativação administrativa. */
-  | 'mcp_oauth_enabled'
-  // Token de conexão do agente de proxy residencial (chisel). Cifrado em DB.
-  // O agente residencial usa este token pra autenticar o túnel reverso.
-  // Apenas 1 token por instância no MVP. Ver spec 058.
-  | 'proxy_agent_token'
-  // Switch on/off do Agente de Proxy: 'true'/'false'. Controla se o worker
-  // roteia a extração pelo SOCKS do túnel (yt_dlp_proxy_urls). Independente do
-  // token — desligar não apaga o token nem exige reinstalar o agente.
-  | 'proxy_agent_enabled'
-  /** Spec 104: embeddings opt-in ('true'/'false'). Default off — FTS continua default. */
-  | 'embeddings_enabled'
-  /** Modelo OpenRouter de embedding (ex.: openai/text-embedding-3-small). */
-  | 'embedding_model';
+  | 'mcp_oauth_enabled';
 
 /**
  * Segredos e preferências que pertencem à pessoa autenticada, nunca à
  * instância. Manter esta lista pequena evita que uma configuração operacional
  * seja gravada acidentalmente no workspace de um usuário.
  */
-export type UserSettingKey = 'yt_dlp_cookies' | 'platform_cookies_meta';
-
-const X_ANALYSIS_SETTING_KEYS = [
-  'default_x_analysis_model',
-  'default_grok_model',
-  'default_x_model',
-  'x_analysis_model',
-] as const;
+export type UserSettingKey =
+  /** Provider API key (spec 220), secret. */
+  | `ai_provider_key:${string}`
+  /** Non-secret provider status: last4, validation status and time. */
+  | `ai_provider_meta:${string}`
+  /** Legacy (spec 220) JSON role → {provider, model}; read-only since spec 221. */
+  | 'ai_model_roles'
+  /** JSON role → ordered [{provider, model}, …] fallback chain (spec 221). */
+  | 'ai_model_chains'
+  | 'assistant_preferences'
+  | 'assistant_search_key'
+  | 'library_research_preferences'
+  | 'library_organization_preferences';
 
 export type AppLanguage = 'pt-BR' | 'en';
 
@@ -112,9 +67,7 @@ export type ConfigRevisionSummary = {
 
 /** A revisão registra a mudança, nunca o conteúdo de uma credencial. */
 export function isSecretGlobalSettingKey(key: string): boolean {
-  // A URL de proxy pode conter user:password@host e portanto não é segura
-  // para um diff administrativo, mesmo que não tenha "token" no nome.
-  return /(api[_-]?key|token|cookie|password|secret)|^yt_dlp_proxy_urls$/i.test(key);
+  return /(api[_-]?key|token|cookie|password|secret)/i.test(key);
 }
 
 export function normalizeAppLanguage(value: string | null | undefined): AppLanguage {
@@ -190,19 +143,6 @@ export async function getAppLanguage(): Promise<AppLanguage> {
 export async function getAppTimezone(): Promise<string> {
   const raw = await getSetting('app_timezone').catch(() => null);
   return normalizeAppTimezone(raw ?? DEFAULT_APP_TIMEZONE);
-}
-
-export async function getFirstSettingByKey(keys: readonly string[]): Promise<string | null> {
-  const values = await getSettingsByKeys(keys);
-  for (const key of keys) {
-    const value = values[key];
-    if (value) return value;
-  }
-  return null;
-}
-
-export async function getDefaultXAnalysisModel(): Promise<string | null> {
-  return getFirstSettingByKey(X_ANALYSIS_SETTING_KEYS);
 }
 
 export async function setSetting(
@@ -376,32 +316,24 @@ export async function deleteSettingByKey(
   await applyGlobalSettings({ [key]: null }, metadata);
 }
 
-export async function setDefaultXAnalysisModel(value: string): Promise<void> {
-  for (const key of X_ANALYSIS_SETTING_KEYS) {
-    if (key !== 'default_x_analysis_model') await deleteSettingByKey(key);
-  }
-  await setSetting('default_x_analysis_model', value);
-}
-
-export async function deleteDefaultXAnalysisModel(): Promise<void> {
-  for (const key of X_ANALYSIS_SETTING_KEYS) {
-    await deleteSettingByKey(key);
-  }
-}
-
 export async function isSetupComplete(): Promise<boolean> {
   const row = await db.setting.findFirst({
-    where: { scope: 'GLOBAL', userId: null, key: 'openrouter_api_key' },
-    select: { id: true },
+    where: { scope: 'GLOBAL', userId: null, key: 'onboarding_done' },
+    select: { valueEnc: true },
   });
-  return row !== null;
+  if (!row) return false;
+  try {
+    return decrypt(row.valueEnc, getMasterKey()) === 'true';
+  } catch {
+    return false;
+  }
 }
 
 // ---------------------------------------------------------------------------
-// Preferências por usuário (SettingScope.USER) — não-secrets de produto.
+// Configuração por usuário (SettingScope.USER), cifrada com a master key.
 // ---------------------------------------------------------------------------
 
-export async function getUserSetting(userId: string, key: string): Promise<string | null> {
+export async function getUserSetting(userId: string, key: UserSettingKey): Promise<string | null> {
   const row = await db.setting.findFirst({
     where: { scope: 'USER', userId, key },
     select: { valueEnc: true },
@@ -410,9 +342,14 @@ export async function getUserSetting(userId: string, key: string): Promise<strin
   return decrypt(row.valueEnc, getMasterKey());
 }
 
-export async function setUserSetting(userId: string, key: string, value: string): Promise<void> {
+export async function setUserSetting(
+  userId: string,
+  key: UserSettingKey,
+  value: string,
+  transaction?: Prisma.TransactionClient,
+): Promise<void> {
   const valueEnc = encrypt(value, getMasterKey());
-  await db.$transaction(async (tx) => {
+  const write = async (tx: Prisma.TransactionClient) => {
     const existing = await tx.setting.findFirst({
       where: { scope: 'USER', userId, key },
       select: { id: true },
@@ -422,5 +359,15 @@ export async function setUserSetting(userId: string, key: string, value: string)
     } else {
       await tx.setting.create({ data: { scope: 'USER', userId, key, valueEnc } });
     }
-  });
+  };
+  if (transaction) await write(transaction);
+  else await db.$transaction(write);
+}
+
+export async function deleteUserSettings(
+  userId: string,
+  keys: readonly UserSettingKey[],
+): Promise<void> {
+  if (keys.length === 0) return;
+  await db.setting.deleteMany({ where: { scope: 'USER', userId, key: { in: [...keys] } } });
 }

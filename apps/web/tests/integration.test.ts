@@ -356,7 +356,48 @@ describeIfDb('auth + admin approval flow', () => {
     expect(await db.verification.count({ where: { identifier: target.email } })).toBe(0);
   });
 
-  it('admin pode copiar prompt MCP com URL atual e token ativo', async () => {
+  it('token creation defaults to expiring READ access and preserves explicit grants', async () => {
+    await signUp('safe-admin@voxen.local', 'senha-super-segura-123', 'Admin');
+    const cookie = extractCookie(await signIn('safe-admin@voxen.local', 'senha-super-segura-123'));
+    const owner = await db.user.findUniqueOrThrow({ where: { email: 'safe-admin@voxen.local' } });
+    async function create(path: string, body: Record<string, unknown>) {
+      const response = await app.fetch(
+        new Request(`http://localhost${path}`, {
+          method: 'POST',
+          headers: { cookie, 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        }),
+      );
+      expect(response.status).toBe(201);
+      return (await response.json()) as {
+        metadata: { id: string; scopes: string[]; expiresAt: string | null };
+      };
+    }
+    const explicit = await create('/api/mcp/tokens', {
+      label: 'Explicit',
+      scopes: ['READ', 'WRITE'],
+      expiresAt: null,
+    });
+    expect(explicit.metadata.scopes).toEqual(['READ', 'WRITE']);
+    expect(explicit.metadata.expiresAt).toBeNull();
+    for (const [path, body] of [
+      ['/api/mcp/tokens', { label: 'Default' }],
+      ['/api/admin/mcp/tokens', { userId: owner.id, label: 'Delegated default' }],
+      ['/api/admin/mcp/rotate', {}],
+    ] as const) {
+      const created = await create(path, body);
+      expect(created.metadata.scopes).toEqual(['READ']);
+      const remaining = new Date(created.metadata.expiresAt!).getTime() - Date.now();
+      expect(remaining).toBeGreaterThan(89 * 86400_000);
+      expect(remaining).toBeLessThanOrEqual(90 * 86400_000);
+    }
+    const preserved = await db.mcpToken.findUniqueOrThrow({ where: { id: explicit.metadata.id } });
+    expect(preserved.revokedAt).toBeNull();
+    expect(preserved.expiresAt).toBeNull();
+    expect(preserved.scopes).toBe('READ,WRITE');
+  });
+
+  it('admin copies MCP guidance without exposing an active bearer secret', async () => {
     await signUp('admin@voxen.local', 'senha-super-segura-123', 'Admin');
     const signin = await signIn('admin@voxen.local', 'senha-super-segura-123');
     const cookie = extractCookie(signin);
@@ -385,13 +426,15 @@ describeIfDb('auth + admin approval flow', () => {
     const body = (await promptRes.json()) as { prompt: string };
     expect(body.prompt).toContain('https://voxen.local');
     expect(body.prompt).toContain('https://voxen.local/mcp');
-    expect(body.prompt).toContain(rotated.token);
+    expect(body.prompt).not.toContain(rotated.token);
+    expect(body.prompt).toContain('${VOXEN_MCP_TOKEN}');
     expect(body.prompt).toContain('Voxen');
     const metadata = await app.fetch(
       new Request('http://localhost/api/admin/mcp', { headers: { cookie } }),
     );
     const adminMcp = (await metadata.json()) as { tokens: { id: string; token?: string }[] };
     expect(adminMcp.tokens[0]).not.toHaveProperty('token');
+    expect(adminMcp.tokens[0]).not.toHaveProperty('tokenHash');
     const revoke = await app.fetch(
       new Request(`http://localhost/api/admin/mcp/tokens/${adminMcp.tokens[0]!.id}`, {
         method: 'DELETE',
@@ -480,13 +523,14 @@ describeIfDb('auth + admin approval flow', () => {
     };
     expect(listBody.allowCreate).toBe(true);
     expect(listBody.tokens[0]).not.toHaveProperty('token');
+    expect(listBody.tokens[0]).not.toHaveProperty('tokenHash');
     const tools = await app.fetch(
       new Request('http://localhost/mcp', {
         method: 'POST',
         headers: {
           authorization: `Bearer ${token.token}`,
           'content-type': 'application/json',
-          accept: 'application/json',
+          accept: 'application/json, text/event-stream',
         },
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
       }),
@@ -526,216 +570,30 @@ describeIfDb('auth + admin approval flow', () => {
     expect(adminRevoke.status).toBe(200);
   });
 
-  it('admin gera token de proxy: persiste cifrado e GET não vaza', async () => {
+  it('rotas removidas do proxy-agent falham fechadas com 404 (spec 215)', async () => {
     await signUp('admin@voxen.local', 'senha-super-segura-123', 'Admin');
     const signin = await signIn('admin@voxen.local', 'senha-super-segura-123');
     const cookie = extractCookie(signin);
-
-    // Estado inicial: não configurado.
-    const before = await app.fetch(
+    for (const init of [
       new Request('http://localhost/api/admin/proxy-agent', { headers: { cookie } }),
-    );
-    expect(before.status).toBe(200);
-    const beforeBody = (await before.json()) as {
-      configured: boolean;
-      connected: boolean;
-      conflict: boolean;
-    };
-    expect(beforeBody.configured).toBe(false);
-    expect(beforeBody.connected).toBe(false);
-    expect(beforeBody.conflict).toBe(false);
-
-    // Gera o token.
-    const gen = await app.fetch(
       new Request('http://localhost/api/admin/proxy-agent/token', {
         method: 'POST',
         headers: { cookie, 'content-type': 'application/json' },
         body: JSON.stringify({}),
       }),
-    );
-    expect(gen.status).toBe(200);
-    const genBody = (await gen.json()) as { token: string };
-    // 32 bytes -> base64url (sem padding) = 43 chars. Garante entropia.
-    expect(genBody.token.length).toBeGreaterThanOrEqual(43);
-    expect(genBody.token).toMatch(/^[A-Za-z0-9_-]+$/);
-
-    // Persistido CIFRADO no DB (valueEnc != texto puro do token).
-    const row = await db.setting.findFirst({
-      where: { scope: 'GLOBAL', userId: null, key: 'proxy_agent_token' },
-      select: { valueEnc: true },
-    });
-    expect(row).not.toBeNull();
-    expect(row!.valueEnc).not.toContain(genBody.token);
-
-    // GET reporta configured=true mas NUNCA devolve o token.
-    const after = await app.fetch(
-      new Request('http://localhost/api/admin/proxy-agent', { headers: { cookie } }),
-    );
-    const afterBody = (await after.json()) as Record<string, unknown>;
-    expect(afterBody.configured).toBe(true);
-    // Sem agente conectado no ambiente de teste, o probe TCP a 127.0.0.1:1080 falha.
-    expect(afterBody.connected).toBe(false);
-    expect(afterBody.conflict).toBe(false);
-    expect(JSON.stringify(afterBody)).not.toContain(genBody.token);
-
-    // Revoga.
-    const del = await app.fetch(
       new Request('http://localhost/api/admin/proxy-agent/token', {
         method: 'DELETE',
         headers: { cookie },
       }),
-    );
-    expect(del.status).toBe(200);
-    const gone = await db.setting.findFirst({
-      where: { scope: 'GLOBAL', userId: null, key: 'proxy_agent_token' },
-    });
-    expect(gone).toBeNull();
-  });
-
-  it('switch do proxy: PATCH liga/desliga o roteamento sem apagar o token', async () => {
-    await signUp('admin@voxen.local', 'senha-super-segura-123', 'Admin');
-    const signin = await signIn('admin@voxen.local', 'senha-super-segura-123');
-    const cookie = extractCookie(signin);
-
-    // Gera o token → liga o switch e aponta o worker pro SOCKS local.
-    const gen = await app.fetch(
-      new Request('http://localhost/api/admin/proxy-agent/token', {
-        method: 'POST',
-        headers: { cookie, 'content-type': 'application/json' },
-        body: JSON.stringify({}),
+    ]) {
+      const res = await app.fetch(init);
+      expect(res.status).toBe(404);
+    }
+    expect(
+      await db.setting.findFirst({
+        where: { scope: 'GLOBAL', userId: null, key: 'proxy_agent_token' },
       }),
-    );
-    expect(gen.status).toBe(200);
-
-    const proxyKey = { scope: 'GLOBAL' as const, userId: null, key: 'yt_dlp_proxy_urls' };
-    const afterGen = (await (
-      await app.fetch(
-        new Request('http://localhost/api/admin/proxy-agent', { headers: { cookie } }),
-      )
-    ).json()) as { enabled: boolean };
-    expect(afterGen.enabled).toBe(true);
-    expect(await db.setting.findFirst({ where: proxyKey })).not.toBeNull();
-
-    // Desliga: enabled=false e o proxy local é removido (worker baixa direto).
-    const off = await app.fetch(
-      new Request('http://localhost/api/admin/proxy-agent', {
-        method: 'PATCH',
-        headers: { cookie, 'content-type': 'application/json' },
-        body: JSON.stringify({ enabled: false }),
-      }),
-    );
-    expect(off.status).toBe(200);
-    const afterOff = (await (
-      await app.fetch(
-        new Request('http://localhost/api/admin/proxy-agent', { headers: { cookie } }),
-      )
-    ).json()) as { enabled: boolean; configured: boolean };
-    expect(afterOff.enabled).toBe(false);
-    expect(afterOff.configured).toBe(true); // token permanece
-    expect(await db.setting.findFirst({ where: proxyKey })).toBeNull();
-
-    // Liga de novo: o proxy local volta.
-    const on = await app.fetch(
-      new Request('http://localhost/api/admin/proxy-agent', {
-        method: 'PATCH',
-        headers: { cookie, 'content-type': 'application/json' },
-        body: JSON.stringify({ enabled: true }),
-      }),
-    );
-    expect(on.status).toBe(200);
-    expect(await db.setting.findFirst({ where: proxyKey })).not.toBeNull();
-
-    // Body inválido → 400.
-    const bad = await app.fetch(
-      new Request('http://localhost/api/admin/proxy-agent', {
-        method: 'PATCH',
-        headers: { cookie, 'content-type': 'application/json' },
-        body: JSON.stringify({ enabled: 'yes' }),
-      }),
-    );
-    expect(bad.status).toBe(400);
-  });
-
-  it('switch do proxy: PATCH enabled=true sem token é recusado (409)', async () => {
-    await signUp('admin@voxen.local', 'senha-super-segura-123', 'Admin');
-    const signin = await signIn('admin@voxen.local', 'senha-super-segura-123');
-    const cookie = extractCookie(signin);
-
-    const res = await app.fetch(
-      new Request('http://localhost/api/admin/proxy-agent', {
-        method: 'PATCH',
-        headers: { cookie, 'content-type': 'application/json' },
-        body: JSON.stringify({ enabled: true }),
-      }),
-    );
-    expect(res.status).toBe(409);
-    // Não ligou o setting sem token.
-    const enabledRow = await db.setting.findFirst({
-      where: { scope: 'GLOBAL', userId: null, key: 'proxy_agent_enabled' },
-    });
-    expect(enabledRow).toBeNull();
-  });
-
-  it('user comum recebe 403 em /api/admin/proxy-agent PATCH', async () => {
-    await signUp('admin@voxen.local', 'senha-super-segura-123', 'Admin');
-    await signUp('user@voxen.local', 'senha-super-segura-456', 'User');
-    const adminSignin = await signIn('admin@voxen.local', 'senha-super-segura-123');
-    const adminCookie = extractCookie(adminSignin);
-    const pending = await db.user.findUnique({ where: { email: 'user@voxen.local' } });
-    await app.fetch(
-      new Request(`http://localhost/api/admin/usuarios/${pending!.id}/approve`, {
-        method: 'POST',
-        headers: { cookie: adminCookie, 'content-type': 'application/json' },
-        body: JSON.stringify({}),
-      }),
-    );
-    const userSignin = await signIn('user@voxen.local', 'senha-super-segura-456');
-    const userCookie = extractCookie(userSignin);
-
-    const res = await app.fetch(
-      new Request('http://localhost/api/admin/proxy-agent', {
-        method: 'PATCH',
-        headers: { cookie: userCookie, 'content-type': 'application/json' },
-        body: JSON.stringify({ enabled: false }),
-      }),
-    );
-    expect(res.status).toBe(403);
-  });
-
-  it('user comum recebe 403 em /api/admin/proxy-agent', async () => {
-    await signUp('admin@voxen.local', 'senha-super-segura-123', 'Admin');
-    await signUp('user@voxen.local', 'senha-super-segura-456', 'User');
-    const adminSignin = await signIn('admin@voxen.local', 'senha-super-segura-123');
-    const adminCookie = extractCookie(adminSignin);
-    const pending = await db.user.findUnique({ where: { email: 'user@voxen.local' } });
-    await app.fetch(
-      new Request(`http://localhost/api/admin/usuarios/${pending!.id}/approve`, {
-        method: 'POST',
-        headers: { cookie: adminCookie, 'content-type': 'application/json' },
-        body: JSON.stringify({}),
-      }),
-    );
-    const userSignin = await signIn('user@voxen.local', 'senha-super-segura-456');
-    const userCookie = extractCookie(userSignin);
-
-    const getRes = await app.fetch(
-      new Request('http://localhost/api/admin/proxy-agent', { headers: { cookie: userCookie } }),
-    );
-    expect(getRes.status).toBe(403);
-
-    const postRes = await app.fetch(
-      new Request('http://localhost/api/admin/proxy-agent/token', {
-        method: 'POST',
-        headers: { cookie: userCookie, 'content-type': 'application/json' },
-        body: JSON.stringify({}),
-      }),
-    );
-    expect(postRes.status).toBe(403);
-  });
-
-  it('non-authenticated recebe 401 em /api/admin/proxy-agent', async () => {
-    const res = await app.fetch(new Request('http://localhost/api/admin/proxy-agent'));
-    expect(res.status).toBe(401);
+    ).toBeNull();
   });
 
   it('user comum recebe 403 em /api/admin/usuarios', async () => {
@@ -1197,7 +1055,7 @@ describeIfDb('auth + admin approval flow', () => {
     try {
       const callback = await completeOidc(flow);
       expect(callback.status).toBe(302);
-      expect(callback.headers.get('location')).toContain('token_not_verified');
+      expect(callback.headers.get('location')).toContain('invalid_provider');
     } finally {
       globalThis.fetch = originalFetch;
     }
@@ -1422,15 +1280,16 @@ describeIfDb('auth + admin approval flow', () => {
     await setSetting('onboarding_done', 'true');
     await setSetting('allow_signups', 'false');
 
-    await expect(
-      auth.api.signUpEmail({
-        body: {
-          email: 'blocked@voxen.local',
-          password: 'senha-super-segura-789',
-          name: 'Blocked',
-        },
-      }),
-    ).rejects.toMatchObject({ status: 'FORBIDDEN' });
+    // Better Auth 1.7 masks rejected registrations to prevent enumeration.
+    // The generic response must carry no session and persist no new identity.
+    const response = await auth.api.signUpEmail({
+      body: {
+        email: 'blocked@voxen.local',
+        password: 'senha-super-segura-789',
+        name: 'Blocked',
+      },
+    });
+    expect(response.token).toBeNull();
     expect(await db.user.findUnique({ where: { email: 'blocked@voxen.local' } })).toBeNull();
   });
 

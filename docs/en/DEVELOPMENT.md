@@ -10,9 +10,8 @@ safely.
 
 Optional for running tooling outside containers:
 
-- Bun 1.2+
-- Node.js 22 and pnpm 9+
-- Python 3.13 with `uv`
+- Bun 1.4.4+
+- Node.js 22.23.4+ and pnpm 9+
 
 ## Initial Setup
 
@@ -23,7 +22,7 @@ make dev
 ```
 
 `make dev` creates or completes the root `.env` and starts Postgres, Redis,
-the shared local storage volume, web, and worker. Open `http://localhost:3000`; the first account becomes
+the shared local storage volume and web. Open `http://localhost:3000`; the first account becomes
 the administrator and enters onboarding.
 
 ## Daily Commands
@@ -36,12 +35,11 @@ make update        # rebuild and recreate without removing data
 make logs          # follow service logs
 make ps            # show service status
 
-make test          # scripts, web, extension, and worker tests
+make test          # scripts and web tests
 make test-ts       # web tests only
-make test-py       # worker tests only
-make lint          # ESLint and Ruff
-make format-check  # Prettier and Ruff formatting checks
-make typecheck     # TypeScript and mypy
+make lint          # ESLint
+make format-check  # Prettier formatting checks
+make typecheck     # TypeScript
 make build         # build the Compose images
 
 make migrate       # apply Prisma migrations
@@ -60,11 +58,19 @@ Use a failing test or gate to reproduce behavior before implementation when a
 deterministic test is practical. Migration changes must also pass the Prisma
 migration gate.
 
+## Native agent configuration
+
+Shared skills live in `.claude/skills` (mirrored to `.agents/`). Native Codex
+configuration lives in `.codex/` and is not mirrored: project `config.toml`
+(concurrency bounds; no provider, auth, or telemetry keys, which project
+scope cannot set) and roles in `.codex/agents/` (`implementer` to build,
+read-only `code-reviewer` with explicit verdicts). Role model/effort pins stay
+explicit in the role files; the orchestrator keeps its own model. Changes to
+`.codex/` are covered by `scripts/native-agent-config.test.mjs`.
+
 ## Validation Expectations
 
 - `apps/web`: lint, typecheck, tests, and formatting checks
-- `apps/worker`: Ruff, mypy, pytest, and formatting checks
-- extension changes: extension tests and packaging
 - Docker/runtime changes: `docker compose config -q` and image builds
 - UI changes: local browser verification of affected states and responsive
   layouts
@@ -80,6 +86,26 @@ make test
 docker compose config -q
 docker compose build
 ```
+
+## Real retrieval benchmark (spec 216)
+
+`apps/web/tests/retrieval-performance.test.ts` exercises the production path
+(Postgres FTS + storage + MCP) against a deterministic Portuguese corpus:
+synonym, informal register, long document, multiple sources, conflicting
+material, and a no-evidence case.
+
+```bash
+DATABASE_URL=postgresql://voxen:dev@localhost:5433/voxen_test \
+REDIS_URL=redis://localhost:6379 \
+BETTER_AUTH_SECRET=<test-secret> MASTER_KEY=<test-key> NODE_ENV=test \
+bun test apps/web/tests/retrieval-performance.test.ts
+```
+
+The test measures recall, deterministic ordering, p50/p95/p99 latency for
+search, outline, narrow reads, and MCP round trips, plus output sizes, with
+generous anti-flake budgets (p95 in seconds, not goals). Simulated unit-harness
+metrics (`retrieval-quality-benchmark.test.ts`) are reported separately and
+never as performance evidence.
 
 ## Git Workflow
 

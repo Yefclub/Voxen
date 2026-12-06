@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { mcpAgentGuidance } from '../src/lib/mcp-agent-guidance';
 import { mcpOAuthSsoCallback } from '../src/client/lib/mcp-oauth-login';
 import { mcpClientSetups, mcpTokenPlaceholder } from '../src/client/lib/mcp-client-setup';
 
@@ -42,6 +43,29 @@ describe('MCP client setup', () => {
     expect(setups.some((setup) => setup.config.includes(placeholder))).toBe(true);
     expect(setups.every((setup) => !setup.config.includes('one-time-test-token'))).toBe(true);
     expect(setups.find((setup) => setup.id === 'claude')?.config).toContain('VOXEN_MCP_TOKEN');
+  });
+
+  it('Cursor instructions use remote OAuth and do not wait for an unimplemented feature', () => {
+    for (const locale of ['en', 'pt-BR'] as const) {
+      const cursor = mcpClientSetups(locale, ENDPOINT).find((setup) => setup.id === 'cursor')!;
+      expect(JSON.parse(cursor.config)).toEqual({ mcpServers: { voxen: { url: ENDPOINT } } });
+      expect(cursor.summary).toContain('OAuth');
+      expect(cursor.summary).not.toMatch(/wait for|aguarde/);
+    }
+  });
+
+  it('agent guidance is localized, separates READ job status and uses safe continuation instructions', () => {
+    const en = mcpAgentGuidance('https://voxen.example', 'en');
+    const pt = mcpAgentGuidance('https://voxen.example', 'pt-BR');
+    expect(en).toContain('READ tools:');
+    expect(pt).toContain('Ferramentas READ:');
+    expect(en.split('WRITE tools:')[0]).toContain('voxen_get_job_status');
+    expect(en.split('WRITE tools:')[1]?.split('\n\n')[0]).not.toContain('voxen_get_job_status');
+    for (const guide of [en, pt]) {
+      expect(guide).toContain('content_cursor=nextCursor');
+      expect(guide).toContain('${VOXEN_MCP_TOKEN}');
+      expect(guide).not.toMatch(/vxn_mcp_[A-Za-z0-9_-]{16,}/);
+    }
   });
 
   it('does not present a personal token as Grok OAuth credentials', () => {
@@ -98,7 +122,8 @@ describe('MCP documentation contract', () => {
     const theme = await Bun.file(new URL('../src/client/index.css', import.meta.url)).text();
 
     expect(card).toContain('data-testid="mcp-client-configuration"');
-    expect(card).toContain('bg-[var(--color-app-bg-elevated)]');
+    expect(card).toContain('<Card elevated>');
+    expect(card).not.toMatch(/bg-\[var\(--color-app-(fg|muted|subtle)\)\]/u);
     expect(card).not.toContain('bg-[var(--color-app-bg)] p-4');
     expect(card).toContain('data-horizontal-scroll="true"');
     expect(card).toContain('touch-pan-x touch-pan-y');
@@ -106,8 +131,8 @@ describe('MCP documentation contract', () => {
     expect(card).toContain('text-[var(--color-app-warning-fg)]');
     expect(card).not.toContain('dark:text-');
     expect(theme).toContain("[data-theme='light']");
-    expect(theme).toContain('--color-app-success-fg: #047857');
-    expect(theme).toContain('--color-app-warning-fg: #92400e');
+    expect(theme).toContain('--color-app-success-fg: #076b50');
+    expect(theme).toContain('--color-app-warning-fg: #7b550c');
     expect(card).not.toContain('bg-[var(--color-app-subtle)]');
   });
 });

@@ -2,7 +2,7 @@
 # Voxen — docker compose (dev e prod usam o mesmo arquivo, com overrides)
 # ============================================================================
 # Pré-requisito: docker + docker compose. Nada mais.
-# Default: postgres + redis + web + worker with a shared local storage volume.
+# Default: postgres + redis + web with a shared local storage volume.
 # Optional MinIO: STORAGE_DRIVER=s3 docker compose --profile s3 up -d
 # ============================================================================
 
@@ -128,64 +128,102 @@ services:
       GARAGE_BUCKET: ${GARAGE_BUCKET:-}
       GARAGE_REGION: ${GARAGE_REGION:-}
       GARAGE_CREDS_PATH: ${GARAGE_CREDS_PATH:-}
-      # Optional Mem0 OSS shadow evaluation; disabled means zero network calls.
-      VOXEN_MEMORY_PROVIDER: ${VOXEN_MEMORY_PROVIDER:-disabled}
-      MEM0_BASE_URL: ${MEM0_BASE_URL:-}
-      MEM0_API_KEY: ${MEM0_API_KEY:-}
-      MEM0_SCOPE_SECRET: ${MEM0_SCOPE_SECRET:-}
-      MEM0_DEPLOYMENT_VERSION: ${MEM0_DEPLOYMENT_VERSION:-}
-      MEM0_EXTRACTION_MODEL: ${MEM0_EXTRACTION_MODEL:-}
-      MEM0_RETENTION_DAYS: ${MEM0_RETENTION_DAYS:-30}
-      MEM0_REQUEST_TIMEOUT_MS: ${MEM0_REQUEST_TIMEOUT_MS:-5000}
-      MEM0_ALLOW_INSECURE_HTTP: ${MEM0_ALLOW_INSECURE_HTTP:-false}
+      # Link capture worker (spec 220). Shared bearer token, internal network only.
+      CAPTURE_WORKER_URL: ${CAPTURE_WORKER_URL:-http://capture-worker:8080}
+      CAPTURE_WORKER_TOKEN: ${CAPTURE_WORKER_TOKEN:-}
+      # Optional local speech-to-text sidecar (spec 221). Empty disables it;
+      # with the `stt-local` profile enabled set http://stt-local:5092.
+      STT_LOCAL_URL: ${STT_LOCAL_URL:-}
     ports:
       - '3000:3000'
     volumes:
       - storage_data:/data/storage
     networks:
       - voxen-net
+      # Internal-only network shared with the optional stt-local sidecar.
+      - stt-net
     healthcheck:
       test: ['CMD', 'wget', '-qO-', 'http://localhost:3000/health']
       interval: 10s
       timeout: 5s
       retries: 5
 
-
-  worker:
+  # ---------------------------------------------------------------------------
+  # capture-worker — downloads and extracts link content for capture (spec 220)
+  # Holds no MASTER_KEY, provider keys or database credentials; its only secret
+  # is CAPTURE_WORKER_TOKEN. All egress goes through the Smokescreen proxy that
+  # runs inside the container. No published ports: only `web` reaches it.
+  # ---------------------------------------------------------------------------
+  capture-worker:
     build:
       context: .
-      dockerfile: apps/worker/Dockerfile
+      dockerfile: apps/capture-worker/Dockerfile
     restart: unless-stopped
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+    init: true
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-voxen}:${POSTGRES_PASSWORD:-dev_change_me_in_prod}@postgres:5432/${POSTGRES_DB:-voxen}
-      REDIS_URL: redis://:${REDIS_PASSWORD:-dev_change_me_in_prod}@redis:6379/0
-      MASTER_KEY: ${MASTER_KEY:-dm94ZW5fZGV2X21hc3Rlcl9rZXlfMzJfYnl0ZXMhISE=}
-      STORAGE_DRIVER: ${STORAGE_DRIVER:-}
-      STORAGE_LOCAL_PATH: ${STORAGE_LOCAL_PATH:-/data/storage}
-      SAVED_MEDIA_MAX_BYTES: ${SAVED_MEDIA_MAX_BYTES:-2147483648}
-      S3_ENDPOINT: ${S3_ENDPOINT:-}
-      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
-      S3_SECRET_KEY: ${S3_SECRET_KEY:-}
-      S3_BUCKET: ${S3_BUCKET:-}
-      S3_REGION: ${S3_REGION:-}
-      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-}
-      S3_CREDS_PATH: ${S3_CREDS_PATH:-}
-      GARAGE_ENDPOINT: ${GARAGE_ENDPOINT:-}
-      GARAGE_ACCESS_KEY: ${GARAGE_ACCESS_KEY:-}
-      GARAGE_SECRET_KEY: ${GARAGE_SECRET_KEY:-}
-      GARAGE_BUCKET: ${GARAGE_BUCKET:-}
-      GARAGE_REGION: ${GARAGE_REGION:-}
-      GARAGE_CREDS_PATH: ${GARAGE_CREDS_PATH:-}
-      YTDLP_BGUTIL_BASE_URL: ${YTDLP_BGUTIL_BASE_URL:-}
-    volumes:
-      - storage_data:/data/storage
+      # The worker refuses to start when this is unset or shorter than 32
+      # chars; `make ensure-env` generates it. Product 1 does not need it.
+      CAPTURE_WORKER_TOKEN: ${CAPTURE_WORKER_TOKEN:-}
+    user: '10001:10001'
+    read_only: true
+    tmpfs:
+      - /tmp:size=1g,uid=10001,gid=10001,mode=0700
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 2g
+    cpus: 2
+    pids_limit: 256
     networks:
       - voxen-net
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          "import urllib.request as u; o=u.build_opener(u.ProxyHandler({})); assert o.open('http://127.0.0.1:8080/health', timeout=4).status == 200",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+  # ---------------------------------------------------------------------------
+  # stt-local — optional local speech-to-text sidecar (spec 221, profile
+  # `stt-local`). Parakeet TDT 0.6B v3 int8 on CPU behind an OpenAI-compatible
+  # /v1/audio/transcriptions endpoint, WAV only, one transcription at a time.
+  # Holds no secrets and lives only on `stt-net` (internal: no egress), which
+  # `web` joins and `capture-worker` does not. No published ports.
+  # Usage: docker compose --profile stt-local up -d
+  #        and set STT_LOCAL_URL=http://stt-local:5092 in .env.
+  # ---------------------------------------------------------------------------
+  stt-local:
+    profiles: [stt-local]
+    build:
+      context: .
+      dockerfile: apps/stt-local/Dockerfile
+    restart: unless-stopped
+    init: true
+    user: '10002:10002'
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,uid=10002,gid=10002,mode=0700
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    # Peak ~2.5 GiB while transcribing (ONNX Runtime arena for 60 s windows).
+    mem_limit: 3g
+    cpus: 2
+    pids_limit: 128
+    networks:
+      - stt-net
+    healthcheck:
+      test: ['CMD', '/usr/local/bin/stt-healthcheck']
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
 
   # ---------------------------------------------------------------------------
   # nginx — reverse proxy opcional (profile `nginx`)
@@ -219,6 +257,10 @@ services:
 networks:
   voxen-net:
     driver: bridge
+  # No gateway to the outside world: only `web` and `stt-local` attach to it.
+  stt-net:
+    driver: bridge
+    internal: true
 
 volumes:
   pgdata:

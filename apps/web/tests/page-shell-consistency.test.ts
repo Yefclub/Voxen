@@ -6,16 +6,10 @@ const PAGES_ROOT = join(import.meta.dir, '../src/client/pages');
 const CLIENT_STYLES = join(import.meta.dir, '../src/client/index.css');
 
 const CANONICAL_CONTENT_PAGES: Record<string, 'reading' | 'workspace' | 'wide'> = {
-  'admin-custos.tsx': 'wide',
   'admin-integracoes.tsx': 'workspace',
   'admin-usuarios.tsx': 'wide',
-  'automacoes.tsx': 'wide',
   'conta-mcp.tsx': 'wide',
-  'conta-plataformas.tsx': 'wide',
   'conta.tsx': 'wide',
-  'extensao.tsx': 'wide',
-  'fila.tsx': 'wide',
-  'jobs-detalhe.tsx': 'workspace',
   'notas.tsx': 'workspace',
   'novidades.tsx': 'wide',
   'setup.tsx': 'workspace',
@@ -24,15 +18,10 @@ const CANONICAL_CONTENT_PAGES: Record<string, 'reading' | 'workspace' | 'wide'> 
 };
 
 const CANONICAL_HEADER_PAGES = [
-  'admin-custos.tsx',
   'admin-integracoes.tsx',
   'admin-usuarios.tsx',
-  'automacoes.tsx',
   'conta-mcp.tsx',
-  'conta-plataformas.tsx',
   'conta.tsx',
-  'extensao.tsx',
-  'fila.tsx',
   'notas.tsx',
   'novidades.tsx',
   'setup.tsx',
@@ -69,15 +58,12 @@ describe('consistência dos shells de página', () => {
     ] as const;
     for (const file of pagesWithoutLocalEntryMotion) {
       const source = readFileSync(join(PAGES_ROOT, file), 'utf8');
-      expect(source, file).not.toContain("from 'motion/react'");
+      expect(source, file).not.toMatch(
+        /import \{[^}]*\b(?:motion|AnimatePresence)\b[^}]*\} from 'motion\/react'/u,
+      );
       expect(source, file).not.toContain('<motion.');
       expect(source, file).not.toContain('<AnimatePresence');
     }
-  });
-
-  test('estados de carregamento preservam o mesmo shell e largura da página', () => {
-    const detail = readFileSync(join(PAGES_ROOT, 'jobs-detalhe.tsx'), 'utf8');
-    expect(detail.match(/<PageShell width="workspace"/gu)).toHaveLength(2);
   });
 
   test('animações utilitárias respeitam preferência por movimento reduzido', () => {
@@ -91,19 +77,17 @@ describe('consistência dos shells de página', () => {
     for (const file of CANONICAL_HEADER_PAGES) {
       const source = readFileSync(join(PAGES_ROOT, file), 'utf8');
       expect(source, file).toContain('<PageHeader');
-      expect(source, file).toMatch(/<PageHeader[\s\S]*?\beyebrow=/u);
-      expect(source, file).toMatch(/<PageHeader[\s\S]*?\bicon=/u);
+      expect(source, file).toMatch(/<PageHeader[\s\S]*?\btitle=/u);
+      expect(source, file).not.toMatch(/<PageHeader[\s\S]*?\beyebrow=/u);
       expect(source, file).toMatch(
         /import \{[^}]*PageHeader[^}]*\} from '\.\.\/components\/ui\/page-shell'/u,
       );
     }
   });
 
-  test('chat e grafo permanecem full-bleed e sem shell limitado', () => {
-    for (const file of ['chat.tsx', 'grafo.tsx']) {
-      const source = readFileSync(join(PAGES_ROOT, file), 'utf8');
-      expect(source, file).toContain('h-full');
-      expect(source, file).not.toContain('<PageShell');
-    }
+  test('grafo permanece full-bleed e sem shell limitado', () => {
+    const source = readFileSync(join(PAGES_ROOT, 'grafo.tsx'), 'utf8');
+    expect(source).toContain('h-full');
+    expect(source).not.toContain('<PageShell');
   });
 });

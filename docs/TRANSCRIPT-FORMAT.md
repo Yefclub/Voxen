@@ -1,5 +1,9 @@
 # Formato do `.md` de transcrição — Voxen
 
+Documentos chegam por dois caminhos: conteúdo preparado via contratos
+versionados HTTP/MCP e a captura de links e arquivos da própria Voxen
+(spec 220). Este documento descreve o formato canônico dos dois.
+
 Cada vídeo transcrito vira um arquivo Markdown com:
 
 1. **Frontmatter YAML** com metadata
@@ -48,6 +52,62 @@ O campo `video_id` muda de **formato e significado** conforme a plataforma:
 | `web`       | (campo vazio ou ausente) | `""`                  | sem ID semântico — usa hash da URL se precisar |
 
 Use o `source` como **discriminador** antes de fazer parsing/dedup pelo `video_id`. Para cross-source uniqueness, prefira o `url` (que já vem canonical).
+
+### Campos de documentos capturados (spec 220)
+
+A captura grava o mesmo schema, com estas particularidades:
+
+- `source`: também aceita `x` e `upload`.
+- `transcription_method`: `subtitles` (legendas da plataforma), `scrape`
+  (texto do post, da página ou da descrição), `api` (STT pelo provedor do
+  usuário), `vision` (descrição de imagens) ou `document` (arquivo enviado).
+  Vídeos e áudios sem legenda são sempre transcritos quando há papel de STT
+  (spec 221), mesmo com descrição; com legenda, o STT não roda.
+- `model`: modelo usado na interpretação, no formato do provedor escolhido
+  pelo usuário (por exemplo `anthropic/claude-haiku-4-5`).
+- `cost_usd`: custo estimado da captura (STT + visão + interpretação, incluindo
+  tentativas que falharam) quando o catálogo tem preço; `null` quando não há
+  estimativa.
+- `video_id`: id da plataforma quando existe (YouTube, TikTok, Instagram,
+  status do X); omitido em páginas web e uploads.
+- `producer: voxen-capture`: identifica documentos gerados pela captura.
+
+Campos nulos são omitidos, exceto `cost_usd`. O corpo de um documento
+capturado tem, em ordem (cada seção só aparece quando tem conteúdo):
+
+1. thumbnail opcional, título e uma citação com o link "Original", canal,
+   duração e data de publicação;
+2. `## Resumo` e `## Pontos-chave` (quando há comentários, o último ponto é
+   `Recepção do público: …`);
+3. `## Imagens`: descrições de thumbnails e imagens do post, numeradas;
+4. `## Quadros do vídeo`: descrições de até 4 quadros do vídeo, cada uma
+   começando pelo instante em negrito (`- **00:01:23** …`);
+5. `## Descrição`: o texto do post ou a descrição, quando existe uma
+   transcrição (legenda ou STT) ao lado dele;
+6. `## Transcrição` (linhas com timestamp, como abaixo) ou `## Conteúdo`
+   (texto da página/post quando não há transcrição);
+7. `## Comentários`: até 50 comentários de primeiro nível, os mais relevantes
+   primeiro (curtidas, depois data), no formato `1. autor (N curtidas): texto`.
+
+Resumo, pontos-chave e descrições de imagens e quadros vêm do modelo e saem sem
+links, imagens, URLs nem HTML. Comentários são conteúdo não confiável: saem em
+uma linha cada, sem links, imagens, URLs nem HTML. O texto capturado nunca
+carrega imagens remotas nem HTML cru. `plainText` (FTS) inclui a transcrição ou
+o conteúdo, a descrição (quando aparece) e as descrições de imagens e quadros,
+mas não os comentários.
+
+Captures also store a versioned evidence-span manifest in database source
+metadata. Its SHA-256 binds eligible original text, transcript and description
+offsets to the exact canonical Markdown. Generated summary/key points, visual
+descriptions and audience comments are excluded. This adds no markup to the
+canonical document. Organization maps eligible spans through corrections with
+bounded line comparison, retains their source lineage, and records captured,
+user-corrected or prepared-document authority with each published excerpt.
+Older captures without a valid manifest require explicit reprocessing before
+source-grounded organization; canonical reads and existing retrieval still work.
+New captured source objects use `sources/v<version>-<canonical-sha256>.md`,
+preventing a late duplicate publication from overwriting the committed bytes.
+Existing stored paths remain valid and are retained in source-version records.
 
 ### Campos obrigatórios
 
@@ -103,12 +163,17 @@ Use o `source` como **discriminador** antes de fazer parsing/dedup pelo `video_i
 - Frontmatter: `transcription_method: subtitles`, `model: <plataforma> auto-generated` ou `<plataforma> manual` se for closed caption manual
 - `cost_usd` não se aplica (omitir ou 0)
 
-### Quando vem de transcrição via API (`transcription_method=api`)
+### Quando veio de transcrição via API (`transcription_method=api`, legado)
 
-- o extrator de mídia baixa áudio
-- ffmpeg segmenta em chunks (~5min com overlap 5s pra não cortar palavras)
-- Cada chunk vai pra OpenRouter `/audio/transcriptions` com `response_format=verbose_json` (retorna segments com timestamps)
-- Worker concatena segments, ajusta offsets por chunk, deduplica regiões de overlap
+> Histórico: os passos abaixo descrevem como documentos antigos (antes da
+> spec 215) foram produzidos. A captura atual (specs 220 e 221) transcreve
+> sempre que a fonte tem fala e não tem legenda, pela cadeia de STT que o
+> usuário configurou, e grava o mesmo formato de linhas com timestamp.
+
+- o extrator de mídia baixava áudio
+- ffmpeg segmentava em chunks (~5min com overlap 5s pra não cortar palavras)
+- Cada chunk ia pra OpenRouter `/audio/transcriptions` com `response_format=verbose_json` (retornava segments com timestamps)
+- O worker concatenava segments, ajustava offsets por chunk, deduplicava regiões de overlap
 - Frontmatter: `transcription_method: api`, `model: x-ai/grok-stt-1.0`
 - `cost_usd` somado dos chunks
 

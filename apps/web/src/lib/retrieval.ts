@@ -1,7 +1,7 @@
-// retrieval.ts — Harness de recuperação progressiva (FTS + semântica opt-in)
+// retrieval.ts — Harness de recuperação progressiva (FTS determinístico)
 // ============================================================================
-// Lógica compartilhada entre o agente in-app (lib/chat/runtime.ts) e o servidor
-// MCP (routes/mcp.ts). A ideia (ADR-004, harness/Karpathy) é dar ao agente
+// Lógica compartilhada pelo servidor MCP (routes/mcp.ts) e demais leitores da
+// Base de conhecimento. A ideia (ADR-004, harness/Karpathy) é dar
 // ferramentas determinísticas de leitura progressiva sobre a Base de conhecimento em vez de
 // RAG vetorial:
 //   buscar (FTS) -> ver estrutura (outline) -> ler trechos (linhas/seção/tempo)
@@ -10,7 +10,10 @@
 // As funções de PARSING são PURAS: recebem o texto do `.md` como argumento e não
 // tocam DB/S3 — testáveis isoladamente. As funções de acesso (loadTranscriptMd,
 // ftsSearchTranscripts, findRelated) escopam TUDO por userId (isolamento de
-// workspace) e são read-only.
+// workspace) e são read-only. Leitura de `.md` usa cache versionado com erros
+// explícitos (NOT_FOUND / UNAVAILABLE_SOURCE / STALE_REVISION); TRASH e
+// ARCHIVED não são legíveis (NOT_FOUND) e nada é fabricado a partir de texto
+// corrido quando a fonte canônica falta.
 //
 // Structure/timestamps come from canonical Markdown in the selected storage driver.
 // O `Transcript.plainText` do Postgres é só texto corrido pra FTS — NÃO tem
@@ -18,10 +21,8 @@
 // Formato do `.md`: docs/TRANSCRIPT-FORMAT.md.
 // ============================================================================
 
-import { Prisma } from '../../prisma-generated/client';
 import { db } from './db';
-import { fuseHybridScores } from './hybrid-search';
-import { ftsSearchTranscriptEnrichments } from './retrieval-enrichments';
+import { ftsSearchTranscripts as ftsSearchTranscriptsInternal } from './search';
 export { loadEffectiveTranscriptMarkdown as loadTranscriptMd } from './transcript-content';
 
 // Caps de saída — nenhuma tool devolve o documento inteiro sem intenção explícita.
@@ -50,6 +51,7 @@ export type OutlineSection = {
 export type Outline = {
   totalLines: number;
   sections: OutlineSection[];
+  truncated: boolean;
 };
 
 export type Claim = {
@@ -137,6 +139,7 @@ export function parseOutline(md: string): Outline {
     if (m) headings.push({ line: i + 1, level: (m[1] ?? '').length, heading: m[2] ?? '' });
   }
   const sections: OutlineSection[] = [];
+  let truncated = false;
   for (let idx = 0; idx < headings.length; idx++) {
     const current = headings[idx];
     if (!current) continue;
@@ -160,9 +163,39 @@ export function parseOutline(md: string): Outline {
       startSec,
       startTs: startSec === null ? null : secondsToHms(startSec),
     });
-    if (sections.length >= MAX_OUTLINE_SECTIONS) break;
+    if (sections.length >= MAX_OUTLINE_SECTIONS) {
+      truncated = idx + 1 < headings.length;
+      break;
+    }
   }
-  return { totalLines, sections };
+  return { totalLines, sections, truncated };
+}
+
+/**
+ * Seção que contém a linha informada (1-indexed), ou null quando o documento
+ * não tem headings ou a linha precede o primeiro heading. É contexto
+ * estrutural apenas: as linhas citáveis continuam vindo dos leitores
+ * estreitos sem alteração, e a navegação usa o índice em voxen_read_section
+ * (índice vizinho = bloco vizinho).
+ */
+export function findEnclosingSection(
+  md: string,
+  lineNo: number,
+): { index: number; heading: string; level: number; startLine: number } | null {
+  const { sections } = parseOutline(md);
+  if (sections.length === 0) return null;
+  let enclosing: OutlineSection | null = null;
+  for (const section of sections) {
+    if (section.startLine > lineNo) break;
+    enclosing = section;
+  }
+  if (!enclosing) return null;
+  return {
+    index: enclosing.index,
+    heading: enclosing.heading,
+    level: enclosing.level,
+    startLine: enclosing.startLine,
+  };
 }
 
 /**
@@ -250,7 +283,13 @@ export function expandContextFromMd(
   md: string,
   anchor: { line?: number; sec?: number },
   radius: number = DEFAULT_EXPAND_RADIUS,
-): { anchorLine: number; from: number; to: number; lines: NumberedLine[] } | null {
+): {
+  anchorLine: number;
+  from: number;
+  to: number;
+  truncated: boolean;
+  lines: NumberedLine[];
+} | null {
   const all = splitLines(md);
   const totalLines = all.length;
   if (totalLines === 0) return null;
@@ -276,7 +315,7 @@ export function expandContextFromMd(
   }
   if (anchorLine === null) return null;
   const read = readLinesFromMd(md, anchorLine - r, anchorLine + r);
-  return { anchorLine, from: read.from, to: read.to, lines: read.lines };
+  return { anchorLine, from: read.from, to: read.to, truncated: read.truncated, lines: read.lines };
 }
 
 /**
@@ -323,379 +362,18 @@ export function verifyClaimAgainstMd(md: string, claim: Omit<Claim, 'transcriptI
  * from the selected storage driver (Transcript.mdPath), with a Postgres plainText
  * fallback on storage errors. Returns null when the transcript is absent or not owned.
  */
-export type FtsResult = {
-  id: string;
-  title: string;
-  snippet: string;
-  rank: number;
-  summary: string | null;
-  tags: string[];
-  folder: string | null;
-  createdAt: Date;
-  /** Diagnóstico interno: origem do candidato antes da apresentação ao agente. */
-  retrievalSource?: 'lexical' | 'semantic' | 'hybrid';
-};
-
-export type KnowledgeSearchResult = FtsResult & {
-  sourceType: 'transcript' | 'note' | 'external_enrichment';
-  href: string;
-};
-
-const CURATED_NOTE_BOOST = 0.15;
-
-const PROMPT_STOP_WORDS = new Set([
-  'para',
-  'com',
-  'uma',
-  'que',
-  'como',
-  'por',
-  'dos',
-  'das',
-  'isso',
-  'esta',
-  'esse',
-  'sobre',
-  'the',
-  'and',
-  'from',
-  'this',
-  'that',
-  'what',
-]);
-
-/** Converte um prompt livre numa consulta OR curta e segura para websearch_to_tsquery. */
-export function promptSearchQuery(prompt: string): string {
-  const words = prompt
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/https?:\/\/\S+/g, ' ')
-    .match(/[a-z0-9]{3,}/g);
-  if (!words) return '';
-  const unique = [...new Set(words.filter((word) => !PROMPT_STOP_WORDS.has(word)))].slice(0, 8);
-  return unique.join(' OR ');
-}
-
-/**
- * Busca full-text forte nas transcrições do usuário (Postgres FTS, dicionário
- * português): ts_headline (trecho destacado) + ts_rank (relevância). Retorna
- * trechos curtos, NUNCA o texto completo. Espelha voxen_search_transcripts.
- */
-export async function queryTranscriptFts(
-  userId: string,
-  query: string,
-  limit: number,
-  client: Pick<typeof db, '$queryRaw'> = db,
-): Promise<FtsResult[]> {
-  const q = query.trim();
-  if (!q) return [];
-  const take = clampInt(limit, 8, 1, 25);
-  return client.$queryRaw<FtsResult[]>`
-    SELECT t.id, t.title,
-      ts_headline('portuguese', concat_ws(E'\n\n', t.title, CASE WHEN t."correctionState" = 'ACTIVE'::"TranscriptCorrectionState" THEN coalesce(t."correctedPlainText", t."plainText") ELSE t."plainText" END), websearch_to_tsquery('portuguese', ${q}),
-        'StartSel=«, StopSel=», MaxWords=22, MinWords=8, MaxFragments=1') AS snippet,
-      ts_rank(t."searchVector", websearch_to_tsquery('portuguese', ${q})) AS rank,
-      LEFT(t."summaryMd", 800) AS summary,
-      folder.name AS folder,
-      t."createdAt",
-      COALESCE((
-        SELECT array_agg(tag.name ORDER BY tag.name)
-        FROM "TranscriptTag" tt
-        JOIN "Tag" tag ON tag.id = tt."tagId" AND tag."userId" = t."userId"
-        WHERE tt."transcriptId" = t.id
-      ), ARRAY[]::text[]) AS tags
-    FROM "Transcript" t
-    LEFT JOIN "LibraryFolder" folder ON folder.id = t."folderId" AND folder."userId" = t."userId"
-    WHERE t."userId" = ${userId}
-      AND t.status = 'ACTIVE'::"ContentStatus"
-      AND t."searchVector" @@ websearch_to_tsquery('portuguese', ${q})
-    ORDER BY rank DESC, t."createdAt" DESC
-    LIMIT ${take}
-  `;
-}
-
-export async function ftsSearchTranscripts(
-  userId: string,
-  query: string,
-  limit: number,
-): Promise<FtsResult[]> {
-  const q = query.trim();
-  if (!q) return [];
-  const take = clampInt(limit, 8, 1, 25);
-  const lexical = await queryTranscriptFts(userId, q, take);
-  return maybeHybridSearch(userId, q, lexical, take);
-}
-
-/** Busca FTS nas notas manuais do workspace com o mesmo parser usado nas transcrições. */
-export async function ftsSearchNotes(
-  userId: string,
-  query: string,
-  limit: number,
-): Promise<KnowledgeSearchResult[]> {
-  const q = query.trim();
-  if (!q) return [];
-  const take = clampInt(limit, 8, 1, 25);
-  type NoteRow = {
-    id: string;
-    title: string;
-    snippet: string;
-    rank: number;
-    createdAt: Date;
-  };
-  const rows = await db.$queryRaw<NoteRow[]>`
-    SELECT n.id, n.title,
-      ts_headline('portuguese', concat_ws(E'\n\n', n.title, n.content), websearch_to_tsquery('portuguese', ${q}),
-        'StartSel=«, StopSel=», MaxWords=22, MinWords=8, MaxFragments=1') AS snippet,
-      ts_rank(n."searchVector", websearch_to_tsquery('portuguese', ${q})) AS rank,
-      n."createdAt"
-    FROM "Note" n
-    WHERE n."userId" = ${userId}
-      AND n.kind = 'NOTE'::"NoteKind"
-      AND n."searchVector" @@ websearch_to_tsquery('portuguese', ${q})
-    ORDER BY rank DESC, n."updatedAt" DESC
-    LIMIT ${take}
-  `;
-  return rows.map((row) => ({
-    ...row,
-    sourceType: 'note' as const,
-    href: `/notas/${row.id}`,
-    summary: null,
-    tags: [],
-    folder: null,
-  }));
-}
-
-/**
- * Junta resultados da Base de conhecimento. Notas são curadoria humana e recebem
- * um bônus pequeno, calculado sobre o melhor score da consulta, para vencer só
- * resultados de transcrição comparáveis — nunca uma fonte muito mais precisa.
- */
-export function mergeKnowledgeResults(
-  items: readonly KnowledgeSearchResult[],
-  limit = 8,
-): KnowledgeSearchResult[] {
-  const take = clampInt(limit, 8, 1, 25);
-  const bestRank = Math.max(0, ...items.map((item) => Number(item.rank) || 0));
-  return [...items]
-    .sort((a, b) => {
-      const aScore = a.rank + (a.sourceType === 'note' ? bestRank * CURATED_NOTE_BOOST : 0);
-      const bScore = b.rank + (b.sourceType === 'note' ? bestRank * CURATED_NOTE_BOOST : 0);
-      if (bScore !== aScore) return bScore - aScore;
-      return b.createdAt.getTime() - a.createdAt.getTime();
-    })
-    .slice(0, take);
-}
-
-/** Propaga o score híbrido para o contrato público na mesma escala do FTS. */
-export function applyHybridRanks(
-  lexical: readonly FtsResult[],
-  fused: readonly { id: string; score: number }[],
-): FtsResult[] {
-  const byId = new Map(lexical.map((item) => [item.id, item]));
-  const maxLexicalRank = Math.max(...lexical.map((item) => Number(item.rank) || 0), 1e-9);
-  return fused.flatMap((hit) => {
-    const item = byId.get(hit.id);
-    return item ? [{ ...item, rank: hit.score * maxLexicalRank }] : [];
-  });
-}
-
-/** Busca unificada da Base de conhecimento, escopada por workspace. */
-export async function searchKnowledgeBase(
-  userId: string,
-  query: string,
-  limit = 8,
-): Promise<KnowledgeSearchResult[]> {
-  const take = clampInt(limit, 8, 1, 25);
-  const [transcripts, notes, enrichments] = await Promise.all([
-    ftsSearchTranscripts(userId, query, take),
-    ftsSearchNotes(userId, query, take),
-    ftsSearchTranscriptEnrichments(userId, query, take),
-  ]);
-  return mergeKnowledgeResults(
-    [
-      ...transcripts.map((item) => ({
-        ...item,
-        sourceType: 'transcript' as const,
-        href: `/transcricoes/${item.id}`,
-      })),
-      ...notes,
-      ...enrichments,
-    ],
-    take,
-  );
-}
-
-const SEMANTIC_SCAN_LIMIT = 500;
-const SEMANTIC_MIN_SCORE = 0.25;
-const LOW_LEXICAL_CONFIDENCE = 0.1;
-
-/** Evita custo remoto quando FTS já encontrou uma resposta suficientemente forte. */
-export function shouldUseSemanticRescue(lexical: readonly FtsResult[]): boolean {
-  return (
-    lexical.length === 0 ||
-    Math.max(...lexical.map((row) => Number(row.rank) || 0)) < LOW_LEXICAL_CONFIDENCE
-  );
-}
-
-/** Filtro único e testável que fixa a busca vetorial no workspace solicitado. */
-export function semanticTranscriptNodeWhere(userId: string) {
-  return {
-    userId,
-    status: 'ACTIVE' as const,
-    sourceType: 'TRANSCRIPT' as const,
-    sourceId: { not: null },
-  };
-}
-
-/**
- * Carrega detalhes apenas para os IDs que o vetor resgatou fora do FTS. A
- * cláusula userId é deliberadamente repetida: a busca semântica jamais aceita
- * um id de outro workspace, mesmo que um metadata tenha sido corrompido.
- */
-async function loadSemanticTranscriptRows(
-  userId: string,
-  ids: readonly string[],
-): Promise<FtsResult[]> {
-  if (ids.length === 0) return [];
-  const rows = await db.$queryRaw<FtsResult[]>`
-    SELECT t.id, t.title,
-      LEFT(COALESCE(NULLIF(t."summaryMd", ''), CASE WHEN t."correctionState" = 'ACTIVE'::"TranscriptCorrectionState" THEN coalesce(t."correctedPlainText", t."plainText") ELSE t."plainText" END), 800) AS snippet,
-      0::float AS rank,
-      LEFT(t."summaryMd", 800) AS summary,
-      folder.name AS folder,
-      t."createdAt",
-      COALESCE((
-        SELECT array_agg(tag.name ORDER BY tag.name)
-        FROM "TranscriptTag" tt
-        JOIN "Tag" tag ON tag.id = tt."tagId" AND tag."userId" = t."userId"
-        WHERE tt."transcriptId" = t.id
-      ), ARRAY[]::text[]) AS tags
-    FROM "Transcript" t
-    LEFT JOIN "LibraryFolder" folder ON folder.id = t."folderId" AND folder."userId" = t."userId"
-    WHERE t."userId" = ${userId}
-      AND t.status = 'ACTIVE'::"ContentStatus"
-      AND t.id IN (${Prisma.join(ids)})
-  `;
-  return rows;
-}
-
-/** Junta candidatos semânticos e FTS sem esconder a origem usada no diagnóstico. */
-export function fuseTranscriptCandidates(
-  lexical: readonly FtsResult[],
-  semantic: readonly FtsResult[],
-  vectorScores: ReadonlyMap<string, number>,
-  options: { semanticRescue?: boolean } = {},
-): FtsResult[] {
-  const byId = new Map<string, FtsResult>();
-  for (const row of semantic) byId.set(row.id, row);
-  for (const row of lexical) byId.set(row.id, row);
-  const maxLexicalRank = Math.max(...lexical.map((row) => Number(row.rank) || 0), 1e-9);
-  return fuseHybridScores(
-    [...byId.values()].map((row) => ({
-      id: row.id,
-      lexicalScore: Number(row.rank) || 0,
-      vectorScore: vectorScores.get(row.id) ?? null,
-    })),
-    options.semanticRescue ? { alpha: 0.75, missingVector: 'zero' } : { alpha: 0.35 },
-  ).map((hit) => {
-    const row = byId.get(hit.id);
-    if (!row) throw new Error('Candidato híbrido ausente.');
-    const lexicalScore = Number(row.rank) || 0;
-    const vectorScore = vectorScores.get(row.id);
-    return {
-      ...row,
-      rank: hit.score * maxLexicalRank,
-      retrievalSource:
-        lexicalScore > 0 && vectorScore != null
-          ? 'hybrid'
-          : lexicalScore > 0
-            ? 'lexical'
-            : 'semantic',
-    };
-  });
-}
-
-/** Uma falha opcional do ramo semântico nunca interrompe a recuperação FTS. */
-export async function fallbackToLexical<T>(
-  lexical: T,
-  semanticSearch: () => Promise<T>,
-): Promise<T> {
-  try {
-    return await semanticSearch();
-  } catch {
-    return lexical;
-  }
-}
-
-async function maybeHybridSearch(
-  userId: string,
-  query: string,
-  lexical: FtsResult[],
-  limit: number,
-): Promise<FtsResult[]> {
-  return fallbackToLexical(lexical, async () => {
-    if (!shouldUseSemanticRescue(lexical)) return lexical;
-    const { getSetting } = await import('./settings');
-    const enabled = (await getSetting('embeddings_enabled'))?.trim().toLowerCase();
-    if (enabled !== 'true' && enabled !== '1' && enabled !== 'yes' && enabled !== 'on') {
-      return lexical;
-    }
-    const [apiKey, configuredModel] = await Promise.all([
-      getSetting('openrouter_api_key'),
-      getSetting('embedding_model'),
-    ]);
-    if (!apiKey) return lexical;
-
-    const [{ createEmbedding }, { rankSemanticCandidates, readEmbeddingFromMetadata }] =
-      await Promise.all([import('./openrouter'), import('./hybrid-search')]);
-    const queryVector = await createEmbedding(
-      apiKey,
-      configuredModel || 'openai/text-embedding-3-small',
-      query,
-    );
-    if (queryVector.length < 8) return lexical;
-
-    const nodes = await db.brainNode.findMany({
-      where: semanticTranscriptNodeWhere(userId),
-      orderBy: { updatedAt: 'desc' },
-      take: SEMANTIC_SCAN_LIMIT,
-      select: { sourceId: true, metadata: true },
-    });
-    const semanticHits = rankSemanticCandidates(
-      queryVector,
-      nodes.flatMap((node) => {
-        const vector = readEmbeddingFromMetadata(node.metadata);
-        return node.sourceId && vector ? [{ id: node.sourceId, vector }] : [];
-      }),
-      { limit, minScore: SEMANTIC_MIN_SCORE },
-    );
-    if (semanticHits.length === 0) return lexical;
-
-    const lexicalIds = new Set(lexical.map((row) => row.id));
-    const semanticRows = await loadSemanticTranscriptRows(
-      userId,
-      semanticHits.map((hit) => hit.id).filter((id) => !lexicalIds.has(id)),
-    );
-    return fuseTranscriptCandidates(
-      lexical,
-      semanticRows,
-      new Map(semanticHits.map((hit) => [hit.id, hit.vectorScore])),
-      { semanticRescue: true },
-    ).slice(0, limit);
-  });
-}
-
-/** Pré-busca best-effort usada pelo harness antes do primeiro step do modelo. */
-export async function preloadRelevantContent(
-  userId: string,
-  prompt: string,
-  limit = 5,
-): Promise<KnowledgeSearchResult[]> {
-  const query = promptSearchQuery(prompt);
-  if (!query) return [];
-  return searchKnowledgeBase(userId, query, limit);
-}
+export {
+  queryTranscriptFts,
+  ftsSearchTranscripts,
+  ftsSearchNotes,
+  mergeKnowledgeResults,
+  searchKnowledgeBase,
+  searchKnowledgeBasePage,
+  preloadRelevantContent,
+  promptSearchQuery,
+  type FtsResult,
+  type KnowledgeSearchResult,
+} from './search';
 
 export type RelatedItem = {
   id: string;
@@ -715,7 +393,9 @@ export async function findRelated(
   userId: string,
   input: { transcriptId?: string; query?: string; limit?: number },
 ): Promise<RelatedItem[]> {
-  const limit = clampInt(input.limit, 10, 1, 25);
+  // Max 26: o teto público é 25, mas a sonda take+1 da página precisa de uma
+  // linha extra para sinalizar truncamento sem outra consulta.
+  const limit = clampInt(input.limit, 10, 1, 26);
   const seen = new Set<string>();
   const out: RelatedItem[] = [];
   const push = (item: RelatedItem) => {
@@ -817,11 +497,26 @@ export async function findRelated(
 
   // 2) FTS por título/tópico.
   if (ftsTerm) {
-    const hits = await ftsSearchTranscripts(userId, ftsTerm, Math.min(limit, 10));
+    const hits = await ftsSearchTranscriptsInternal(userId, ftsTerm, Math.min(limit, 10));
     for (const h of hits) {
       push({ id: h.id, title: h.title, kind: 'transcript', reason: 'Relevância textual (FTS)' });
     }
   }
 
   return out.slice(0, limit);
+}
+
+/**
+ * Variante paginada: sinaliza truncamento quando a fusão produz mais
+ * candidatos que o limite. Os candidatos vêm de fontes internas limitadas
+ * (vizinhança do Brain, FTS top-10); `truncated` refere-se ao conjunto
+ * fundido, sem presumir enumeração completa do grafo.
+ */
+export async function findRelatedPage(
+  userId: string,
+  input: { transcriptId?: string; query?: string; limit?: number },
+): Promise<{ results: RelatedItem[]; truncated: boolean }> {
+  const take = clampInt(input.limit, 10, 1, 25);
+  const merged = await findRelated(userId, { ...input, limit: take + 1 });
+  return { results: merged.slice(0, take), truncated: merged.length > take };
 }

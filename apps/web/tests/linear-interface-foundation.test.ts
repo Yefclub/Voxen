@@ -16,18 +16,18 @@ function read(relativePath: string): string {
   return readFileSync(new URL(`../${relativePath}`, import.meta.url), 'utf8');
 }
 
-describe('fundação visual Linear', () => {
+describe('Voxen visual foundation', () => {
   test('faz bootstrap no tema principal sem flash do tema legado', () => {
     const html = read('index.html');
     const theme = read('src/client/lib/theme.ts');
     const vite = read('vite.config.ts');
 
-    expect(html).toContain('data-theme="linear"');
-    expect(html).toContain("t === 'linear'");
-    expect(html).toContain('content="#111113"');
-    expect(theme).toContain("export const DEFAULT_THEME = 'linear'");
-    expect(vite).toContain("theme_color: '#111113'");
-    expect(vite).toContain("background_color: '#111113'");
+    expect(html).toContain('data-theme="dark"');
+    expect(html).toContain('document.documentElement.dataset.theme = t');
+    expect(html).toContain('content="#141a18"');
+    expect(theme).toContain("export const DEFAULT_THEME = 'dark'");
+    expect(vite).toContain("theme_color: '#141a18'");
+    expect(vite).toContain("background_color: '#141a18'");
   });
 
   test('centraliza ícones animados, dimensões e movimento reduzido sem Lucide direto', async () => {
@@ -73,30 +73,41 @@ describe('fundação visual Linear', () => {
     const drawer = read('src/client/components/layout/mobile-nav-drawer.tsx');
 
     expect(pageShell).toContain('shouldAnimateDecoration(reduceMotion, animate)');
-    expect(sidebar.match(/useReducedMotion\(\)/g)?.length).toBeGreaterThanOrEqual(5);
-    expect(sidebar).toContain("reduceMotion ? { duration: 0 } : { type: 'spring'");
+    expect(sidebar.match(/useReducedMotion\(\)/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(sidebar).toContain('{ duration: 0 }');
+    expect(sidebar).toContain("{ type: 'spring'");
     expect(sidebar).toContain("layoutId={reduceMotion ? undefined : 'sidebar-pill'}");
     expect(drawer).toContain('duration: reduceMotion ? 0 : 0.22');
   });
 
-  test('mantém painel, spacer e drawer mobile coerentes e sem árvore fora de tela', () => {
+  test('mantém sidebar estacionária, superfície e drawer mobile coerentes', () => {
     const sidebar = read('src/client/components/layout/sidebar.tsx');
+    const sidebarPrimitive = read('src/client/components/ui/sidebar.tsx');
+    const chrome = read('src/client/desktop-chrome.css');
+    const appLayout = read('src/client/components/layout/app-layout.tsx');
     const drawer = read('src/client/components/layout/mobile-nav-drawer.tsx');
 
-    expect(sidebar).toContain('const SIDEBAR_WIDTH = 288');
-    expect(sidebar).toContain('style={{ width: SIDEBAR_WIDTH }}');
-    expect(sidebar).toContain('SIDEBAR_WIDTH + 32');
+    expect(sidebarPrimitive).toContain('const SIDEBAR_WIDTH = 264');
+    expect(sidebarPrimitive).toContain('collapsed ? SIDEBAR_COLLAPSED_WIDTH : SIDEBAR_WIDTH');
+    expect(sidebar).toContain('id="desktop-sidebar"');
+    expect(sidebarPrimitive).toContain('data-collapsed');
+    expect(sidebar).not.toContain('SidebarRail');
+    expect(sidebar).not.toContain('SidebarSpacer');
+    expect(appLayout).toContain('<SidebarProvider');
+    expect(appLayout).toContain('<SidebarInset');
+    expect(chrome).toContain('margin-left: var(--sidebar-width)');
+    expect(appLayout).not.toContain('md:rounded-2xl');
+    expect(appLayout).not.toContain('md:my-3');
     expect(drawer).toContain('fica preparada fora da tela');
     expect(drawer).toContain("present ? 'pointer-events-auto' : 'pointer-events-none'");
     expect(drawer).toContain('inert={present ? undefined : true}');
-    expect(drawer).toContain('<SidebarModeBody user={user} hideHome');
+    expect(drawer).toContain('<SidebarModeBody user={user}');
   });
 
   test('adota os primitives de página e dados nas telas administrativas', () => {
     const dataSurface = read('src/client/components/ui/data-surface.tsx');
     const integrations = read('src/client/pages/admin-integracoes.tsx');
     const users = read('src/client/pages/admin-usuarios.tsx');
-    const costs = read('src/client/pages/admin-custos.tsx');
 
     expect(PAGE_SHELL_WIDTHS.wide).toBe('max-w-[1600px]');
     expect(PAGE_SHELL_WIDTHS.workspace).toBe('max-w-[1600px]');
@@ -109,7 +120,6 @@ describe('fundação visual Linear', () => {
     expect(integrations).toContain('<PageShell width="workspace">');
     expect(users).toContain('<DataSurface>');
     expect(users).toContain('<PageShell width="wide">');
-    expect(costs).toContain('<PageShell width="wide">');
   });
 
   test('mantém os controles utilizáveis quando a timeline não pode iniciar', () => {

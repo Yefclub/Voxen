@@ -1,5 +1,9 @@
+import { useReducedMotion } from 'motion/react';
+import { useMediaQuery } from '../lib/use-media-query';
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '../components/ui/dialog';
+import { CaptureWarnings } from '../components/capture/capture-warnings';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Archive,
@@ -7,25 +11,23 @@ import {
   Clock,
   ExternalLink,
   FileText,
+  MoreHorizontal,
   Folder,
   Globe,
   Languages,
-  Loader2,
-  MessageSquare,
   RotateCcw,
-  RefreshCw,
+  RotateCw,
   Sparkles,
   Tags,
   Trash2,
 } from '@/components/ui/icons';
 import { toast } from '@/lib/toast';
 import { Button } from '../components/ui/button';
-import { Card, CardContent } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
 import { FetchError } from '../components/ui/fetch-error';
 import { Skeleton } from '../components/ui/skeleton';
 import { useFetch } from '../lib/hooks';
-import { apiDelete, apiPatch, apiPost, ApiError } from '../lib/api';
+import { apiPost, ApiError } from '../lib/api';
 import { formatDateTime, formatDuration, formatUsd } from '../lib/format';
 import { PageShell } from '../components/ui/page-shell';
 import { TranscriptViewer } from '../components/ui/transcript-viewer';
@@ -40,11 +42,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../components/ui/select';
-import { useI18n, type Locale, type TranslateFn } from '../lib/i18n';
-import { cn } from '../lib/utils';
-import { buildTranscriptChatMessage, type ChatHandoffState } from '../lib/chat-handoff';
+import { useI18n, type TranslateFn } from '../lib/i18n';
 import { stripMarkdownFrontmatter, transcriptRenderMode } from '../lib/transcript-render';
-import { TranscriptChatDock } from '../components/library/transcript-chat-dock';
 import {
   LinkedNotesCard,
   type LinkedNote,
@@ -52,17 +51,18 @@ import {
   type LinkedNotesResponse,
 } from '../components/library/linked-notes-card';
 import {
-  AdditionalContextBlock,
-  type TranscriptEnrichmentsResponse,
-} from '../components/library/additional-context-block';
-import {
   TranscriptFlowBlock,
   TranscriptSummaryBlock,
 } from '../components/library/transcript-derived-content';
 import { isExternalSourceUrl, sourceDisplayLine } from '../lib/source-url';
 import { TranscriptCorrectionsCard } from '../components/library/transcript-corrections-card';
 import { TranscriptKnowledgeGraph } from '../components/library/transcript-knowledge-graph';
+import { TranscriptResearch } from '../components/library/transcript-research';
+import { TranscriptOrganization } from '../components/library/transcript-organization';
 import { TranscriptInterestFeedback } from '../components/library/transcript-interest-feedback';
+import { CaptureJobCard } from '../components/capture/capture-job-card';
+import { captureErrorText } from '../components/capture/capture-notice';
+import { reprocessDocument, type CaptureJob } from '../lib/capture-api';
 
 interface TranscriptDetail {
   id: string;
@@ -138,6 +138,10 @@ interface FoldersResponse {
 export function TranscricaoDetalhePage(): React.ReactElement {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
+  const wideTools = useMediaQuery('(min-width: 1280px)');
+  const reducedMotion = useReducedMotion();
+  const [toolsOpen, setToolsOpen] = useState(false);
   const { locale, t: translate } = useI18n();
   const { data, loading, error, refresh } = useFetch<ResponseBody>(
     id ? `/api/transcripts/${id}?includeTrash=1` : null,
@@ -149,205 +153,64 @@ export function TranscricaoDetalhePage(): React.ReactElement {
   } = useFetch<LinkedNotesResponse>(
     id && data?.transcript.status !== 'TRASH' ? `/api/transcripts/${id}/notes` : null,
   );
-  const {
-    data: enrichmentsData,
-    loading: enrichmentsLoading,
-    refresh: refreshEnrichments,
-  } = useFetch<TranscriptEnrichmentsResponse>(
-    id && data?.transcript.status !== 'TRASH' ? `/api/transcripts/${id}/enrichments` : null,
-  );
   const { data: foldersData, refresh: refreshFolders } =
     useFetch<FoldersResponse>('/api/library/folders');
-  const [generating, setGenerating] = useState(false);
-  const [generatingFlow, setGeneratingFlow] = useState(false);
   const [organizing, setOrganizing] = useState(false);
-  const [taggingLoading, setTaggingLoading] = useState(false);
   const [lifecycleLoading, setLifecycleLoading] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [creatingLinkedNote, setCreatingLinkedNote] = useState(false);
   const [linkedNoteTitle, setLinkedNoteTitle] = useState('');
   const [linkedNoteContent, setLinkedNoteContent] = useState('');
   const [linkedNoteAnchor, setLinkedNoteAnchor] = useState<LinkedNoteAnchorDraft | null>(null);
-  const [confirmRegen, setConfirmRegen] = useState(false);
-  const [confirmFlowRegen, setConfirmFlowRegen] = useState(false);
+  const [linkedNotesOpen, setLinkedNotesOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [chatDraft, setChatDraft] = useState('');
-  const [refreshingSource, setRefreshingSource] = useState(false);
+  const [confirmReprocess, setConfirmReprocess] = useState(false);
+  const [reprocessing, setReprocessing] = useState(false);
+  const [reprocessJob, setReprocessJob] = useState<CaptureJob | null>(null);
+  const reprocessStatus = reprocessJob?.status;
 
   useEffect(() => {
-    if (data?.transcript.sourceRefreshStatus !== 'CHECKING') return;
-    const timer = window.setInterval(() => void refresh(), 7_500);
-    return () => window.clearInterval(timer);
-  }, [data?.transcript.sourceRefreshStatus, refresh]);
+    setReprocessJob(null);
+  }, [id]);
 
   useEffect(() => {
-    const active = enrichmentsData?.enrichments.some((item) =>
-      ['PENDING', 'RUNNING', 'RETRY'].includes(item.status),
-    );
-    if (!active) return;
-    const timer = window.setInterval(() => void refreshEnrichments(), 5_000);
-    return () => window.clearInterval(timer);
-  }, [enrichmentsData?.enrichments, refreshEnrichments]);
+    if (reprocessStatus !== 'DONE' && reprocessStatus !== 'COMPLETED_WITH_WARNINGS') return;
+    toast.success(translate('capture.reprocessDone'));
+    refresh();
+  }, [reprocessStatus, refresh, translate]);
 
-  async function queueResearch(): Promise<void> {
+  async function reprocess(): Promise<void> {
     if (!id) return;
+    setReprocessing(true);
     try {
-      await apiPost(`/api/transcripts/${id}/enrichments`, {});
-      toast.success(translate('library.additionalContextQueued'));
-      await refreshEnrichments();
-    } catch (error) {
-      toast.error(
-        error instanceof ApiError ? error.message : translate('library.additionalContextError'),
-      );
-    }
-  }
-
-  async function updateEnrichment(
-    enrichmentId: string,
-    body: Record<string, unknown>,
-  ): Promise<void> {
-    if (!id) return;
-    try {
-      await apiPatch(`/api/transcripts/${id}/enrichments/${enrichmentId}`, body);
-      await refreshEnrichments();
-    } catch (error) {
-      toast.error(
-        error instanceof ApiError ? error.message : translate('library.additionalContextError'),
-      );
-      throw error;
-    }
-  }
-
-  async function deleteEnrichment(enrichmentId: string): Promise<void> {
-    if (!id) return;
-    try {
-      await apiDelete(`/api/transcripts/${id}/enrichments/${enrichmentId}`);
-      await refreshEnrichments();
-    } catch (error) {
-      toast.error(
-        error instanceof ApiError ? error.message : translate('library.additionalContextError'),
-      );
-      throw error;
-    }
-  }
-
-  async function refreshSource(): Promise<void> {
-    if (!id || refreshingSource) return;
-    setRefreshingSource(true);
-    try {
-      await apiPost(`/api/transcripts/${id}/refresh`, {});
-      toast.success(translate('library.sourceRefreshQueued'));
-      await refresh();
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : translate('library.sourceRefreshError'));
-    } finally {
-      setRefreshingSource(false);
-    }
-  }
-
-  async function generateSummary(force: boolean): Promise<void> {
-    if (!id) return;
-    setGenerating(true);
-    try {
-      const res = await fetch(`/api/transcripts/${id}/summary`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ force }),
-      });
-      const body = (await res.json().catch(() => ({}))) as {
-        error?: string;
-        existing?: boolean;
-      };
-      if (res.status === 409 && body.existing) {
-        // Já tem resumo → abre confirm modal pra regen
-        setConfirmRegen(true);
+      const result = await reprocessDocument(id);
+      if (result.kind === 'job') {
+        setReprocessJob(result.job);
+        setConfirmReprocess(false);
         return;
       }
-      if (!res.ok) {
-        toast.error(body.error ?? translate('library.summaryError'));
-        return;
-      }
-      toast.success(
-        force ? translate('library.summaryRegenerated') : translate('library.summaryGenerated'),
+      const code = result.kind === 'error' ? (result.error?.code ?? 'UNKNOWN') : 'UNKNOWN';
+      const message = captureErrorText(
+        translate,
+        code,
+        result.kind === 'error' ? (result.error?.message ?? result.message) : null,
       );
-      refresh();
-    } catch (e) {
-      toast.error(translate('library.summaryUnexpectedError'), {
-        description: e instanceof Error ? e.message : undefined,
-      });
-    } finally {
-      setGenerating(false);
-    }
-  }
-
-  async function generateFlow(force: boolean): Promise<void> {
-    if (!id || generatingFlow) return;
-    setGeneratingFlow(true);
-    try {
-      const res = await fetch(`/api/transcripts/${id}/flow`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ force }),
-      });
-      const body = (await res.json().catch(() => ({}))) as {
-        error?: string;
-        existing?: boolean;
-      };
-      if (res.status === 409 && body.existing) {
-        setConfirmFlowRegen(true);
-        return;
-      }
-      if (!res.ok) {
-        toast.error(body.error ?? translate('library.flowError'));
-        return;
-      }
-      toast.success(
-        force ? translate('library.flowRegenerated') : translate('library.flowGenerated'),
-      );
-      await refresh();
-    } catch {
-      toast.error(translate('library.flowError'));
-    } finally {
-      setGeneratingFlow(false);
-    }
-  }
-
-  async function generateTags(): Promise<void> {
-    if (!id || taggingLoading) return;
-    setTaggingLoading(true);
-    try {
-      const res = await fetch(`/api/transcripts/${id}/generate-tags`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      });
-      const body = (await res.json().catch(() => ({}))) as {
-        error?: string;
-        tags?: { id: string; name: string; slug: string }[];
-        generated?: number;
-      };
-      if (!res.ok) {
-        toast.error(body.error ?? translate('library.tagsError'));
-        return;
-      }
-      if ((body.generated ?? 0) === 0) {
-        toast.message(translate('library.tagsNoneGenerated'));
+      setConfirmReprocess(false);
+      if (code === 'AI_NOT_CONFIGURED') {
+        toast.error(message, {
+          action: { label: translate('capture.configure'), onClick: () => navigate('/conta/ia') },
+        });
       } else {
-        toast.success(translate('library.tagsGenerated', { count: body.generated ?? 0 }));
+        toast.error(message);
       }
-      refresh();
-      refreshFolders();
-    } catch (e) {
-      toast.error(translate('library.tagsError'), {
-        description: e instanceof Error ? e.message : undefined,
-      });
     } finally {
-      setTaggingLoading(false);
+      setReprocessing(false);
     }
   }
+
+  useEffect(() => {
+    setLinkedNotesOpen(false);
+  }, [id]);
 
   async function moveToFolder(folderId: string | null): Promise<void> {
     if (!id) return;
@@ -460,18 +323,6 @@ export function TranscricaoDetalhePage(): React.ReactElement {
     }
   }
 
-  function sendToChat(transcript: TranscriptDetail): void {
-    const text = chatDraft.trim();
-    if (!text) return;
-    const autoSend = buildTranscriptChatMessage({
-      userText: text,
-      transcriptId: transcript.id,
-      title: transcript.title,
-    });
-    const state: ChatHandoffState = { autoSend };
-    navigate('/', { state });
-  }
-
   async function createLinkedNote(transcript: TranscriptDetail): Promise<void> {
     const title = linkedNoteTitle.trim();
     if (!title) {
@@ -540,6 +391,8 @@ export function TranscricaoDetalhePage(): React.ReactElement {
   const isVisualTranscript = t.transcriptionMethod === 'VISION';
   const isDocumentTranscript = t.transcriptionMethod === 'DOCUMENT';
   const canUseContextualActions = t.status !== 'TRASH';
+  const canReprocess = t.status !== 'TRASH' && t.source !== 'UPLOAD' && isExternalSourceUrl(t.url);
+  const reprocessActive = reprocessJob?.status === 'QUEUED' || reprocessJob?.status === 'RUNNING';
   const contentMarkdown = stripMarkdownFrontmatter(data.markdown);
   const renderMode = transcriptRenderMode({
     source: t.source,
@@ -555,6 +408,195 @@ export function TranscricaoDetalhePage(): React.ReactElement {
         : translate('library.content');
   const previewSrc = resolveTranscriptPreviewSrc(t.id, t.thumbnailUrl);
 
+  const completionWarnings: unknown[] = Array.isArray(location.state?.capture?.warnings)
+    ? location.state.capture.warnings
+    : [];
+  const documentTools = (
+    <div className="flex min-w-0 flex-col gap-6">
+      {(wideTools || t.originalObjectKey) && (
+        <section className="border-b border-[var(--color-app-border)] pb-5">
+          {t.originalObjectKey && t.originalMimeType ? (
+            <UploadMediaViewer
+              transcriptId={t.id}
+              mimeType={t.originalMimeType}
+              previewSrc={previewSrc}
+              title={t.title}
+            />
+          ) : (
+            <img
+              src={previewSrc}
+              alt=""
+              className="w-full aspect-video object-cover"
+              loading="lazy"
+            />
+          )}
+        </section>
+      )}
+
+      <section className="border-b border-[var(--color-app-border)] pb-5">
+        <div className="space-y-4">
+          <LibraryFolderControl
+            folders={foldersData?.folders ?? []}
+            folderId={t.folderId}
+            organizing={organizing}
+            onMove={moveToFolder}
+            onCreate={createFolder}
+            t={translate}
+          />
+          <TagsControl tags={t.tags} translate={translate} />
+          <details open={wideTools} className="space-y-4">
+            <summary className="flex min-h-11 cursor-pointer items-center text-sm text-[var(--color-app-muted)]">
+              {translate('design.metadata')}
+            </summary>
+            {/* Duração só faz sentido pra vídeos */}
+            {t.source !== 'WEB' && !isVisualTranscript && !isDocumentTranscript && (
+              <MetaRow
+                Icon={Clock}
+                label={translate('library.duration')}
+                value={formatDuration(t.durationSec)}
+              />
+            )}
+            {t.channel && t.source === 'WEB' && (
+              <MetaRow Icon={Globe} label={translate('library.site')} value={t.channel} />
+            )}
+            <MetaRow
+              Icon={Languages}
+              label={translate('library.language')}
+              value={t.language.toUpperCase()}
+            />
+            <MetaRow
+              Icon={Calendar}
+              label={translate('library.added')}
+              value={formatDateTime(created, locale)}
+            />
+            {published && (
+              <MetaRow
+                Icon={Calendar}
+                label={translate('library.published')}
+                value={formatDateTime(published, locale)}
+              />
+            )}
+            {t.model && (
+              <MetaRow Icon={FileText} label={translate('library.model')} value={t.model} mono />
+            )}
+            {/* Mostra apenas se houve custo de fato (>0). totalCostUsd reflete o custo armazenado. */}
+            {parseFloat(t.totalCostUsd ?? '0') > 0 && (
+              <MetaRow
+                Icon={FileText}
+                label={translate('library.cost')}
+                value={formatUsd(t.totalCostUsd)}
+                mono
+              />
+            )}
+          </details>
+        </div>
+      </section>
+
+      {canUseContextualActions && (
+        <div className="order-5 lg:order-none">
+          <LinkedNotesCard
+            notes={linkedNotesData?.notes ?? []}
+            loading={linkedNotesLoading}
+            title={linkedNoteTitle}
+            content={linkedNoteContent}
+            anchor={linkedNoteAnchor}
+            creating={creatingLinkedNote}
+            composerOpen={linkedNotesOpen}
+            locale={locale}
+            onTitleChange={setLinkedNoteTitle}
+            onContentChange={setLinkedNoteContent}
+            onAnchorChange={setLinkedNoteAnchor}
+            onComposerOpenChange={setLinkedNotesOpen}
+            onCreate={() => void createLinkedNote(t)}
+            t={translate}
+          />
+        </div>
+      )}
+
+      <section className="border-b border-[var(--color-app-border)] pb-5">
+        <div className="space-y-3">
+          {canReprocess && (
+            <Button
+              variant="outline"
+              size="default"
+              className="w-full"
+              disabled={reprocessing || reprocessActive}
+              onClick={() => setConfirmReprocess(true)}
+            >
+              <RotateCw className="h-3.5 w-3.5" />
+              {reprocessActive ? translate('capture.reprocessing') : translate('capture.reprocess')}
+            </Button>
+          )}
+          {t.status === 'ARCHIVED' || t.status === 'TRASH' ? (
+            <Button
+              variant="outline"
+              size="default"
+              className="w-full"
+              disabled={lifecycleLoading}
+              onClick={() => void updateLifecycle('ACTIVE')}
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              {translate('library.restore')}
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              size="default"
+              className="w-full"
+              disabled={lifecycleLoading}
+              onClick={() => void updateLifecycle('ARCHIVED')}
+            >
+              <Archive className="h-3.5 w-3.5" />
+              {translate('library.archive')}
+            </Button>
+          )}
+          {t.status === 'TRASH' ? (
+            <Button
+              variant="destructive"
+              size="default"
+              className="w-full"
+              disabled={deleting}
+              onClick={() => setConfirmDelete(true)}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              {translate('library.deletePermanently')}
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              size="default"
+              className="w-full border-red-500/25 text-[var(--color-app-danger)] hover:bg-red-500/10 hover:text-red-100"
+              disabled={lifecycleLoading}
+              onClick={() => void updateLifecycle('TRASH')}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              {translate('library.moveToTrash')}
+            </Button>
+          )}
+        </div>
+      </section>
+
+      {canUseContextualActions && <TranscriptInterestFeedback key={t.id} transcriptId={t.id} />}
+
+      {t.source !== 'UPLOAD' && isExternalSourceUrl(t.url) && (
+        <Button variant="outline" size="default" className="order-5 w-full lg:order-none" asChild>
+          <a href={t.url} target="_blank" rel="noreferrer">
+            {t.source === 'WEB' ? translate('library.openPage') : translate('library.openVideo')}
+            <ExternalLink className="h-3 w-3" />
+          </a>
+        </Button>
+      )}
+      {t.originalObjectKey && (
+        <Button variant="outline" size="default" className="order-5 w-full lg:order-none" asChild>
+          <a href={`/api/transcripts/${t.id}/original`} target="_blank" rel="noreferrer">
+            {translate('library.openOriginalUpload')}
+            <ExternalLink className="h-3 w-3" />
+          </a>
+        </Button>
+      )}
+    </div>
+  );
+
   return (
     <>
       <PageShell width="wide" className="relative overflow-x-clip pb-28 sm:pb-32">
@@ -566,6 +608,9 @@ export function TranscricaoDetalhePage(): React.ReactElement {
         </Button>
 
         <header className="mb-6 space-y-4 sm:mb-8">
+          <h1 className="max-w-full break-words font-display text-[28px] font-semibold leading-[1.16] tracking-[-0.03em] text-balance [overflow-wrap:anywhere] sm:text-[36px] lg:text-[40px]">
+            {t.title}
+          </h1>
           <div className="flex items-center gap-2 flex-wrap">
             {/* Source primário — clarifica origem do conteúdo */}
             <Badge variant={t.source === 'WEB' ? 'muted' : 'success'} className="text-[10px]">
@@ -617,9 +662,6 @@ export function TranscricaoDetalhePage(): React.ReactElement {
               </Badge>
             )}
           </div>
-          <h1 className="max-w-full break-words font-display text-2xl font-semibold leading-[1.1] tracking-[-0.03em] text-balance [overflow-wrap:anywhere] sm:text-4xl lg:text-[2.75rem]">
-            {t.title}
-          </h1>
           {t.channel && (
             <p className="text-[15px] text-[var(--color-app-muted)] break-words [overflow-wrap:anywhere]">
               {t.channel}
@@ -645,313 +687,135 @@ export function TranscricaoDetalhePage(): React.ReactElement {
               <span className="min-w-0 truncate font-mono text-[13px]">{t.originalFilename}</span>
             </p>
           )}
-          {canUseContextualActions && (
-            <p className="flex items-center gap-1.5 text-xs text-[var(--color-app-muted)]">
-              <MessageSquare className="h-3.5 w-3.5 shrink-0 text-[var(--color-accent-primary)]/80" />
-              {translate('library.chatBarHint')}
-            </p>
-          )}
         </header>
+        {completionWarnings.length > 0 && (
+          <section className="max-w-3xl space-y-2 rounded-xl border border-[var(--color-app-border)] px-4 py-3">
+            <h2 className="text-sm font-semibold">{translate('design.captureWarnings')}</h2>
+            <CaptureWarnings codes={completionWarnings} announce />
+          </section>
+        )}
+        {reprocessJob && <CaptureJobCard job={reprocessJob} live onChange={setReprocessJob} />}
+        <nav
+          aria-label={translate('design.documentTools')}
+          className="flex flex-wrap items-center gap-2 border-b border-[var(--color-app-border)] pb-4"
+        >
+          <Button asChild variant="secondary">
+            <a href="#document-content">{translate('design.readContent')}</a>
+          </Button>
+          {canUseContextualActions && (
+            <Button asChild variant="ghost">
+              <a href="#document-connections">{translate('design.relationships')}</a>
+            </Button>
+          )}
+          {!wideTools && (
+            <Dialog open={toolsOpen} onOpenChange={setToolsOpen}>
+              <DialogTrigger asChild>
+                <Button variant="secondary" aria-label={translate('design.documentTools')}>
+                  <MoreHorizontal className="h-4 w-4" aria-hidden />
+                  {translate('design.options')}
+                </Button>
+              </DialogTrigger>
+              <DialogContent aria-describedby={undefined}>
+                <DialogTitle className="pr-10">{translate('design.documentTools')}</DialogTitle>
+                {documentTools}
+              </DialogContent>
+            </Dialog>
+          )}
+        </nav>
 
-        <div className="grid grid-cols-1 gap-7 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-8">
+        <div className="grid grid-cols-1 gap-7 xl:grid-cols-[minmax(0,1fr)_280px] lg:gap-8">
           {/* Coluna principal: resumo + transcrição */}
           <article className="min-w-0 space-y-7 sm:space-y-8">
-            <TranscriptSummaryBlock
-              summary={t.summaryMd}
-              generating={generating}
-              onGenerate={() => void generateSummary(false)}
-              t={translate}
-            />
-            <TranscriptFlowBlock
-              flowchart={t.flowchartMd}
-              generating={generatingFlow}
-              onGenerate={() => void generateFlow(false)}
-              readOnly={!canUseContextualActions}
-              t={translate}
-            />
-            {canUseContextualActions && <TranscriptKnowledgeGraph transcriptId={t.id} />}
-            <AdditionalContextBlock
-              enrichments={enrichmentsData?.enrichments ?? []}
-              researchMode={enrichmentsData?.researchMode ?? 'OFF'}
-              loading={enrichmentsLoading}
-              locale={locale}
-              onQueue={() => void queueResearch()}
-              onUpdate={updateEnrichment}
-              onDelete={deleteEnrichment}
-              t={translate}
-            />
-            <TranscriptCorrectionsCard
-              transcriptId={t.id}
-              revision={t.correctionRevision}
-              state={t.correctionState}
-              staleReason={t.correctionStaleReason}
-              readOnly={!canUseContextualActions}
-              locale={locale}
-              canonicalMarkdown={data.canonicalMarkdown}
-              onUpdated={refresh}
-            />
-            {renderMode === 'markdown' ? (
-              <section className="space-y-3">
-                <h2 className="font-display text-base font-semibold tracking-tight text-[var(--color-app-subtle)] sm:text-lg">
-                  {contentHeading}
-                </h2>
-                <Card elevated className="border-[var(--color-app-border)]/80">
-                  <CardContent className="px-5 py-5 sm:px-6">
-                    <Markdown>{contentMarkdown}</Markdown>
-                  </CardContent>
-                </Card>
-              </section>
-            ) : (
-              <TranscriptViewer
-                markdown={data.markdown}
-                anchors={(linkedNotesData?.notes ?? []).flatMap((note) =>
-                  note.transcriptSources.flatMap((source) => source.anchors),
-                )}
-                onCreateAnnotation={(selection) => {
-                  setLinkedNoteAnchor(selection);
-                  window.setTimeout(
-                    () =>
-                      document
-                        .getElementById('linked-notes-card')
-                        ?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
-                    0,
-                  );
-                }}
+            <TranscriptSummaryBlock summary={t.summaryMd} generating={false} t={translate} />
+            <section id="document-content" tabIndex={-1} className="scroll-mt-6 space-y-4">
+              {renderMode === 'markdown' ? (
+                <section className="space-y-3">
+                  <h2 className="font-display text-base font-semibold tracking-tight text-[var(--color-app-subtle)] sm:text-lg">
+                    {contentHeading}
+                  </h2>
+                  <div className="min-w-0 max-w-[75ch]">
+                    <Markdown headingOffset={2} className="text-base leading-7 [&_p]:leading-7">
+                      {contentMarkdown}
+                    </Markdown>
+                  </div>
+                </section>
+              ) : (
+                <TranscriptViewer
+                  markdown={data.markdown}
+                  anchors={(linkedNotesData?.notes ?? []).flatMap((note) =>
+                    note.transcriptSources.flatMap((source) => source.anchors),
+                  )}
+                  onCreateAnnotation={(selection) => {
+                    setLinkedNoteAnchor(selection);
+                    if (!wideTools) setToolsOpen(true);
+                    setLinkedNotesOpen(true);
+                    window.setTimeout(
+                      () =>
+                        document.getElementById('linked-notes-card')?.scrollIntoView({
+                          behavior: reducedMotion ? 'auto' : 'smooth',
+                          block: 'center',
+                        }),
+                      0,
+                    );
+                  }}
+                />
+              )}{' '}
+            </section>
+            {canUseContextualActions && (
+              <TranscriptResearch
+                key={t.id}
+                transcriptId={t.id}
+                sourceActive={t.status === 'ACTIVE'}
               />
             )}
+            <section id="document-connections" tabIndex={-1} className="scroll-mt-6 space-y-8">
+              <TranscriptFlowBlock
+                flowchart={t.flowchartMd}
+                generating={false}
+                readOnly={!canUseContextualActions}
+                t={translate}
+              />
+              {canUseContextualActions && (
+                <>
+                  <TranscriptOrganization
+                    key={`organization-${t.id}`}
+                    transcriptId={t.id}
+                    sourceActive={t.status === 'ACTIVE'}
+                  />
+                  <TranscriptKnowledgeGraph key={t.id} transcriptId={t.id} />
+                </>
+              )}
+              <TranscriptCorrectionsCard
+                transcriptId={t.id}
+                revision={t.correctionRevision}
+                state={t.correctionState}
+                staleReason={t.correctionStaleReason}
+                readOnly={!canUseContextualActions}
+                locale={locale}
+                canonicalMarkdown={data.canonicalMarkdown}
+                onUpdated={refresh}
+              />
+            </section>
           </article>
 
           {/* Sidebar: metadata + thumbnail */}
-          <aside className="flex flex-col gap-4 self-start lg:sticky lg:top-24">
-            <Card className="order-2 overflow-hidden p-0 lg:order-none" elevated>
-              {t.originalObjectKey && t.originalMimeType ? (
-                <UploadMediaViewer
-                  transcriptId={t.id}
-                  mimeType={t.originalMimeType}
-                  previewSrc={previewSrc}
-                  title={t.title}
-                />
-              ) : (
-                <img
-                  src={previewSrc}
-                  alt=""
-                  className="w-full aspect-video object-cover"
-                  loading="lazy"
-                />
-              )}
-            </Card>
-
-            {canUseContextualActions && (
-              <TranscriptInterestFeedback key={t.id} transcriptId={t.id} />
-            )}
-
-            <Card elevated className="order-4 lg:order-none">
-              <CardContent className="pt-5 pb-5 space-y-4">
-                <LibraryFolderControl
-                  folders={foldersData?.folders ?? []}
-                  folderId={t.folderId}
-                  organizing={organizing}
-                  onMove={moveToFolder}
-                  onCreate={createFolder}
-                  t={translate}
-                />
-                <TagsControl
-                  tags={t.tags}
-                  loading={taggingLoading}
-                  onGenerate={generateTags}
-                  disabled={t.status === 'TRASH'}
-                  translate={translate}
-                />
-                {/* Duração só faz sentido pra vídeos */}
-                {t.source !== 'WEB' && !isVisualTranscript && !isDocumentTranscript && (
-                  <MetaRow
-                    Icon={Clock}
-                    label={translate('library.duration')}
-                    value={formatDuration(t.durationSec)}
-                  />
-                )}
-                {t.channel && t.source === 'WEB' && (
-                  <MetaRow Icon={Globe} label={translate('library.site')} value={t.channel} />
-                )}
-                <MetaRow
-                  Icon={Languages}
-                  label={translate('library.language')}
-                  value={t.language.toUpperCase()}
-                />
-                <MetaRow
-                  Icon={Calendar}
-                  label={translate('library.added')}
-                  value={formatDateTime(created, locale)}
-                />
-                {published && (
-                  <MetaRow
-                    Icon={Calendar}
-                    label={translate('library.published')}
-                    value={formatDateTime(published, locale)}
-                  />
-                )}
-                {t.source === 'WEB' && (
-                  <SourceFreshness
-                    transcript={t}
-                    locale={locale}
-                    translate={translate}
-                    refreshing={refreshingSource}
-                    onRefresh={() => void refreshSource()}
-                  />
-                )}
-                {t.model && (
-                  <MetaRow
-                    Icon={FileText}
-                    label={translate('library.model')}
-                    value={t.model}
-                    mono
-                  />
-                )}
-                {/* Mostra apenas se houve custo de fato (>0). totalCostUsd
-                    agrega transcrição + summary/regenerações. */}
-                {parseFloat(t.totalCostUsd ?? '0') > 0 && (
-                  <MetaRow
-                    Icon={FileText}
-                    label={translate('library.cost')}
-                    value={formatUsd(t.totalCostUsd)}
-                    mono
-                  />
-                )}
-              </CardContent>
-            </Card>
-
-            {canUseContextualActions && (
-              <div className="order-5 lg:order-none">
-                <LinkedNotesCard
-                  notes={linkedNotesData?.notes ?? []}
-                  loading={linkedNotesLoading}
-                  title={linkedNoteTitle}
-                  content={linkedNoteContent}
-                  anchor={linkedNoteAnchor}
-                  creating={creatingLinkedNote}
-                  locale={locale}
-                  onTitleChange={setLinkedNoteTitle}
-                  onContentChange={setLinkedNoteContent}
-                  onAnchorChange={setLinkedNoteAnchor}
-                  onCreate={() => void createLinkedNote(t)}
-                  t={translate}
-                />
-              </div>
-            )}
-
-            <Card elevated className="order-1 lg:order-none">
-              <CardContent className="space-y-3 pb-5 pt-5">
-                {t.status === 'ARCHIVED' || t.status === 'TRASH' ? (
-                  <Button
-                    variant="outline"
-                    size="default"
-                    className="w-full"
-                    disabled={lifecycleLoading}
-                    onClick={() => void updateLifecycle('ACTIVE')}
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    {translate('library.restore')}
-                  </Button>
-                ) : (
-                  <Button
-                    variant="outline"
-                    size="default"
-                    className="w-full"
-                    disabled={lifecycleLoading}
-                    onClick={() => void updateLifecycle('ARCHIVED')}
-                  >
-                    <Archive className="h-3.5 w-3.5" />
-                    {translate('library.archive')}
-                  </Button>
-                )}
-                {t.status === 'TRASH' ? (
-                  <Button
-                    variant="destructive"
-                    size="default"
-                    className="w-full"
-                    disabled={deleting}
-                    onClick={() => setConfirmDelete(true)}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    {translate('library.deletePermanently')}
-                  </Button>
-                ) : (
-                  <Button
-                    variant="outline"
-                    size="default"
-                    className="w-full border-red-500/25 text-red-200 hover:bg-red-500/10 hover:text-red-100"
-                    disabled={lifecycleLoading}
-                    onClick={() => void updateLifecycle('TRASH')}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    {translate('library.moveToTrash')}
-                  </Button>
-                )}
-              </CardContent>
-            </Card>
-
-            {t.source !== 'UPLOAD' && (
-              <Button
-                variant="outline"
-                size="default"
-                className="order-5 w-full lg:order-none"
-                asChild
-              >
-                <a href={t.url} target="_blank" rel="noreferrer">
-                  {t.source === 'WEB'
-                    ? translate('library.openPage')
-                    : translate('library.openVideo')}
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-              </Button>
-            )}
-            {t.originalObjectKey && (
-              <Button
-                variant="outline"
-                size="default"
-                className="order-5 w-full lg:order-none"
-                asChild
-              >
-                <a href={`/api/transcripts/${t.id}/original`} target="_blank" rel="noreferrer">
-                  {translate('library.openOriginalUpload')}
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-              </Button>
-            )}
-          </aside>
+          {wideTools && (
+            <aside className="flex min-w-0 flex-col gap-6 self-start">{documentTools}</aside>
+          )}
         </div>
       </PageShell>
 
-      {canUseContextualActions && (
-        <TranscriptChatDock
-          value={chatDraft}
-          onChange={setChatDraft}
-          onSend={() => sendToChat(t)}
-          title={t.title}
-          t={translate}
-        />
-      )}
+      <ConfirmDialog
+        open={confirmReprocess}
+        onOpenChange={setConfirmReprocess}
+        title={translate('capture.reprocessTitle')}
+        description={translate('capture.reprocessDescription')}
+        confirmLabel={translate('capture.reprocess')}
+        cancelLabel={translate('common.cancel')}
+        onConfirm={() => reprocess()}
+        loading={reprocessing}
+      />
 
-      <ConfirmDialog
-        open={confirmRegen}
-        onOpenChange={setConfirmRegen}
-        title={translate('library.regenerateTitle')}
-        description={translate('library.regenerateDescription')}
-        confirmLabel={translate('library.regenerateSummary')}
-        cancelLabel={translate('common.cancel')}
-        onConfirm={() => generateSummary(true)}
-        loading={generating}
-      />
-      <ConfirmDialog
-        open={confirmFlowRegen}
-        onOpenChange={setConfirmFlowRegen}
-        title={translate('library.regenerateFlowTitle')}
-        description={translate('library.regenerateFlowDescription')}
-        confirmLabel={translate('library.regenerateFlow')}
-        cancelLabel={translate('common.cancel')}
-        onConfirm={() => generateFlow(true)}
-        loading={generatingFlow}
-      />
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
@@ -995,7 +859,7 @@ function LibraryFolderControl({
   return (
     <div className="space-y-2.5">
       <div className="flex items-center gap-2 text-xs font-medium text-[var(--color-app-muted)]">
-        <Folder className="h-3.5 w-3.5 text-amber-400" />
+        <Folder className="h-3.5 w-3.5 text-[var(--color-app-warning-fg)]" />
         {t('library.folder')}
       </div>
       <Select
@@ -1003,7 +867,7 @@ function LibraryFolderControl({
         disabled={organizing}
         onValueChange={(value) => void onMove(value === 'none' ? null : value)}
       >
-        <SelectTrigger className="h-10">
+        <SelectTrigger aria-label={t('library.folder')} className="h-10">
           <SelectValue placeholder={t('library.noFolder')} />
         </SelectTrigger>
         <SelectContent>
@@ -1024,7 +888,7 @@ function LibraryFolderControl({
             if (e.key === 'Enter') void submit();
           }}
           placeholder={t('library.newFolderPlaceholder')}
-          className="min-w-0 flex-1 h-9 rounded-lg border border-[var(--color-app-border)] bg-[var(--color-app-surface)] px-3 text-xs text-[var(--color-app-fg)] placeholder:text-[var(--color-app-muted)] focus:outline-none focus:border-violet-400/60 focus:ring-2 focus:ring-violet-500/15"
+          className="min-w-0 flex-1 h-9 rounded-lg border border-[var(--color-app-border)] bg-[var(--color-app-surface)] px-3 text-xs text-[var(--color-app-fg)] placeholder:text-[var(--color-app-muted)] focus:outline-none focus:border-[var(--theme-focus)] focus:ring-2 focus:ring-[var(--color-accent-primary-soft)]"
           disabled={organizing}
           maxLength={120}
         />
@@ -1044,40 +908,18 @@ function LibraryFolderControl({
 
 function TagsControl({
   tags,
-  loading,
-  onGenerate,
-  disabled,
   translate,
 }: {
   tags: { id: string; name: string; slug: string }[];
-  loading: boolean;
-  onGenerate: () => Promise<void>;
-  disabled: boolean;
   translate: TranslateFn;
 }): React.ReactElement {
   return (
     <div className="space-y-2.5 border-t border-[var(--color-app-border)] pt-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-medium text-[var(--color-app-muted)]">
-          <Tags className="h-3.5 w-3.5 text-violet-400" />
+          <Tags className="h-3.5 w-3.5 text-[var(--color-accent-violet)]" />
           {translate('library.tagsLabel')}
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-7 text-[11px]"
-          disabled={loading || disabled}
-          onClick={() => void onGenerate()}
-          title={translate('library.tagsHint')}
-        >
-          {loading ? (
-            <Loader2 className="h-3 w-3 animate-spin" />
-          ) : (
-            <Sparkles className="h-3 w-3 text-violet-400" />
-          )}
-          {loading ? translate('library.tagsRunning') : translate('library.tagsAction')}
-        </Button>
       </div>
       {tags.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
@@ -1086,78 +928,12 @@ function TagsControl({
               key={tag.id}
               className="inline-flex max-w-full items-center gap-1 truncate rounded-full border border-[var(--color-app-border)] bg-[var(--color-app-surface)] px-2 py-0.5 text-[11px] text-[var(--color-app-subtle)]"
             >
-              <Tags className="h-2.5 w-2.5 shrink-0 text-violet-400/80" />
+              <Tags className="h-2.5 w-2.5 shrink-0 text-[var(--color-accent-violet)]/80" />
               <span className="truncate">{tag.name}</span>
             </span>
           ))}
         </div>
       )}
-    </div>
-  );
-}
-
-function SourceFreshness({
-  transcript,
-  locale,
-  translate,
-  refreshing,
-  onRefresh,
-}: {
-  transcript: Pick<
-    TranscriptDetail,
-    | 'sourceCollectedAt'
-    | 'sourceVersion'
-    | 'sourceRefreshStatus'
-    | 'sourceRefreshError'
-    | 'sourceVersions'
-  >;
-  locale: Locale;
-  translate: TranslateFn;
-  refreshing: boolean;
-  onRefresh: () => void;
-}): React.ReactElement {
-  const checking = transcript.sourceRefreshStatus === 'CHECKING';
-  const failed = transcript.sourceRefreshStatus === 'FAILED';
-  const status = checking
-    ? translate('library.sourceChecking')
-    : failed
-      ? translate('library.sourceRefreshFailed')
-      : translate('library.sourceCurrent');
-  const statusClass = checking ? 'text-amber-300' : failed ? 'text-red-300' : 'text-emerald-400';
-  return (
-    <div className="space-y-2 border-t border-[var(--color-app-border)] pt-4">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs font-medium text-[var(--color-app-muted)]">
-          <RefreshCw className={cn('h-3.5 w-3.5', checking && 'animate-spin')} />
-          {translate('library.sourceVersion', { version: transcript.sourceVersion || 1 })}
-        </div>
-        <span className={cn('text-[11px]', statusClass)}>{status}</span>
-      </div>
-      {transcript.sourceCollectedAt && (
-        <p className="text-[11px] text-[var(--color-app-muted)]">
-          {translate('library.sourceCollected')}:{' '}
-          {formatDateTime(new Date(transcript.sourceCollectedAt), locale)}
-        </p>
-      )}
-      {transcript.sourceVersions.length > 1 && (
-        <p className="text-[11px] text-[var(--color-app-muted)]">
-          {translate('library.sourceVersionHistory', { count: transcript.sourceVersions.length })}
-        </p>
-      )}
-      {failed && transcript.sourceRefreshError && (
-        <p className="text-[11px] leading-relaxed text-red-300">{transcript.sourceRefreshError}</p>
-      )}
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="h-8 w-full text-[11px]"
-        disabled={checking || refreshing}
-        onClick={onRefresh}
-      >
-        <RefreshCw className={cn('h-3 w-3', (checking || refreshing) && 'animate-spin')} />
-        {translate('library.sourceRefresh')}
-      </Button>
     </div>
   );
 }

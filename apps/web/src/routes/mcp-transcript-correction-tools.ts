@@ -1,6 +1,6 @@
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { summarizeNotePatch } from '../lib/note-revisions';
+import { NotePatchError, summarizeNotePatch } from '../lib/note-revisions';
 import {
   commitTranscriptCorrection,
   commitTranscriptCorrectionSnapshot,
@@ -8,12 +8,14 @@ import {
   syncTranscriptCorrectionGraph,
   TranscriptCorrectionConflictError,
   TranscriptCorrectionNotFoundError,
+  TranscriptCorrectionPreviewMismatchError,
   type TranscriptCorrectionHead,
 } from '../lib/transcript-correction-versioning';
 import { TranscriptPatchOperationSchema } from '../lib/transcript-correction-schemas';
 import {
   applyTranscriptPatch,
-  searchWithinTranscript,
+  TranscriptCorrectionInvariantError,
+  searchWithinTranscriptPage,
   transcriptCorrectionChecksum,
   transcriptMarkdownToPlainText,
 } from '../lib/transcript-corrections';
@@ -32,7 +34,9 @@ export function registerMcpTranscriptCorrectionReadTools(server: McpServer, user
     'voxen_search_transcript_content',
     {
       title: 'Buscar dentro de uma transcrição',
-      description: 'Localiza ocorrências no Markdown efetivo antes de uma correção cirúrgica.',
+      description:
+        'Localiza ocorrências no Markdown efetivo antes de uma correção cirúrgica. ' +
+        'truncated=true indica mais ocorrências que o limite.',
       inputSchema: {
         transcript_id: z.string().min(1),
         query: z.string().min(1).max(10_000),
@@ -43,12 +47,14 @@ export function registerMcpTranscriptCorrectionReadTools(server: McpServer, user
     async (args) => {
       try {
         const head = await loadTranscriptCorrectionHead(userId, args.transcript_id);
+        const page = searchWithinTranscriptPage(head.markdown, args.query, {
+          limit: args.limit ?? 20,
+          contextChars: 180,
+        });
         return ok({
           ...headFields(head),
-          matches: searchWithinTranscript(head.markdown, args.query, {
-            limit: args.limit ?? 20,
-            contextChars: 180,
-          }),
+          matches: page.matches,
+          truncated: page.truncated,
         });
       } catch (error) {
         return correctionFailure(error);
@@ -60,7 +66,9 @@ export function registerMcpTranscriptCorrectionReadTools(server: McpServer, user
     'voxen_list_transcript_corrections',
     {
       title: 'Listar revisões de correção',
-      description: 'Lista o histórico imutável de correções.',
+      description:
+        'Lista o histórico imutável de correções. `hasMore=false` (com `nextBefore` null) ' +
+        'significa histórico completo.',
       inputSchema: {
         transcript_id: z.string().min(1),
         before_revision: z.number().int().min(1).optional(),
@@ -89,9 +97,11 @@ export function registerMcpTranscriptCorrectionReadTools(server: McpServer, user
         },
       });
       const page = rows.slice(0, limit);
+      const hasMore = rows.length > limit;
       return ok({
         revisions: page.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })),
-        nextBefore: rows.length > limit ? (page.at(-1)?.revision ?? null) : null,
+        nextBefore: hasMore ? (page.at(-1)?.revision ?? null) : null,
+        hasMore,
       });
     },
   );
@@ -289,5 +299,11 @@ function correctionFailure(error: unknown): ReturnType<typeof fail> {
     return fail(
       `Conflito: revisão atual ${error.currentRevision}, checksum ${error.currentChecksum}, fonte ${error.sourceVersion}/${error.sourceChecksum ?? 'null'}.`,
     );
-  return fail(error instanceof Error ? error.message : 'Falha ao processar a correção.');
+  if (
+    error instanceof NotePatchError ||
+    error instanceof TranscriptCorrectionInvariantError ||
+    error instanceof TranscriptCorrectionPreviewMismatchError
+  )
+    return fail(error.message);
+  throw error;
 }

@@ -1,5 +1,1067 @@
 # Changelog
 
+## v0.16.0 — 2026-12-06 · Produção
+
+### Voxen 0.16.0 — capture, search, and organize your knowledge
+
+## One workspace across desktop and mobile
+
+Move between chat, the library, source details, notes, and the graph in a
+single workspace. The redesigned shell keeps search and account controls
+within reach. Source details open on the relevant passage, note drafts survive
+navigation, and the 2D and 3D graph views make related material easier to
+explore. The workspace respects reduced-motion preferences.
+
+## Capture links and files with your own AI providers
+
+Capture supported public links or upload files. On supported devices,
+the installed Voxen app can receive links from the share menu. Capture runs in
+the background and follows the source through download, transcription,
+analysis, and publication. Supported videos can contribute audio, visual
+frames, descriptions, and comments. Longer sources are processed in full,
+and the capture detail explains partial failures and available fallbacks.
+
+Configure AI providers per account and set the order in which Voxen tries
+them for fast, standard, vision, and speech-to-text tasks. Google Gemini 4
+Hydrogen is the default for fast, standard, and vision tasks when enabling
+Google on an empty chain. Existing model choices are preserved. Self-hosters
+can optionally offer local CPU speech-to-text.
+
+## An assistant grounded in your library
+
+The continuous assistant draws on prior conversations and current library
+evidence. Ask it to find sources, research a question in the background, or
+create a note. Library organization proposals include evidence and can be
+reviewed before changes are applied. The organization workflow tracks applied
+changes and supports restoration where available.
+
+## More precise search and MCP tools
+
+Find versioned passages using titles, tags, folders, and headings, then open
+the cited section in the original source. Search and navigation tools expose
+pagination and truncation so clients can distinguish partial results from
+complete ones. MCP clients can submit a capture and check its progress
+asynchronously. OAuth supports newer clients while preserving existing grants.
+
+## Self-hosted upgrades from 0.15.x
+
+- Before starting the new web image, stop writes and take a verified
+  PostgreSQL and storage backup. Preserve the instance's `MASTER_KEY` with
+  the backup. Run `scripts/export-chat-archive.sh` against the old database
+  using Python with `psycopg` or the `psql` client. Verify the seven JSON
+  exports and store them securely. The upgrade drops the legacy conversation,
+  message, and cost tables. The new assistant starts with its own history.
+  Legacy automation, research, and Mem0 integration are retired.
+- Let the deployment apply the Prisma migrations before serving traffic.
+  Rolling back across the legacy table drop requires restoring the
+  pre-upgrade database backup.
+- Retire the old worker and proxy agent after upgrading. To enable capture,
+  configure the new `capture-worker` alongside web with the same
+  `CAPTURE_WORKER_TOKEN` and a private `CAPTURE_WORKER_URL`. Users activate
+  their providers under **Account → AI providers**. Local speech-to-text
+  additionally needs the optional `stt-local` service and `STT_LOCAL_URL`. The sidecar build can use a mirror
+  when the upstream ONNX Runtime archive is unavailable. Both sources must
+  match the same pinned SHA-256.
+- Reuse the configured PostgreSQL and Redis services and the existing storage
+  driver and data. For new single-host deployments with local storage, attach a
+  persistent volume at `/data/storage`. See `docs/en/DEPLOY.md` for Compose
+  and Easypanel setup.
+
+## v0.15.1-dev.1796519480 — 2026-12-05 · Dev
+
+### 🐛 Reliable builds for local speech-to-text
+
+The local speech-to-text image can use a verified mirror when the upstream
+ONNX Runtime download is unavailable. The runtime version and archive checksum
+stay pinned.
+
+## v0.15.1-dev.1796512796 — 2026-12-05 · Dev
+
+### ✨ Gemini 4 Hydrogen for Google AI settings
+
+You can select Gemini 4 Hydrogen for the fast, standard, and vision roles. A newly validated Google key assigns it to empty text chains and keeps your saved model choices.
+
+## v0.15.1-dev.1796511941 — 2026-12-05 · Dev
+
+### 🔒 Security updates for web dependencies
+
+Updated DOMPurify, React Router, and two transitive dependencies to address published security advisories. The web images use the Prisma CLI from the audited dependency lockfile.
+
+## v0.15.1-dev.1794772804 — 2026-11-15 · Dev
+
+### 🐛 Aligned sidebar controls and consistent reduced motion
+
+The collapsed sidebar aligns the new-capture action and other controls on one
+axis with 44 px targets. Opening and closing preserve icon alignment, footer
+position, and the conversation draft. Message actions and buttons also respect
+the reduced-motion preference.
+
+## v0.15.1-dev.1794767042 — 2026-11-15 · Dev
+
+### 🎨 Smoother navigation and clearer chat attachments and sources
+
+The desktop sidebar and workspace now open and close together, preserving your
+draft. Files selected in chat appear as removable previews before submission;
+images include thumbnails. Failed chat submissions reuse an already uploaded
+capture when retried.
+
+Sources open beside the conversation on desktop and in a sheet on smaller
+screens. A compact floating arrow returns to the latest response without adding
+a background strip. Library hover highlights now leave equal space from their
+separators.
+
+## v0.15.1-dev.1794725274 — 2026-11-15 · Dev
+
+### 🎨 A clearer conversation and continuous desktop workspace
+
+The chat now shares one reading width with its growing message field. Short
+drafts stay compact; longer drafts expand above the attachment and send controls.
+Conversation preferences sit inside the field, and answers offer copy, sources
+and usage details without replacing your draft.
+
+On desktop, a flat workspace replaces the floating page frame. Grouped sidebar
+navigation collapses to icons, with appearance and account controls in its footer.
+The existing phone navigation and sheets remain available.
+The 3D graph also retains its complete initial overview instead of a competing
+renderer fit replacing it after startup, with proportionate labels in small graphs.
+
+## v0.15.1-dev.1794695148 — 2026-11-14 · Dev
+
+### ✨ Find and verify relevant library passages
+
+Chat and MCP can find bounded passages in Portuguese and English, retain exact
+identifiers and check the current source revision before quoting. Results keep
+original text, derived context and accepted external research distinct, with
+section, line and available timestamp references. Similar titles and entity
+names help discovery without becoming verified evidence.
+
+The keyless index updates in the background. Edits, archive and deletion hide
+older passages immediately. While indexing is incomplete or unavailable, the
+existing library search remains available with an explicit limitation. MCP
+adds `voxen_search_passages` and `voxen_read_passage` without changing the
+existing search and reading contracts.
+
+## v0.15.1-dev.1794639236 — 2026-11-14 · Dev
+
+### ✨ Connect library concepts using source passages
+
+Enable optional library organization in AI provider preferences, then request
+analysis from a document or choose automatic organization for new captures.
+The Standard model connects concepts using eligible source passages while
+preserving the original text, folders, tags and manual graph choices.
+
+Follow progress and expandable execution history, stop unfinished work and
+review confirmed or unknown provider costs. Graph evidence, MCP and chat retain
+the distinction between captured passages, corrected text and prepared
+documents. Retries reuse completed analysis; source changes fence stale work.
+Older captures without recorded passage provenance need reprocessing first.
+
+## v0.15.1-dev.1794617842 — 2026-11-13 · Dev
+
+### ✨ Review cited research alongside your saved sources
+
+Optional library research finds cited external context independently of capture.
+Enable manual research or research on new captures, inspect sources and costs,
+and accept, edit, dismiss or delete results without changing the original.
+Only accepted current context participates in factual retrieval. Long accepted
+context can be read progressively by the assistant.
+
+## v0.15.1-dev.1794607023 — 2026-11-13 · Dev
+
+### 🐛 A more compact and readable chat
+
+Chat now uses a compact, growing message field, corner preferences,
+quieter message actions and one expandable live activity line. Desktop and phone
+layouts retain drafts, streamed answers and accessible controls in both appearances.
+
+## v0.15.1-dev.1794601740 — 2026-11-13 · Dev
+
+### 🐛 Analyze the middle of long captured content
+
+Long captures are analyzed in sections before their findings are synthesized.
+The middle of the source is no longer omitted from AI interpretation, and the
+complete original remains in the document. Oversized analysis fails explicitly
+and asks for smaller parts. Cancellation stops subsequent model calls, and a
+retry includes the cost of sections already processed.
+
+## v0.15.1-dev.1794600176 — 2026-11-13 · Dev
+
+### 🐛 Recognize direct requests to create notes
+
+Chat better recognizes explicit requests to create a note when its title and
+text are included. Ambiguous requests still show the exact addition for
+confirmation; questions, negations and quoted instructions do not authorize
+library changes.
+
+## v0.15.1-dev.1794597823 — 2026-11-13 · Dev
+
+### ✨ One continuous conversation with your knowledge
+
+Chat can now search your library, read and verify evidence, connect sources,
+capture requested links and create notes with your configured AI providers.
+Clear requests work directly; uncertain additions appear as exact proposals
+to confirm in the conversation, without a permission-mode selector.
+
+The new composer and conversation use Astryx's native Chat components in
+Voxen's Light and Dark appearances. Phone controls stay above the keyboard,
+and settings and editing use sheets. Attachments use the capture pipeline.
+Optional web research uses a personal encrypted Brave Search key and isolated
+page retrieval.
+
+There is one retained conversation per user. Work continues when you leave
+the page. Stop preserves partial answers; editing or returning to an earlier
+message discards the later conversation and memory while keeping content
+already saved in the library. Structured memory and retained-history search
+support longer conversations.
+
+## v0.15.1-dev.1794582890 — 2026-11-13 · Dev
+
+### 🐛 Readable buttons in narrow layouts
+
+Guide preference actions now rearrange within the content tools column instead
+of squeezing their labels against the border. Text buttons grow when labels
+wrap, including enlarged text. Guide instructions, selection feedback and errors
+also follow the Light and Dark appearance colors.
+
+## v0.15.1-dev.1794579147 — 2026-11-13 · Dev
+
+### 🐛 Centered sidebar control icons
+
+The sidebar reopen control now aligns with the header breadcrumb. Icon-only
+buttons use Astryx's dedicated icon slot, removing the text-baseline offset
+while retaining labels, focus behavior and control dimensions.
+
+## v0.15.1-dev.1794542773 — 2026-11-13 · Dev
+
+### 🎨 A distinct desktop workspace and a new Voxen symbol
+
+Desktop navigation and the header now use Astryx with a distinct content frame,
+clearer selected destinations, and native account/appearance menus. Astryx also
+handles keyboard theme selection, controlled capture fields, and localized search
+clearing/loading states. Library row
+highlights have room around thumbnails and metadata without shifting content.
+
+A minimal transparent emerald symbol replaces the owl across the application
+and browser/app icons. Mobile navigation and sheets retain their existing layout.
+Phones prefer portrait orientation; browsers that cannot lock rotation show an
+instruction while preserving the current work.
+
+## v0.15.1-dev.1794530298 — 2026-11-12 · Dev
+
+### 🐛 Keep 3D graph exploration working across search results
+
+Searching the graph and selecting related nodes now keep 3D exploration available
+when the visible graph changes. The new view frames its nodes and source links
+remain usable. Selection, hover and appearance changes preserve camera navigation
+when the graph itself is unchanged.
+
+## v0.15.1-dev.1794526347 — 2026-11-12 · Dev
+
+### 🎨 A rebuilt Voxen workspace for capture, reading and mobile use
+
+Voxen now has one visual identity in Light and Dark, from sign-in through the
+library, notes, graph, account and administration. Existing appearance settings
+remain compatible: Light stays Light; the previous dark packs use Dark.
+
+- Captures follow the same page alignment as the library. Shared links and
+  uploads stay in focus, and a completed foreground capture opens its document,
+  including results saved with observations and content already in the library.
+- On phones, filters, content options and confirmations use reachable sheets.
+  Navigation, fields and close actions adapt to touch, safe areas and keyboard
+  changes. Note controls wrap to the space available in the editor.
+- Reading puts the summary and source content before technical details. The
+  personal Guide starts with sources to revisit and keeps ranking evidence
+  available on demand.
+- Unavailable account and administrative settings show an error with retry
+  instead of appearing empty or disabled. Fields have accessible names and
+  both appearances use readable text and control contrast.
+- Installation offers wait until browsing and respect dismissal. Automatic
+  updates wait while capturing, reading or editing, preserving active work.
+
+## v0.15.1-dev.1794504478 — 2026-11-12 · Dev
+
+### 🐛 Clearer graph exploration and reliable 3D framing
+
+The graph opens with a complete 3D overview instead of automatically zooming
+into one community. Camera initialization waits for positioned nodes, and
+distant nodes remain visible when zooming out.
+
+The 2D overview separates thematic groups and keeps connections subtle, with
+readable representative labels. Both modes share viewport controls and explicit
+2D/3D buttons. Desktop details sit beside the map, related content opens directly,
+and longer connection lists can be expanded. Search remains available across the
+whole library, including nodes outside the displayed overview.
+
+## v0.15.1-dev.1794498234 — 2026-11-12 · Dev
+
+### 🐛 Keep local speech-to-text available as a fallback
+
+Captures now request compatible audio whenever an available local speech
+model appears in your provider chain, including after a cloud provider.
+This lets eligible audio fall back to the configured local model without
+changing your provider preference or existing media limits. Partial speech
+and image failures now record their processing step and safe error code to
+help diagnose incomplete captures.
+
+## v0.15.1-dev.1794330578 — 2026-11-10 · Dev
+
+### ✨ Add links to your knowledge base through MCP
+
+MCP clients with write access can now submit links for capture and analysis
+using your configured AI providers. Follow progress, list recent captures or
+cancel an active capture, then read the resulting document through the
+existing knowledge-base tools. Repeated links reuse an active capture or an
+existing document. Submissions share the app's limit of 30 per minute and may
+incur AI provider charges.
+
+## v0.15.1-dev.1794321327 — 2026-11-10 · Dev
+
+### 🐛 Connecting an MCP client no longer detours through the library
+
+After signing in to authorize an MCP client, Voxen now goes straight to the
+consent screen. Before, the app showed the library for a moment, and the
+"install Voxen" prompt could appear there; installing reopened Voxen on the
+library and the authorization was lost. The install prompt is no longer offered
+on sign-in, sign-up, pending-approval and OAuth screens, or in windows opened by
+another app.
+
+## v0.15.1-dev.1794316387 — 2026-11-10 · Dev
+
+### 🔒 Capture worker and local STT images without known HIGH vulnerabilities
+
+The Go builder of `capture-worker` (Smokescreen egress proxy) and `stt-local`
+moves from Go 1.25.14 to 1.27.3, and Smokescreen's `golang.org/x/net`,
+`golang.org/x/text` and `logrus` are raised to fixed versions. Trivy reports no
+CRITICAL or HIGH findings with a fix available in either image.
+
+## v0.15.1-dev.1794314292 — 2026-11-10 · Dev
+
+### 🐛 Deleted TikTok posts report "removed" instead of an IP block
+
+TikTok answers status 10204 ("status_deleted") for deleted or unavailable
+posts, and yt-dlp words it as "Your IP address is blocked". Captures of those
+posts now fail as removed content instead of telling the user that the
+server's IP is blocked.
+
+## v0.15.1-dev.1794311274 — 2026-11-10 · Dev
+
+### 🐛 TikTok speech is transcribed from the video's own audio
+
+The capture worker no longer downloads TikTok's background music track, which
+yt-dlp lists as the audio-only format. That track is often longer than the
+video and has no speech, so transcripts came back empty. Audio now comes from
+the video's own stream.
+
+## v0.15.1-dev.1794306811 — 2026-11-10 · Dev
+
+### ✨ Captures process whole videos, keep descriptions and add comments
+
+Videos and audio without captions are now always transcribed when a speech-to-text model is configured, even when the post has a description; the description stays in the document under its own section next to the transcript. For videos with a vision model, up to four keyframes are described (with their timestamps) together with up to two thumbnails or post images. Up to 50 top comments are added to the document, most relevant first, and the summary gains a key point on how the audience received the content. When speech, keyframes or image descriptions cannot be produced but enough other text exists, the capture still publishes and the capture card says what was skipped.
+
+## v0.15.1-dev.1794305927 — 2026-11-10 · Dev
+
+### ✨ Local speech-to-text on your own server
+
+When the optional `stt-local` sidecar is running, **Account → AI providers**
+offers "Local (Parakeet, on this server)" in the speech-to-text chain. It needs
+no key, costs nothing and keeps audio on your server. It is never added to a
+chain on its own: you choose it. While the sidecar is down, the entry shows as
+unavailable and the next model in the chain transcribes instead.
+
+## v0.15.1-dev.1794281530 — 2026-11-10 · Dev
+
+### ✨ Gemini provider, per-role model fallback and reasoning effort
+
+Google Gemini joins the AI providers for text, vision and speech-to-text (Gemini 3.5 Flash-Lite, 3.8 Flash and 3.5 Transcribe), with a notice that free-tier keys may let Google use submitted content. Each role now keeps an ordered list of up to four models: when one fails (auth, quota, rate limit, timeout, retired model), the next one answers, and the cost of every attempt is counted. Reasoning is now on for every provider: each text role has an effort setting (off, low, medium or high, default medium), and reasoning tokens get their own output allowance and are counted in the cost. Existing single-model settings keep working unchanged.
+
+## v0.15.1-dev.1794275140 — 2026-11-09 · Dev
+
+### ✨ Optional local speech-to-text sidecar
+
+Self-hosted installs can now run an optional `stt-local` container that
+transcribes speech on the server's own CPU with NVIDIA Parakeet TDT 0.6B v3,
+without any provider key and without sending audio to the internet. Enable it
+with the `stt-local` Compose profile and set `STT_LOCAL_URL`; it runs on an
+internal-only network reachable by the web app alone (under Docker Compose),
+keeps about 2.5 GB of RAM resident once used and handles one transcription at
+a time. The web app starts using it with the upcoming `local` STT provider;
+enabling the profile recreates `web` on the next `up`. Voxen keeps working
+without it.
+
+## v0.15.1-dev.1794273800 — 2026-11-09 · Dev
+
+### ✨ Capture worker returns comments, video keyframes and WAV audio
+
+The capture worker now returns up to 50 top-level comments for YouTube,
+TikTok and Instagram links (most liked first; X posts have none because
+replies require sign-in) and reports whether a link has video. A new
+`/v1/frames` endpoint extracts up to 4 keyframes from a small video stream so
+videos can be analyzed visually, and audio can be requested as 16 kHz WAV for
+the optional local speech-to-text service. Comment failures never fail a
+capture.
+
+## v0.15.1-dev.1794272430 — 2026-11-09 · Dev
+
+### 🧹 Capture v2 planned: Gemini, provider fallback, local STT, full video and comments
+
+Spec 221 extends link capture: Gemini joins as a provider, each AI role gets an ordered fallback chain, an optional local speech-to-text service is allowed, videos are always transcribed and their frames analyzed, and the top 50 comments are captured. The features ship in the next releases.
+
+## v0.15.1-dev.1794270114 — 2026-11-09 · Dev
+
+### ✨ Capture links from the library, the capture page, or your phone
+
+Paste a link or drop a file in the new capture bar on the library or on the Capture page, and follow each capture live with its current step and progress. Finished captures link to the new document with its method, model, and cost; failed ones explain why and offer the next step: try again, upload the file instead, or configure your AI providers. Sharing a link or file to the installed app on your phone now starts a capture too, and documents captured from a link can be reprocessed from their page.
+
+## v0.15.1-dev.1794268985 — 2026-11-09 · Dev
+
+### ✨ Captured links become finished documents
+
+Voxen can now capture a link or uploaded file in the background: it takes captions, post or page text first, transcribes audio only when no text exists, describes images when the text is short, and publishes a searchable document with summary, key points, and tags using your configured AI provider. Captures retry transient failures, survive restarts, can be cancelled, retried, or reprocessed, and end with a clear reason and next step when a platform blocks access.
+
+## v0.15.1-dev.1794265985 — 2026-11-09 · Dev
+
+### 🔒 The capture worker image no longer ships setuid binaries
+
+The capture worker image removes every setuid and setgid bit at build time, so deployments that cannot set `no-new-privileges` or drop capabilities (such as Easypanel or Openship) still have no privilege-escalation path inside the container.
+
+## v0.15.1-dev.1794265099 — 2026-11-09 · Dev
+
+### ✨ Configure your own AI providers in Account → AI providers
+
+A new **AI providers** page under your account lets you add API keys for OpenAI, Anthropic, OpenRouter and xAI. Each key is checked with the provider when you save it, stored encrypted on your server, and never shown again — only its last four characters appear. You then pick a model for each role (fast, standard, vision and speech-to-text) from a curated list with estimated prices; saving your first valid key fills these roles automatically. Anthropic has no speech-to-text, so transcription needs OpenAI, xAI or OpenRouter. These keys will power link capture in an upcoming release; the knowledge base keeps working without any of them.
+
+## v0.15.1-dev.1794265099 — 2026-11-09 · Dev
+
+### 🛠️ New capture worker container for link capture
+
+Voxen now ships a `capture-worker` service that downloads and extracts content from web pages, YouTube, TikTok, Instagram, X posts and uploaded files. It runs isolated: it holds no encryption key, no AI provider keys and no database access, and every outbound request goes through a built-in egress filter that blocks private and internal addresses. `make ensure-env` generates its access token. The capture screens that use it arrive in a later release; the knowledge base keeps working without it.
+
+## v0.15.1-dev.1794261802 — 2026-11-09 · Dev
+
+### 🧹 Link capture with cloud AI is now planned in spec 220
+
+Voxen's scope now includes capturing links (web, YouTube, TikTok, Instagram, X, uploads and the PWA share target) and interpreting them with the AI provider you configure (OpenAI, Anthropic, OpenRouter or xAI). This change records the design and project rules; the feature ships in the next releases. The knowledge base keeps working without any provider key.
+
+## v0.15.1-dev.1793607598 — 2026-11-02 · Dev
+
+### 🧹 Touch coverage in the rendered visual matrix
+
+### Added
+- Touch-tap coverage on coarse pointers in the rendered workspace matrix (selection via tap with screenshot evidence).
+
+## v0.15.1-dev.1793606693 — 2026-11-02 · Dev
+
+### 🐛 Provide Tooltip context at the shell and verify the workspace rendered
+
+### Fixed
+- Mounted `TooltipProvider` at the shell so header appearance controls, sidebar toggle, graph viewport controls and combobox search tooltips resolve instead of crashing authenticated pages.
+
+### Added
+- Rendered verification: updated local-graph flow to the new UI, plus viewport (320–2560), four-theme, keyboard, reduced-motion and WebGL-fallback specs with screenshots; storage-backed fixtures and a strictness fix for the corrections history assertion.
+
+## v0.15.1-dev.1793604294 — 2026-11-02 · Dev
+
+### ✨ Integrated visual and accessibility verification
+
+### Added
+- `visual-verification-contract` test pins the acceptance matrix in-repo: four readable theme palettes, zero-duration camera motion under reduced motion, 680/720 container breakpoints with coarse-pointer sizing, labeled viewport controls, keyboard-operable WebGL fallback with 2D fallback chain, and no Product 2 dependencies.
+- Local graph status coverage pinned: every compilation state plus truncated and empty states without hiding materialized data.
+
+## v0.15.1-dev.1793603107 — 2026-11-02 · Dev
+
+### ✨ Open reading sections with preserved note drafts
+
+### Changed
+- Prepared transcript content renders on an open `75ch` reading surface instead of inside a card; the local graph remounts per transcript.
+- The linked-note composer hides via `hidden` (DOM preserved, draft kept) with an explicit toggle, opens on text annotation, and resets per transcript; the notes list scrolls within a bounded pane.
+
+## v0.15.1-dev.1793601806 — 2026-11-02 · Dev
+
+### ✨ Local transcript graph on the shared canvas with combobox search
+
+### Added
+- Transcript knowledge graph renders through the shared `KnowledgeGraphCanvas` (measured labels, framed camera, SVG fallback) with container-query workspace (map + scroll-bounded inspector) instead of the inline SVG and tab strip; scope switches through a labeled `Select`.
+- Server-side graph search is a Base UI `Combobox` (auto-highlight, empty state, translated node types) with the same test hooks and focus-clear action; popup motion (`base-popup`) lives in `overlay.css`.
+- New `graph-containers.css` holds local/global workspace containers; new `local-graph-contract` test pins the structure.
+
+## v0.15.1-dev.1793600587 — 2026-11-02 · Dev
+
+### ✨ Unified 2D canvas shared by full graph and local views
+
+### Added
+- Shared `KnowledgeGraphCanvas` component (Sigma 2D with measured labels, framed camera, resize repaint, zoom/viewport controls, SVG fallback) replacing the inline full-page canvas; page mounts it instead of duplicating orchestration.
+- Canvas split into `knowledge-graph-canvas`, `graph-canvas-controls` and `graph-fallback-svg` so each file stays within the quality-gate size budget.
+- `graph.focusSelection` and `graph.zoomLevel` labels (PT/EN) for the viewport controls.
+
+## v0.15.1-dev.1793598811 — 2026-11-02 · Dev
+
+### ✨ Graph labels wired with per-frame collision handling
+
+### Added
+- Full-graph page wires the measured label renderer into Sigma (defaultDrawNodeLabel + beforeRender reset + afterRender flush with obstacles and reserved controls).
+
+## v0.15.1-dev.1793598811 — 2026-11-02 · Dev
+
+### ✨ Measured graph labels and stable refresh identity
+
+### Added
+- Canvas labels resolve collisions with measured per-frame text rectangles (4-side placement, deterministic tie-breaks) instead of truncation alone; hover boxes are measured and viewport-clamped.
+- Graph topology key is order-invariant, so equivalent server responses keep camera/node identity instead of refitting.
+
+## v0.15.1-dev.1793596903 — 2026-11-02 · Dev
+
+### ✨ Shared controls, overlay motion and direct library search
+
+### Changed
+- Shared controls use consistent radii, danger tokens, and open/close overlay motion (220ms in / 160ms out) with reduced-motion support; sidebar icons stay static during layout changes.
+- Library search is direct, without the icon-tile header card.
+
+## v0.15.1-dev.1793594689 — 2026-11-02 · Dev
+
+### ✨ Persistent header with appearance and account controls
+
+### Added
+- Desktop/mobile header is now a persistent row with section context, sidebar open control (with focus transfer), separate appearance menu (light/dark shortcut + 4-theme swatches) and account menu.
+- New `toggle-group` and `icon-button` primitives on `@base-ui/react` (pinned 1.9.0; lockfile updated).
+
+## v0.15.1-dev.1793590144 — 2026-11-02 · Dev
+
+### ✨ Single-interface shell without mode selector
+
+### Removed
+- Classic/focused interface selector UI and provider (single edge-to-edge interface; persisted preference untouched).
+- Collapsed icon rail and sidebar spacer in favor of a stationary sidebar covered by the moving page surface.
+
+### Fixed
+- Page surface now covers/reveals the sidebar with the documented 16px left connection and 480ms transition.
+
+## v0.15.1-dev.1793590144 — 2026-11-01 · Dev
+
+### 🧹 EARS spec for the knowledge-workspace UI port
+
+### Added
+- Spec 219 defining the edge-to-edge shell, open reading sections, and tab-free graph port with verified reference integrity and porting boundary.
+
+## v0.15.1-dev.1793590144 — 2026-11-01 · Dev
+
+### ✨ Benchmark reports resource usage
+
+### Added
+- Retrieval benchmark now reports heap/rss and database bytes alongside latencies, without failure thresholds on resource figures.
+
+## v0.15.1-dev.1793583161 — 2026-11-01 · Dev
+
+### 🧹 Harden stdlib guard against dynamic loading
+
+### Fixed
+- `agent-stdlib-only` guard now also rejects `require`, dynamic `import`, and re-exports from unlisted modules in agent tooling.
+
+## v0.15.1-dev.1793582123 — 2026-11-01 · Dev
+
+### 🧹 Guard agent tooling stdlib-only contract
+
+### Added
+- `scripts/agent-stdlib-only.test.mjs` locks agent tooling to stdlib plus relative imports with no model-provider configuration, keeping transient agent tooling out of the application runtime.
+
+## v0.15.1-dev.1793581178 — 2026-11-01 · Dev
+
+### ✨ Benchmark measures continuation reuse
+
+### Added
+- Retrieval benchmark now measures page-2 continuation via `content_cursor`, proving the page is served from the prepared result (same checksum) within the MCP latency budget.
+
+## v0.15.1-dev.1793580291 — 2026-11-01 · Dev
+
+### 🧹 Doctor reports declared hooks coverage
+
+### Added
+- `agent-doctor` now reports declared project hooks (events, secret-like commands) while keeping effective/observed states explicitly unverified; hook mapping against tools the client emits stays a documented client-side check.
+
+## v0.15.1-dev.1793579339 — 2026-11-01 · Dev
+
+### 🧹 Explicit role and review-route matrix
+
+### Added
+- `AGENTS.md` documents the versioned role/review-route matrix (orchestrator, Codex implementer/reviewer pins, auditors, visual-only rule, Claude-authored fallback route), locked by `scripts/role-matrix.test.mjs`.
+
+## v0.15.1-dev.1793578441 — 2026-11-01 · Dev
+
+### 🧹 Agent permission guard contract
+
+### Added
+- `scripts/agent-permissions.test.mjs` locks the `.claude/settings.json` permission contract: no blanket shell/escalation, destructive git and supply-chain ops stay denied, no destructive gh scopes or credential paths in allow.
+
+## v0.15.1-dev.1793577519 — 2026-11-01 · Dev
+
+### 🧹 Adopted browser-validation workflow
+
+### Added
+- Native `browser-validation` skill with triggers, boundaries, and evidence rules, mirrored to `.agents/` and covered by `scripts/adopted-workflows.test.mjs`.
+
+## v0.15.1-dev.1793576623 — 2026-11-01 · Dev
+
+### ✨ Heading recall without schema change
+
+### Fixed
+- Proved heading-only terms are retrievable at body weight through the real plain-text path; a title-like boost for headings stays explicitly deferred without a measured benefit and without a new column.
+
+## v0.15.1-dev.1793575738 — 2026-11-01 · Dev
+
+### 🧹 Security-audit verdict fixtures
+
+### Added
+- Sanitized `security-audit` fixtures for confirmed, refuted, missing-evidence, partial-inventory, and zero-findings-unverified classes, mirrored to `.agents/` and covered by `scripts/security-audit-fixtures.test.mjs`.
+
+## v0.15.1-dev.1793574808 — 2026-11-01 · Dev
+
+### 🧹 Read-only agent doctor diagnostics
+
+### Added
+- `scripts/agent-doctor.mjs` reports declared agent configuration with effective/observed states as explicitly unverified, plus a sanitized `--json`/`--strict` contract covered by tests.
+
+## v0.15.1-dev.1793573861 — 2026-11-01 · Dev
+
+### ✨ Explicit truncation on outline and expand context
+
+### Added
+- `voxen_outline` and `voxen_expand_context` return an explicit `truncated` flag (outline cuts at 300 sections, reads at 200 lines); `false` means a complete page with no cap cut.
+
+## v0.15.1-dev.1793572882 — 2026-11-01 · Dev
+
+### ✨ Explicit truncation on brain navigation tools
+
+### Added
+- `voxen_brain_search`, `voxen_brain_neighbors`, `voxen_brain_sources`, `voxen_brain_hubs` and `voxen_brain_timeline` return an explicit `truncated` flag; `false` means complete enumeration of the queried set.
+
+## v0.15.1-dev.1793571379 — 2026-11-01 · Dev
+
+### ✨ Explicit truncation on related documents
+
+### Added
+- `voxen_related` returns an explicit `truncated` flag over the fused graph + FTS candidate set; a full page never implies complete enumeration.
+
+## v0.15.1-dev.1793570309 — 2026-11-01 · Dev
+
+### ✨ Explicit enumeration completion on list tools
+
+### Added
+- List tools (`voxen_list_transcripts`, `voxen_list_notes`, `voxen_list_note_revisions`, `voxen_list_transcript_corrections`) return an explicit `hasMore`; `false` with a null cursor means complete enumeration of the defined set.
+
+## v0.15.1-dev.1793569075 — 2026-11-01 · Dev
+
+### ✨ Folder-weighted transcript search
+
+### Fixed
+
+- Transcript FTS now indexes parent folder names with weight B, like tags and body; collection renames and moves refresh the index. Folder-only terms retrieve their documents first.
+
+## v0.15.1-dev.1793568077 — 2026-11-01 · Dev
+
+### 🧹 Adopted security-audit workflow
+
+### Added
+- Native `security-audit` skill with explicit scope/coverage contract, sanitized findings, and independent verification, mirrored to `.agents/` and covered by `scripts/adopted-workflows.test.mjs`.
+
+## v0.15.1-dev.1793567198 — 2026-11-01 · Dev
+
+### ✨ Explicit truncation on within-document search
+
+### Added
+- `voxen_search_note_content` and `voxen_search_transcript_content` (plus the HTTP search endpoints) return an explicit `truncated` flag computed with a limit+1 probe; a full page never implies complete enumeration of occurrences.
+
+## v0.15.1-dev.1793565928 — 2026-11-01 · Dev
+
+### 🧹 Adopted issue-plan and debug workflows
+
+### Added
+- Native `issue-plan` and `debug` skills with triggers, boundaries, and evidence rules, mirrored to `.agents/` and covered by `scripts/adopted-workflows.test.mjs`.
+
+## v0.15.1-dev.1793565038 — 2026-11-01 · Dev
+
+### ✨ Tag-weighted transcript search
+
+### Fixed
+
+- Transcript FTS now indexes tag names with body weight, so tag-only terms retrieve their documents; linking/unlinking a tag refreshes the parent row. Ranking of existing title/body matches is preserved.
+
+## v0.15.1-dev.1793563813 — 2026-11-01 · Dev
+
+### ✨ Title-weighted transcript search
+
+### Fixed
+
+- Transcript FTS now indexes titles with weight A (body weight B, same as notes), so title-only terms retrieve their document first; snippets and deterministic ordering unchanged.
+
+## v0.15.1-dev.1793562324 — 2026-11-01 · Dev
+
+### 🧹 Adopted test-audit and anti-slop workflows
+
+### Added
+- Native `test-audit` and `anti-slop` skills with explicit triggers, boundaries, and evidence rules, mirrored to `.agents/` and covered by `scripts/adopted-workflows.test.mjs`.
+
+## v0.15.1-dev.1793561323 — 2026-11-01 · Dev
+
+### ✨ Deterministic discovery catalog
+
+### Added
+- New `voxen_discover` MCP tool: name/topic/collection lookup over indexed metadata with deterministic ordering, producer provenance, and explicit truncation (catalog now 38 tools: 30 READ + 8 WRITE).
+
+## v0.15.1-dev.1793560612 — 2026-11-01 · Dev
+
+### ✨ Section context in narrow reads
+
+### Added
+- Narrow reads (`voxen_read_lines`, `voxen_read_timespan`, `voxen_expand_context`) return the enclosing section (index navigable via `voxen_read_section`) while quoted lines stay unchanged.
+
+## v0.15.1-dev.1793560612 — 2026-11-01 · Dev
+
+### 🧹 Native Codex config and roles
+
+### Added
+- Project `.codex/config.toml` (concurrency bounds only; no provider/auth/telemetry) plus explicit `implementer` and read-only `code-reviewer` native roles with pinned model/effort.
+- `scripts/native-agent-config.test.mjs` validates the native contract; `AGENTS.md` distinguishes native config from the `.agents` mirror; setup docs cover `.codex/`.
+
+## v0.15.1-dev.1793560612 — 2026-11-01 · Dev
+
+### ✨ Bounded reuse of expensive search results
+
+### Added
+- Continuation pages of ranked search reuse the prepared result within TTL/entry/byte limits with per-document version revalidation; cross-owner, altered-argument, expired, or changed content fails closed with restart guidance. No contract migration: same cursors and envelopes.
+
+## v0.15.1-dev.1793557951 — 2026-11-01 · Dev
+
+### 🧹 Unify agent policy and read-only reviewer role
+
+### Fixed
+- Single authorization rule: dev merges after independent review + green CI; only main releases wait for the owner.
+- Code reviewer is now read-only with explicit verdicts and current architecture; spec author points at real docs.
+
+## v0.15.1-dev.1793557056 — 2026-11-01 · Dev
+
+### ✨ Explicit truncation on ranked search
+
+### Added
+- Ranked MCP search tools return an explicit `truncated` flag computed with a take+1 probe, keeping deterministic ordering; docs state that a full page never implies complete enumeration.
+
+## v0.15.1-dev.1793556179 — 2026-11-01 · Dev
+
+### 🧹 EARS spec for native agent setup and Impeccable
+
+### Added
+- Spec 218 defining unified policy, native Codex/Claude configuration, Impeccable installation, adopted workflows, and verifiable roles.
+
+## v0.15.1-dev.1793556179 — 2026-11-01 · Dev
+
+### 🧹 EARS spec for atomic publication and reusable results
+
+### Added
+- Spec 217 defining atomic publication, reusable continuation, ranked/enumeration coverage, discovery catalog, and structural-context work for retrieval.
+
+## v0.15.1-dev.1793554421 — 2026-11-01 · Dev
+
+### 🐛 Patch Node.js and Bun Brotli runtimes (CVE-2026-111497)
+
+### Fixed
+- Pinned Node.js to 22.23.4 and Bun to 1.4.4 across Docker build/runtime stages, CI jobs, and supported-version floors.
+- Web image now copies Node.js from the pinned builder stage instead of the floating Alpine package.
+- Added a static regression test so older runtime lines fail fast.
+
+## v0.15.1-dev.1793543382 — 2026-11-01 · Dev
+
+### ✨ Generic prepared-document metadata on notes
+
+### Added
+- Notes accept generic external-document provenance (`language`, `author`, `source_url`, `published_at`) over MCP and HTTP, stored without fabricated media values and preserved across revisions, retries, and legacy rows.
+
+## v0.15.1-dev.1793542150 — 2026-11-01 · Dev
+
+### ✨ Backup/restore preservation checks
+
+### Added
+- Contract test proving a library slice (transcript + canonical markdown + note + revisions + anchors + tags) round-trips through export, delete, and re-import with stable IDs, links, versions, and checksums.
+
+## v0.15.1-dev.1793541284 — 2026-11-01 · Dev
+
+### 🧹 Cancel outstanding Product 2 jobs and remove dead AI library UI
+
+### Removed
+- Dead library AI actions (organize with AI, regenerate titles, generate tags) that called removed Product 2 routes, plus their orphan i18n copy.
+- Outstanding Product 2 jobs (QUEUED/RUNNING of removed types) are terminally cancelled by forward migration; retained DELETE_KNOWLEDGE work and finished jobs are untouched.
+
+## v0.15.1-dev.1793540056 — 2026-11-01 · Dev
+
+### ✨ Real Postgres/storage/MCP retrieval benchmark
+
+### Added
+- Reproducible retrieval benchmark against Postgres FTS + storage + MCP round trips (synonym, informal, long, multi-source, conflicting, no-evidence cases) with p50/p95/p99 latency and output-size budgets.
+
+## v0.15.1-dev.1793538810 — 2026-11-01 · Dev
+
+### 🧹 Remove dead chat-status module and stale product-2 docs
+
+### Removed
+- Deleted the unused chat-status key mapper and its test, plus the retired chat screenshot asset.
+- Rewrote stale product descriptions (README, CLAUDE.md, transcript-format docs) to the knowledge-base-only boundary; removed the proxy-agent troubleshooting section leftovers.
+
+## v0.15.1-dev.1793537841 — 2026-11-01 · Dev
+
+### ✨ Bounded version-aware reads with explicit errors
+
+### Added
+- Narrow transcript reads use a version-aware bounded cache (owner + document + revision, LRU 50 entries/8 MiB) instead of always re-reading storage.
+- Explicit read failures: NOT_FOUND, UNAVAILABLE_SOURCE, STALE_REVISION (with current revision); no fabricated fallback content.
+
+## v0.15.1-dev.1793536125 — 2026-11-01 · Dev
+
+### ✨ Validated search filters with deterministic ordering
+
+### Added
+- Validated search filters (source, language, dates, tags, folder, documents, source types, archived) over HTTP/MCP with explicit failures.
+- Deterministic ordering (score DESC, identity ASC) and owner/status isolation; trash never included.
+
+## v0.15.1-dev.1793534368 — 2026-11-01 · Dev
+
+### 🧹 Remove dead Product 2 i18n strings
+
+### Removed
+- Deleted ~162 dead PT/EN copy keys for removed Product 2 surfaces (provider setup, model selection, chat UI, cost dashboard, transcription requests, proxy agent).
+- Kept `chat.status.*` keys still used by shared chat-status mapping.
+
+## v0.15.1-dev.1793533246 — 2026-11-01 · Dev
+
+### 🧹 Prepared-content contract docs and MCP guidance
+
+### Added
+- Documented prepared-content contract v1 in MCP docs (PT/EN): idempotency, batch import, HTTP 200/201 parity, budgets/bulk path.
+- Fixed MCP tool catalog counts (37 tools: 29 READ, 8 WRITE).
+
+## v0.15.1-dev.1793532355 — 2026-11-01 · Dev
+
+### 🧹 Remove proxy-agent tunnel service and admin surface
+
+### Removed
+- The residential proxy-agent tunnel service is gone: dedicated image, chisel server, WebSocket tunnel proxy, admin token/status UI, and request settings.
+- Orphan proxy settings are cleaned by forward migration; removed admin routes fail closed with 404.
+
+## v0.15.1-dev.1793531042 — 2026-11-01 · Dev
+
+### ✨ Versioned prepared-content ingestion with idempotency
+
+### Added
+- Prepared-content contract v1 for notes over MCP (`voxen_create_note` + `voxen_import_notes` batch max 20, per-item outcomes) and HTTP `POST /api/notes` (duplicate returns original with `duplicate:true`; HTTP 200 vs 201).
+- Workspace-scoped idempotency via `PreparedIngestKey` with contract version validation and race-safe claim.
+
+## v0.15.1-dev.1793528658 — 2026-11-01 · Dev
+
+### 🧹 Remove browser extension capture surface
+
+### Removed
+- The Chromium extension (platform cookie capture, job submission and tracking) is gone, with its tests, packaging, and CI/docs references.
+- The extension download page, version endpoint, and bundled ZIP are removed; remaining references redirect to the library.
+
+## v0.15.1-dev.1793528658 — 2026-11-01 · Dev
+
+### 🧹 Drop unused AI, provider, and 3D packages
+
+### Removed
+- Unused runtime dependencies are gone: the `ai` SDK, the OpenRouter AI SDK provider, and `three` (kept only as a transitive dependency of the graph renderer).
+
+## v0.15.1-dev.1793525429 — 2026-11-01 · Dev
+
+### 🧹 Drop retired Product 2 tables with chat archive policy
+
+### Removed
+- Forward migration drops retired Product 2 tables and enums: conversations, chat turns/messages/approvals/leases, cost events, AI capability checks, automations, research artifacts, and memory shadow state.
+- Chat history and cost records are archived first via scripts/export-chat-archive.sh (documented policy; derived/operational rows are intentionally not archived).
+
+## v0.15.1-dev.1793524116 — 2026-11-01 · Dev
+
+### 🧹 Remove the worker service and its pipeline
+
+### Removed
+- The Python worker is gone: no more capture pipeline, transcription, model calls, or enrichment scheduling in a separate service.
+- Retained maintenance (knowledge deletions) runs in the web process with leases and retry budget; startup drain and interval recover pending work after restart.
+- Docker Compose, the combined image, CI, quality gates, and branch protection no longer build, test, or require the worker.
+
+## v0.15.1-dev.1793522341 — 2026-11-01 · Dev
+
+### 🧹 Remove capture, auto-generation, research and saved-media paths
+
+### Removed
+- Capture and ingestion entrypoints are gone: jobs and upload routes, saved media, web share target, platform cookies, automations, research artifacts, and enrichment CRUD, on REST and MCP.
+- No more automatic titles, summaries, tags, flows, folders, or research: generation endpoints, background enrichment, and provider-backed helpers are removed. Stored content, revisions, and graph evidence stay untouched.
+- Capture and chat UI is gone too: queue, job detail, downloads, automations, artifacts, platform accounts, and chat pages now redirect to the library; unknown /api/* paths fail closed with 404 instead of serving the SPA shell.
+
+## v0.15.1-dev.1793518603 — 2026-11-01 · Dev
+
+### 🧹 Remove worker Brain model extraction and compilation scheduling
+
+### Removed
+- The worker no longer runs model-based Brain extraction: no grounded entity/claim extraction, no compilation dispatch, no brain queue in the enrichment round-robin.
+- Deterministic graph indexing, reindex repair, and stored evidence are untouched.
+
+## v0.15.1-dev.1793517628 — 2026-11-01 · Dev
+
+### 🧹 Remove model-provider layer, model config and cost UI
+
+### Removed
+- The model-provider layer is gone: no OpenRouter client, model defaults, capability probes, admin model catalog, or cost dashboard.
+- Setup and onboarding complete with instance preferences only; no provider key, model selection, or compatibility checks.
+- Model settings keys stay readable for existing installs until the ingestion cleanup drops them.
+
+## v0.15.1-dev.1793515974 — 2026-11-01 · Dev
+
+### 🧹 Remove server-side agentic chat runtime and API
+
+### Removed
+- The built-in agentic chat runtime is gone from the server: no more /api/chat routes, turn reconciliation, model routing, HITL approvals, or chat tool execution.
+- Chat history tables stay untouched in this step and will be archived and dropped in a dedicated migration. The chat UI shell will be removed separately.
+
+## v0.15.1-dev.1793515974 — 2026-11-01 · Dev
+
+### 🧹 Remove built-in embedding inference and semantic rescue
+
+### Removed
+- Built-in embedding inference and semantic-rescue reranking are gone: retrieval is deterministic full-text search, and no model calls happen on reads.
+- Removed the embedding settings, capability probe, hybrid benchmark path, and the worker embedding writer. Stored vectors from earlier versions are ignored and cleaned by existing metadata maintenance.
+
+## v0.15.1-dev.1793513605 — 2026-11-01 · Dev
+
+### 🧹 Remove Mem0 conversational-memory integration
+
+### Removed
+- The optional Mem0 shadow integration is gone: no memory provider, shadow coordinator, evaluation CLI, account-deletion fence, or memory env vars.
+- Chat turns no longer record anything to external memory; docs point to stored knowledge and the deterministic graph instead.
+
+## v0.15.1-dev.1793512349 — 2026-11-01 · Dev
+
+### ✨ Knowledge deletions finish in the web app without the worker
+
+### Changed
+- Permanent deletions of transcripts, notes, saved media, folders, and research now execute inside the web app and recover after restart; the analysis worker is no longer required for maintenance.
+- Retired leases are reclaimed automatically with the same three-attempt budget, and cancelled deletions keep prior behavior.
+
+## v0.15.1-dev.1793509652 — 2026-11-01 · Dev
+
+### ✨ Setup completes without a model-provider key; reads use stored values
+
+### Changed
+- Fresh installations complete onboarding and enable the knowledge base with no model-provider account, key, or model configuration.
+- Setup status now reflects onboarding readiness; provider-key presence is reported separately.
+- Transcript briefs return already-stored summaries and tags; missing values no longer trigger inference.
+
+## v0.15.1-dev.1791278414 — 2026-10-06 · Dev
+
+### 🔒 OAuth MCP atualizado com clientes por metadados e concessões preservadas
+
+- Upgrade Better Auth and its enabled packages to 1.7.7 with additive resource and signing-key metadata migrations, preserving existing accounts, sessions, keys and refresh grants.
+- Support secure HTTPS client metadata documents, explicit resource links and strict dynamic loopback callbacks; retain immediate JWT revocation and live authorization checks.
+
+## v0.15.1-dev.1791273653 — 2026-10-06 · Dev
+
+### 🐛 Revisão de pesquisas sem sobrescrever alterações simultâneas
+
+### Fixed
+- Require the observed research revision and checksum for manual review, editing and cancellation through MCP and the web API, preserving unsaved drafts on conflicts.
+- Persist retryable graph synchronization together with saved research, hide obsolete graph evidence, and keep research reads free of repair side effects.
+
+## v0.15.1-dev.1791271650 — 2026-10-06 · Dev
+
+### ⚡ Reliable MCP hubs on larger graphs
+
+Hub queries aggregate eligible edge endpoints through indexed identity lookups, preserving ownership and provenance checks without repeated full owner scans. Bounded MCP graph reads avoid JIT compilation overhead and retain their three-second SQL deadline.
+
+## v0.15.1-dev.1791266554 — 2026-10-06 · Dev
+
+### 🔒 Safer MCP credentials, permissions and result contracts
+
+Copied agent guidance no longer includes bearer secrets, and token lists expose only public metadata. New tokens default to READ and a 90-day expiry; users can explicitly choose write access or no expiry.
+
+All 44 tools now declare scopes, effects and validated output schemas. READ credentials can monitor ingestion jobs. Large reads use signed, owner-bound JSON continuation; large write replies provide safe follow-up identifiers without a write continuation. Stable listing cursors survive inserts, edits and deletion.
+
+MCP now bounds arguments, responses, concurrency and heavy graph queries, preserves authentication availability errors, emits safe diagnostics and prunes operational OAuth audit records. Connection guidance and the reported build version match the running application.
+
+## v0.15.1-dev.1791254360 — 2026-10-05 · Dev
+
+### ✨ Modern MCP protocol with legacy client compatibility
+
+The MCP endpoint supports protocol revision 2026-07-28 through the maintained
+official SDK while preserving 2025-era clients and JSON tool responses. Invalid
+transport requests return protocol errors, request bodies are bounded to one
+MiB, and per-request resources close on success, failure or cancellation.
+
+## v0.15.1-dev.1791251164 — 2026-10-05 · Dev
+
+### 🐛 MCP graph paths and evidence stay consistent
+
+MCP graph paths now preserve the requested endpoints and show traversal order
+when relationships are stored in the opposite direction. Queries exclude
+cyclic walks and use a bounded execution deadline.
+
+Archived graph queries exclude trash, and evidence checks verify the current
+owner, source version and research state. Read-only research tools report
+freshness without changing research records or deleting graph projections.
+
+Update vulnerable transitive dependencies identified by the delivery security audits: source-map-js, proxy-addr and multidict.
+
+## v0.15.1-dev.1791216502 — 2026-10-05 · Dev
+
+### 🐛 More reliable TikTok and web imports
+
+TikTok imports use an updated extractor to restore downloads affected by recent
+changes to public video pages.
+
+Temporary connection failures, web timeouts and source request limits now receive
+bounded automatic retries. Imports with long cooldowns return to the queue so
+other content can continue processing. If the source remains unavailable, Voxen
+explains that automatic attempts ended and offers retry or manual upload.
+
+Network and document-processing dependencies also receive compatible security
+updates. Source access restrictions and safety checks remain enforced.
+
+## v0.15.1-dev.1790103610 — 2026-09-22 · Dev
+
+### 🐛 Update notices name the release channel, and dev drift is caught early
+
+The sidebar update button now states which channel the available release
+belongs to ("PRODUÇÃO vX.Y.Z disponível") and keeps the installed channel
+explicit in the details line, instead of showing only the version. A scheduled
+guard fails when the development version is not ahead of the latest stable
+version, and the automatic development version bump no longer stalls on
+advisory security findings once the protected checks are green.
+
+## v0.15.1-dev.1790103610 — 2026-09-22 · Dev
+
+### ✨ X transcripts can be reprocessed in place
+
+Submitting an X URL that already has a transcript returns the existing one, so
+a failed or outdated analysis had no retry. The transcript page now offers a
+reprocess action for X posts that re-runs retrieval and analysis against the
+same transcript: changed content is versioned, summary and tags are rebuilt
+from the new text, and dependent artifacts are invalidated. When retrieval
+fails, the job fails and the transcript shows the error while keeping the
+stored content. Web pages keep their existing refresh flow.
+
+## v0.15.1-dev.1790103610 — 2026-09-22 · Dev
+
+### 🐛 X posts are captured from the public source before the model analyzes them
+
+X ingestion now retrieves the public post text, author, date, metrics, and
+media directly from the source before asking the model to analyze it. When the
+model cannot retrieve the post, the captured content is preserved instead of
+storing an answer that only describes the failure. If neither path can reach
+the post, the ingestion fails with an actionable message instead of leaving a
+summary built on a failure narrative.
+
+## v0.15.1-dev.1790103610 — 2026-09-22 · Dev
+
+### 🐛 MinIO profile uses images published on Quay
+
+The `minio/minio` and `minio/mc` repositories are no longer available on Docker
+Hub, which broke the optional S3 profile, the CORS helper script, and the
+Easypanel smoke test in CI. All references now pull the official images from
+`quay.io/minio`.
+
 ## v0.15.0 — 2026-09-12 · Produção
 
 ### Voxen 0.15.0 — a more capable personal knowledge workspace

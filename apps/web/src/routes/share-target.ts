@@ -1,145 +1,191 @@
 // ============================================================================
-// Web Share Target (PWA)
+// PWA Web Share Target (spec 220) — POST /share-target
 // ============================================================================
-// Android entrega compartilhamentos instalados como POST multipart nesta rota.
-// Quando há sessão aprovada, criamos jobs pelo mesmo pipeline de /api/jobs.
-// Sem sessão, links sobrevivem ao login via query string; arquivos precisam que
-// o usuário já esteja autenticado porque o navegador não reenvia o File depois.
+// The installed PWA receives OS shares here as multipart (`title`, `text`,
+// `url`, `files[]`, see the manifest in vite.config.ts). It only creates
+// capture jobs through the same submit/upload services as /api/captures and
+// always answers with a 303 to the capture page. Nothing from the payload is
+// ever rendered as HTML: only a validated job/transcript id or a fixed error
+// code travels in the redirect, plus the shared URL (query-encoded) when it
+// must survive the login round trip.
 // ============================================================================
 
 import { Hono } from 'hono';
 import { auth } from '../lib/auth';
 import { db } from '../lib/db';
 import { MAX_MEDIA_UPLOAD_REQUEST_BYTES } from '../lib/media-upload';
-import { createAutoJobForUser, createUploadJobForUser } from './jobs';
+import {
+  submitCaptureUpload,
+  submitCaptureUrl,
+  submitRateLimited,
+  type SubmitOutcome,
+} from './captures';
 
 export const shareTargetRoutes = new Hono();
 
-type ApprovedSession =
-  | { ok: true; userId: string }
-  | { ok: false; reason: 'unauthenticated' | 'forbidden' };
+/** Share-only outcomes the capture page knows how to explain. */
+export type ShareErrorCode =
+  | 'SHARE_EMPTY'
+  | 'SHARE_REJECTED'
+  | 'SHARE_TOO_LARGE'
+  | 'SHARE_LOGIN_FILES'
+  | 'SHARE_RATE_LIMITED';
 
-shareTargetRoutes.post('/', async (c) => {
-  const contentLength = Number(c.req.header('content-length') ?? '0');
-  if (contentLength > MAX_MEDIA_UPLOAD_REQUEST_BYTES) {
-    return c.redirect(jobsRedirect({ share_error: 'too_large' }), 303);
-  }
+const MAX_SHARED_FILES = 4;
+const MAX_SHARED_URL_CHARS = 4096;
+const URL_IN_TEXT = /https?:\/\/[^\s<>"'`]+/i;
+const TRAILING_PUNCTUATION = /[)\]}>.,;:!?'"»”’]+$/u;
 
-  const form = await c.req.formData().catch(() => null);
-  if (!form) {
-    return c.redirect(jobsRedirect({ share_error: 'invalid_payload' }), 303);
-  }
-
-  const sharedUrl = extractSharedUrl([
-    formText(form, 'url'),
-    formText(form, 'text'),
-    formText(form, 'title'),
-  ]);
-  const files = form
-    .getAll('files')
-    .filter((entry): entry is File => entry instanceof File && entry.size > 0);
-
-  const session = await approvedSession(c.req.raw.headers);
-  if (!session.ok) {
-    if (session.reason === 'forbidden') return c.redirect('/pendente', 303);
-    if (sharedUrl) return c.redirect(jobsRedirect({ shared: '1', url: sharedUrl }), 303);
-    return c.redirect(jobsRedirect({ shared: '1', share_error: 'auth_required_file' }), 303);
-  }
-
-  if (files.length > 0) {
-    const created: Array<{ jobId: string }> = [];
-    let lastError: string | null = null;
-    for (const file of files.slice(0, 4)) {
-      const result = await createUploadJobForUser(session.userId, file);
-      if (result.outcome === 'created') {
-        created.push({ jobId: result.jobId });
-      } else {
-        lastError = result.error;
-      }
+/**
+ * First http(s) URL of a share payload: the `url` field, then a link inside
+ * `text`, then inside `title`. Android apps (YouTube, TikTok, Instagram, X)
+ * usually put the link in `text` next to a caption. Canonicalization and the
+ * address checks stay in the submit service.
+ */
+export function extractSharedUrl(fields: {
+  url?: string | null;
+  text?: string | null;
+  title?: string | null;
+}): string | null {
+  for (const raw of [fields.url, fields.text, fields.title]) {
+    if (!raw) continue;
+    const match = raw.slice(0, MAX_SHARED_URL_CHARS * 4).match(URL_IN_TEXT);
+    if (!match) continue;
+    const candidate = match[0].replace(TRAILING_PUNCTUATION, '');
+    if (candidate.length > MAX_SHARED_URL_CHARS) continue;
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return candidate;
+    } catch {
+      // not a URL; try the next field
     }
-    if (created.length > 0) {
-      return c.redirect(
-        jobsRedirect({
-          shared: '1',
-          jobId: created[0]?.jobId ?? '',
-          queued: String(created.length),
-          kind: 'file',
-        }),
-        303,
-      );
-    }
-    return c.redirect(
-      jobsRedirect({ shared: '1', share_error: 'upload_failed', detail: lastError }),
-      303,
-    );
-  }
-
-  if (sharedUrl) {
-    const result = await createAutoJobForUser(session.userId, sharedUrl);
-    if (result.outcome === 'created') {
-      return c.redirect(
-        jobsRedirect({ shared: '1', jobId: result.jobId, queued: '1', kind: result.kind }),
-        303,
-      );
-    }
-    if (result.outcome === 'existing_transcript') {
-      return c.redirect(`/transcricoes/${encodeURIComponent(result.transcriptId)}`, 303);
-    }
-    if (result.outcome === 'inflight' && result.jobId) {
-      return c.redirect(`/jobs/${encodeURIComponent(result.jobId)}`, 303);
-    }
-    return c.redirect(jobsRedirect({ shared: '1', share_error: result.outcome }), 303);
-  }
-
-  return c.redirect(jobsRedirect({ shared: '1', share_error: 'missing_content' }), 303);
-});
-
-async function approvedSession(headers: Headers): Promise<ApprovedSession> {
-  const session = await auth.api.getSession({ headers });
-  if (!session) return { ok: false, reason: 'unauthenticated' };
-  const user = await db.user.findUnique({
-    where: { id: session.user.id },
-    select: { status: true },
-  });
-  if (!user || user.status !== 'APPROVED') return { ok: false, reason: 'forbidden' };
-  return { ok: true, userId: session.user.id };
-}
-
-function formText(form: FormData, key: string): string {
-  const value = form.get(key);
-  return typeof value === 'string' ? value.trim() : '';
-}
-
-function extractSharedUrl(values: string[]): string | null {
-  for (const value of values) {
-    if (!value) continue;
-    const direct = normalizeHttpUrl(value);
-    if (direct) return direct;
-    const match = value.match(/https?:\/\/[^\s<>"']+/i);
-    const extracted = match?.[0]?.replace(/[)\].,;!?]+$/g, '') ?? '';
-    const normalized = normalizeHttpUrl(extracted);
-    if (normalized) return normalized;
   }
   return null;
 }
 
-function normalizeHttpUrl(raw: string): string | null {
-  try {
-    const url = new URL(raw.trim());
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
-    url.hash = '';
-    return url.toString();
-  } catch {
-    return null;
-  }
+export function captureRedirect(params: Record<string, string>): string {
+  const query = new URLSearchParams(params).toString();
+  return query ? `/capturar?${query}` : '/capturar';
 }
 
-function jobsRedirect(params: Record<string, string | null | undefined>): string {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value) search.set(key, value);
-  }
-  const query = search.toString();
-  // Library hosts ContentIngestCard (share-target landing).
-  return query ? `/transcricoes?${query}` : '/transcricoes';
+function loginRedirect(next: string): string {
+  return `/entrar?next=${encodeURIComponent(next)}`;
 }
+
+function outcomeRedirect(outcome: SubmitOutcome): string {
+  if (outcome.kind === 'job') return captureRedirect({ job: outcome.jobId });
+  if (outcome.kind === 'existing') return captureRedirect({ existing: outcome.transcriptId });
+  return captureRedirect({ error: outcome.code });
+}
+
+/** A share comes from the OS (`none`) or the app itself; never from another site. */
+function trustedFetchSite(value: string | undefined): boolean {
+  return value === undefined || value === 'none' || value === 'same-origin';
+}
+
+const ANONYMOUS_SHARE_MAX_BYTES = 64 * 1024;
+
+/**
+ * Parses a multipart body only if it fits in `maxBytes` (chunked bodies have
+ * no declared length). Returns undefined when the body is larger.
+ */
+async function readCappedForm(
+  request: Request,
+  maxBytes: number,
+): Promise<FormData | null | undefined> {
+  const reader = request.body?.getReader();
+  if (!reader) return null;
+  const parts: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      return undefined;
+    }
+    parts.push(value);
+  }
+  const headers = { 'content-type': request.headers.get('content-type') ?? '' };
+  return new Response(Buffer.concat(parts), { headers }).formData().catch(() => null);
+}
+
+function formText(form: FormData, key: string): string | null {
+  const value = form.get(key);
+  return typeof value === 'string' ? value : null;
+}
+
+shareTargetRoutes.post('/', async (c) => {
+  c.header('Cache-Control', 'no-store');
+  if (!trustedFetchSite(c.req.header('sec-fetch-site'))) {
+    return c.redirect(captureRedirect({ error: 'SHARE_REJECTED' }), 303);
+  }
+  const contentLength = Number(c.req.header('content-length') ?? '0');
+  if (contentLength > MAX_MEDIA_UPLOAD_REQUEST_BYTES) {
+    return c.redirect(captureRedirect({ error: 'SHARE_TOO_LARGE' }), 303);
+  }
+
+  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  // Anonymous shares only carry a link across login, so never buffer a large
+  // multipart body for someone who is not signed in.
+  if (!session && contentLength > ANONYMOUS_SHARE_MAX_BYTES) {
+    await c.req.raw.body?.cancel().catch(() => undefined);
+    return c.redirect(loginRedirect(captureRedirect({ error: 'SHARE_LOGIN_FILES' })), 303);
+  }
+  const form = session
+    ? await c.req.formData().catch(() => null)
+    : await readCappedForm(c.req.raw, ANONYMOUS_SHARE_MAX_BYTES);
+  if (!session && form === undefined) {
+    return c.redirect(loginRedirect(captureRedirect({ error: 'SHARE_LOGIN_FILES' })), 303);
+  }
+  const sharedUrl = form
+    ? extractSharedUrl({
+        url: formText(form, 'url'),
+        text: formText(form, 'text'),
+        title: formText(form, 'title'),
+      })
+    : null;
+  const files = (form?.getAll('files') ?? []).filter(
+    (entry): entry is File => entry instanceof File && entry.size > 0,
+  );
+
+  if (!session) {
+    // Store nothing. Only a URL can be carried across login; files need the
+    // user to share again once signed in.
+    if (files.length > 0)
+      return c.redirect(loginRedirect(captureRedirect({ error: 'SHARE_LOGIN_FILES' })), 303);
+    if (sharedUrl) return c.redirect(loginRedirect(captureRedirect({ shared: sharedUrl })), 303);
+    return c.redirect(loginRedirect('/capturar'), 303);
+  }
+
+  const user = await db.user.findUnique({
+    where: { id: session.user.id },
+    select: { status: true },
+  });
+  if (!user || user.status !== 'APPROVED') return c.redirect('/pendente', 303);
+  const userId = session.user.id;
+
+  if (files.length === 0 && !sharedUrl) {
+    return c.redirect(captureRedirect({ error: 'SHARE_EMPTY' }), 303);
+  }
+  if (await submitRateLimited(userId)) {
+    return c.redirect(captureRedirect({ error: 'SHARE_RATE_LIMITED' }), 303);
+  }
+
+  if (files.length > 0) {
+    let first: SubmitOutcome | null = null;
+    let lastFailure: SubmitOutcome | null = null;
+    for (const file of files.slice(0, MAX_SHARED_FILES)) {
+      const outcome = await submitCaptureUpload(userId, file);
+      if (outcome.kind === 'job') first ??= outcome;
+      else lastFailure = outcome;
+      // Without a text role every file fails the same way; stop early.
+      if (outcome.kind === 'error' && outcome.code === 'AI_NOT_CONFIGURED') break;
+    }
+    const outcome = first ?? lastFailure;
+    if (outcome) return c.redirect(outcomeRedirect(outcome), 303);
+  }
+
+  return c.redirect(outcomeRedirect(await submitCaptureUrl(userId, sharedUrl)), 303);
+});

@@ -11,10 +11,7 @@ function read(path) {
 
 test("README owns and renders both product covers", () => {
   const readme = read("README.md");
-  for (const asset of [
-    "docs/assets/voxen-library.png",
-    "docs/assets/voxen-chat.png",
-  ]) {
+  for (const asset of ["docs/assets/voxen-library.png"]) {
     assert.equal(existsSync(resolve(root, asset)), true, `${asset} is missing`);
     assert.match(readme, new RegExp(`!\\[[^\\]]+\\]\\(${asset}\\)`));
   }
@@ -88,9 +85,11 @@ test("known patched dependency versions are selected", () => {
     /\^(?:2\.(?:[1-9]|\d{2,})|[3-9]\.)/,
   );
   assert.match(
-    web.dependencies["@modelcontextprotocol/sdk"],
-    /\^1\.(?:3[0-9]|[4-9]\d)\./,
+    web.dependencies["@modelcontextprotocol/server"],
+    /^2\.(?:[3-9]|\d{2,})\./,
   );
+  assert.equal(web.dependencies["@modelcontextprotocol/sdk"], undefined);
+  assert.equal(web.dependencies["@hono/mcp"], undefined);
   assert.match(workspace.pnpm.overrides.postcss, /8\.5\.(?:2[3-9]|[3-9]\d)/);
 
   for (const vulnerable of [
@@ -184,10 +183,7 @@ test("local Markdown links resolve to versioned files", () => {
 });
 
 test("README cover assets are valid, reviewable PNG files", () => {
-  for (const asset of [
-    "docs/assets/voxen-library.png",
-    "docs/assets/voxen-chat.png",
-  ]) {
+  for (const asset of ["docs/assets/voxen-library.png"]) {
     const absolute = resolve(root, asset);
     const bytes = readFileSync(absolute);
     const { size } = statSync(absolute);
@@ -201,4 +197,30 @@ test("README cover assets are valid, reviewable PNG files", () => {
     assert.ok(height >= 700 && height <= 2000, `${asset} height is ${height}`);
     assert.ok(size >= 50_000 && size <= 2_000_000, `${asset} size is ${size}`);
   }
+});
+
+test("agent roles honor read-only review and current architecture", () => {
+  const reviewer = read(".claude/agents/code-reviewer.md");
+  assert.doesNotMatch(reviewer, /Comentário único no PR|Comente no PR/i);
+  assert.doesNotMatch(reviewer, /🤖/);
+  assert.match(reviewer, /APROVADO/);
+  assert.match(reviewer, /MUDANCAS NECESSARIAS/);
+  assert.match(reviewer, /BLOQUEADO/);
+  assert.match(reviewer, /[Rr]ead-only/);
+  for (const stale of ["FastAPI", "Agno", "Express", "BullMQ"]) {
+    assert.doesNotMatch(
+      reviewer,
+      new RegExp(stale),
+      `code-reviewer still references retired ${stale} stack`,
+    );
+  }
+
+  const author = read(".claude/agents/spec-author.md");
+  assert.doesNotMatch(author, /\.docs\//);
+  assert.doesNotMatch(author, /_template\.md/);
+  assert.doesNotMatch(author, /OpenRouter como provider/);
+
+  const policy = read("CLAUDE.md");
+  assert.doesNotMatch(policy, /Mergear qualquer coisa/);
+  assert.match(policy, /Precisam de confirma/);
 });

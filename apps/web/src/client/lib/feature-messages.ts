@@ -2,8 +2,6 @@ import {
   enKnowledgeFeatureMessages,
   ptBrKnowledgeFeatureMessages,
 } from './knowledge-features-i18n';
-import { enSavedMediaMessages, ptBrSavedMediaMessages } from './saved-media-i18n';
-import { enBatchIngestMessages, ptBrBatchIngestMessages } from './batch-ingest-i18n';
 import {
   enLibraryNavigationMessages,
   ptBrLibraryNavigationMessages,
@@ -17,23 +15,25 @@ import {
   ptBrPersonalInterestMessages,
 } from './personal-interest-signals-i18n';
 import { enPersonalGuideMessages, ptBrPersonalGuideMessages } from './personal-guide-i18n';
+import { enResearchMessages, ptBrResearchMessages } from './research-i18n';
+import { enOrganizationMessages, ptBrOrganizationMessages } from './organization-i18n';
 
 export const ptBrFeatureMessages = {
   ...ptBrKnowledgeFeatureMessages,
-  ...ptBrSavedMediaMessages,
-  ...ptBrBatchIngestMessages,
   ...ptBrLibraryNavigationMessages,
   ...ptBrTranscriptLocalGraphMessages,
   ...ptBrPersonalInterestMessages,
   ...ptBrPersonalGuideMessages,
+  ...ptBrResearchMessages,
+  ...ptBrOrganizationMessages,
 } as const;
 
 export const enFeatureMessages: Record<keyof typeof ptBrFeatureMessages, string> = {
   ...enKnowledgeFeatureMessages,
-  ...enSavedMediaMessages,
-  ...enBatchIngestMessages,
   ...enLibraryNavigationMessages,
   ...enTranscriptLocalGraphMessages,
   ...enPersonalInterestMessages,
   ...enPersonalGuideMessages,
+  ...enResearchMessages,
+  ...enOrganizationMessages,
 };

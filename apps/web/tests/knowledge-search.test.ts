@@ -2,13 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { db } from '../src/lib/db';
 import {
   mergeKnowledgeResults,
-  applyHybridRanks,
-  fallbackToLexical,
-  fuseTranscriptCandidates,
   preloadRelevantContent,
   searchKnowledgeBase,
-  semanticTranscriptNodeWhere,
-  shouldUseSemanticRescue,
   type KnowledgeSearchResult,
 } from '../src/lib/retrieval';
 import {
@@ -58,91 +53,13 @@ describe('mergeKnowledgeResults', () => {
     expect(merged.map((item) => item.id)).toEqual(['video-especifico', 'nota-vaga']);
   });
 
-  it('desempata por recência sem misturar fontes de workspaces diferentes', () => {
+  it('desempata por identidade do documento (ordem determinística)', () => {
     const old = result('transcript', 'antigo', 0.4);
     old.createdAt = new Date('2026-08-01T12:00:00.000Z');
     const fresh = result('transcript', 'novo', 0.4);
     const merged = mergeKnowledgeResults([old, fresh]);
 
-    expect(merged.map((item) => item.id)).toEqual(['novo', 'antigo']);
-  });
-
-  it('propaga a ordenação híbrida antes de mesclar as fontes', () => {
-    const hybrid = applyHybridRanks(
-      [
-        { ...result('transcript', 'lexical-maior', 0.8) },
-        { ...result('transcript', 'hibrido-maior', 0.6) },
-      ],
-      [
-        { id: 'hibrido-maior', score: 1 },
-        { id: 'lexical-maior', score: 0.7 },
-      ],
-    );
-    const merged = mergeKnowledgeResults(
-      hybrid.map((item) => ({
-        ...item,
-        sourceType: 'transcript' as const,
-        href: `/transcricoes/${item.id}`,
-      })),
-    );
-
-    expect(merged.map((item) => item.id)).toEqual(['hibrido-maior', 'lexical-maior']);
-    expect(merged[0]?.rank).toBeGreaterThan(merged[1]?.rank ?? 0);
-  });
-
-  it('expõe a origem lexical, semântica e híbrida para depuração', () => {
-    const lexical = [result('transcript', 'hibrido', 0.3)];
-    const semantic = [result('transcript', 'somente-semantico', 0)];
-    const fused = fuseTranscriptCandidates(
-      lexical,
-      semantic,
-      new Map([
-        ['hibrido', 0.8],
-        ['somente-semantico', 0.95],
-      ]),
-    );
-
-    expect(fused.find((item) => item.id === 'hibrido')?.retrievalSource).toBe('hybrid');
-    expect(fused.find((item) => item.id === 'somente-semantico')?.retrievalSource).toBe('semantic');
-    expect(
-      fuseTranscriptCandidates(lexical, [], new Map()).find((item) => item.id === 'hibrido')
-        ?.retrievalSource,
-    ).toBe('lexical');
-  });
-
-  it('degrada para FTS quando o embedding da consulta falha', async () => {
-    const lexical = [result('transcript', 'resultado-fts', 0.6)];
-
-    await expect(
-      fallbackToLexical(lexical, async () => {
-        throw new Error('OpenRouter indisponível');
-      }),
-    ).resolves.toBe(lexical);
-  });
-
-  it('fixa candidatos semânticos no userId da consulta', () => {
-    expect(semanticTranscriptNodeWhere('owner-a')).toMatchObject({
-      userId: 'owner-a',
-      status: 'ACTIVE',
-      sourceType: 'TRANSCRIPT',
-      sourceId: { not: null },
-    });
-    expect(semanticTranscriptNodeWhere('owner-a')).not.toEqual(
-      semanticTranscriptNodeWhere('owner-b'),
-    );
-  });
-
-  it('resgata candidato semântico acima de um hit FTS de baixa confiança', () => {
-    const lexical = [result('transcript', 'keyword-fraca', 0.01)];
-    const semantic = [result('transcript', 'conceito-equivalente', 0)];
-
-    expect(shouldUseSemanticRescue(lexical)).toBe(true);
-    expect(shouldUseSemanticRescue([result('transcript', 'fts-forte', 0.4)])).toBe(false);
-    expect(
-      fuseTranscriptCandidates(lexical, semantic, new Map([['conceito-equivalente', 0.99]]), {
-        semanticRescue: true,
-      }).map((item) => item.id),
-    ).toEqual(['conceito-equivalente', 'keyword-fraca']);
+    expect(merged.map((item) => item.id)).toEqual(['antigo', 'novo']);
   });
 });
 
