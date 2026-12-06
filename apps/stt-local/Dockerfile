@@ -50,9 +50,22 @@ RUN CGO_ENABLED=1 GOFLAGS=-mod=readonly go build -trimpath -ldflags="-s -w" -o /
 COPY apps/stt-local/healthcheck /healthcheck
 RUN cd /healthcheck \
     && CGO_ENABLED=0 GOFLAGS=-mod=readonly go build -trimpath -ldflags="-s -w" -o /out/stt-healthcheck .
-ADD --checksum=sha256:${ONNXRUNTIME_SHA256} \
-    https://github.com/microsoft/onnxruntime/releases/download/v${ONNXRUNTIME_VERSION}/onnxruntime-linux-x64-${ONNXRUNTIME_VERSION}.tgz \
-    /tmp/onnxruntime.tgz
+# Both sources must supply the same pinned archive before it can be extracted.
+RUN set -eu; \
+    artifact="onnxruntime-linux-x64-${ONNXRUNTIME_VERSION}.tgz"; \
+    archive=/tmp/onnxruntime.tgz; \
+    for url in \
+        "https://github.com/microsoft/onnxruntime/releases/download/v${ONNXRUNTIME_VERSION}/${artifact}" \
+        "https://dl.photoprism.app/onnx/runtime/v${ONNXRUNTIME_VERSION}/${artifact}"; do \
+        echo "Downloading ONNX Runtime from ${url}"; \
+        if curl --fail --show-error --silent --location --proto '=https' \
+            --connect-timeout 10 --max-time 60 --retry 2 --output "${archive}" "${url}" \
+            && printf '%s  %s\n' "${ONNXRUNTIME_SHA256}" "${archive}" | sha256sum --check --strict; then \
+            exit 0; \
+        fi; \
+    done; \
+    echo "Could not download the pinned ONNX Runtime archive" >&2; \
+    exit 1
 # Only the CPU library is needed; the CUDA provider bridge is left out.
 RUN tar -xzf /tmp/onnxruntime.tgz -C /tmp \
     && ort="/tmp/onnxruntime-linux-x64-${ONNXRUNTIME_VERSION}" \
