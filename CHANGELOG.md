@@ -59,11 +59,21 @@ asynchronously. OAuth supports newer clients while preserving existing grants.
   configure the new `capture-worker` alongside web with the same
   `CAPTURE_WORKER_TOKEN` and a private `CAPTURE_WORKER_URL`. Users activate
   their providers under **Account → AI providers**. Local speech-to-text
-  additionally needs the optional `stt-local` service and `STT_LOCAL_URL`.
+  additionally needs the optional `stt-local` service and `STT_LOCAL_URL`. The sidecar build can use a mirror
+  when the upstream ONNX Runtime archive is unavailable. Both sources must
+  match the same pinned SHA-256.
 - Reuse the configured PostgreSQL and Redis services and the existing storage
   driver and data. For new single-host deployments with local storage, attach a
   persistent volume at `/data/storage`. See `docs/en/DEPLOY.md` for Compose
   and Easypanel setup.
+
+## v0.15.1-dev.1796519480 — 2026-12-05 · Dev
+
+### 🐛 Reliable builds for local speech-to-text
+
+The local speech-to-text image can use a verified mirror when the upstream
+ONNX Runtime download is unavailable. The runtime version and archive checksum
+stay pinned.
 
 ## v0.15.1-dev.1796512796 — 2026-12-05 · Dev
 

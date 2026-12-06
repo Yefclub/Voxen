@@ -59,7 +59,9 @@ asynchronously. OAuth supports newer clients while preserving existing grants.
   configure the new `capture-worker` alongside web with the same
   `CAPTURE_WORKER_TOKEN` and a private `CAPTURE_WORKER_URL`. Users activate
   their providers under **Account → AI providers**. Local speech-to-text
-  additionally needs the optional `stt-local` service and `STT_LOCAL_URL`.
+  additionally needs the optional `stt-local` service and `STT_LOCAL_URL`. The sidecar build can use a mirror
+  when the upstream ONNX Runtime archive is unavailable. Both sources must
+  match the same pinned SHA-256.
 - Reuse the configured PostgreSQL and Redis services and the existing storage
   driver and data. For new single-host deployments with local storage, attach a
   persistent volume at `/data/storage`. See `docs/en/DEPLOY.md` for Compose
@@ -125,7 +127,9 @@ OAuth atende clientes mais novos e preserva autorizações já concedidas.
   captura, configure o novo `capture-worker` junto ao web, com o mesmo
   `CAPTURE_WORKER_TOKEN` e uma `CAPTURE_WORKER_URL` privada. Os usuários
   ativam seus provedores em **Conta → Provedores de IA**. A transcrição local
-  também exige o serviço opcional `stt-local` e a variável `STT_LOCAL_URL`.
+  também exige o serviço opcional `stt-local` e a variável `STT_LOCAL_URL`. A imagem pode usar
+  um espelho quando o arquivo do ONNX Runtime estiver indisponível na origem.
+  As duas origens precisam fornecer o mesmo SHA-256 fixado.
 - Reuse os serviços PostgreSQL e Redis e o driver e os dados de armazenamento
   existentes. Em novas implantações de um único host com armazenamento local,
   monte um volume persistente em `/data/storage`. Consulte `docs/DEPLOY.md`
