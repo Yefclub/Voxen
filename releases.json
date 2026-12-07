@@ -1,5 +1,26 @@
 [
   {
+    "version": "0.16.2-dev.1796609679",
+    "channel": "dev",
+    "type": "fix",
+    "title": "Production update notices follow the installed channel",
+    "body": "The sidebar shows stable release notices on production installations.\nDevelopment installations no longer show production releases as available\nupdates.",
+    "pr": 1150,
+    "author": "Kalyel",
+    "date": "2026-12-06T23:14:28-03:00",
+    "translations": {
+      "en": {
+        "title": "Production update notices follow the installed channel",
+        "body": "The sidebar shows stable release notices on production installations.\nDevelopment installations no longer show production releases as available\nupdates."
+      },
+      "pt-BR": {
+        "title": "Avisos de atualização de produção respeitam o canal instalado",
+        "body": "A barra lateral exibe avisos de versões estáveis em instalações de produção.\nEm instalações DEV, o aviso de atualização de produção fica oculto."
+      }
+    },
+    "prUrl": "https://github.com/Yefclub/Voxen/pull/1150"
+  },
+  {
     "version": "0.16.1",
     "channel": "prod",
     "date": "2026-12-06T02:26:23.274Z",
