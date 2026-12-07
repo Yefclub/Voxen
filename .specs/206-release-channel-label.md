@@ -2,26 +2,21 @@
 
 ## Context
 
-The sidebar update button compares the installed version against GitHub's
-latest stable release. A dev instance whose version is numerically behind the
-stable release — no push to `dev` since the release and the post-release sync
-skipped — sees "v0.15.0 disponível" while running DEV. The label never says
-which channel the available release belongs to, and the details line's "DEV"
-describes the installed instance, so the notification reads as if the update
-were a development build. The same drift also leaves production release
-entries out of the development release feed.
+The sidebar update button advertises published production upgrades. A
+development instance can have a lower version number than the latest stable
+release while still tracking the development channel. Treating that version
+comparison as a production upgrade offer points users at the wrong channel.
 
-The version-dev workflow already self-heals the number on the next push to
-`dev`, and it validates the nine protected contexts before merging; it only
-stalled because it required a `CLEAN` merge state, which advisory security
-findings keep out of reach.
+The development version workflow and post-release sync govern version drift.
+The update notice uses the installed channel to decide whether the stable
+release lookup applies.
 
 ## Glossary
 
 - **Installed channel**: the channel of the running build (`dev` or `prod`),
   derived from the version string.
 - **Available channel**: the channel of the advertised release.
-- **Protected contexts**: the nine required status checks configured for `dev`.
+- **Protected contexts**: the required status checks configured for `dev`.
 - **Drift**: the development version is not ahead of the latest stable version.
 
 ## Requirements
@@ -37,21 +32,24 @@ findings keep out of reach.
 
 ### Event-driven
 
-- When the latest stable release is newer than the installed version, the
-  notification shall label it with its channel.
+- When the latest stable release is newer than an installed production
+  version, the notification shall label it with its production channel.
 - When the guard runs and the development version is behind, it shall fail with
   an actionable message.
 - When the development version is ahead, the guard shall pass without side
   effects.
-- When the version-dev workflow finds the nine protected contexts green, it
+- When the version-dev workflow finds the protected contexts green, it
   shall merge even if a non-required check is failing.
 
 ### State-driven
 
-- While the installed version belongs to the development channel, the details
-  line shall name that channel before the current version.
+- While the installed version belongs to the development channel, the lookup
+  shall return its installed version and channel with no eligible stable release.
 
 ### Unwanted behavior
+
+- If cached release status advertises a production release to a development
+  installation, the sidebar shall hide the offer.
 
 - If the latest release is a draft, a prerelease, or an invalid tag, then the
   system shall keep hiding the notification and expose no available channel.
@@ -60,8 +58,11 @@ findings keep out of reach.
 
 ## Acceptance criteria
 
-- [x] A development instance sees the available release labeled with the
-      production channel and the installed channel in the details line.
+- [x] A development instance receives no stable release offer, including when
+      a stable result is already cached. The sidebar also ignores a stale
+      cross-channel offer.
+- [x] An eligible production update still names the available and installed
+      channels.
 - [x] The update status exposes the available channel as null whenever the
       release is draft, prerelease, or an invalid tag.
 - [x] The comparison tests cover the available channel for valid and invalid

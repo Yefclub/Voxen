@@ -1,4 +1,5 @@
 import { buildReleaseUpdateStatus, type ReleaseUpdateStatus } from '../shared/release-update';
+import { isDevVersion } from '../shared/version-environment';
 
 const LATEST_RELEASE_URL = 'https://api.github.com/repos/Yefclub/Voxen/releases/latest';
 const CACHE_TTL_MS = 30 * 60 * 1000;
@@ -32,6 +33,9 @@ export async function getGitHubReleaseUpdate(
   fetchImpl: typeof fetch = fetch,
   now = new Date(),
 ): Promise<ReleaseUpdateStatus> {
+  if (isDevVersion(appVersion)) {
+    return buildReleaseUpdateStatus({ currentVersion: appVersion, checkedAt: now });
+  }
   if (cache.expiresAt > now.getTime()) return statusFromCache(appVersion, now);
 
   const headers: Record<string, string> = {

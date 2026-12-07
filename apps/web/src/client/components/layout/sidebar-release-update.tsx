@@ -5,7 +5,14 @@ import { useReleaseUpdate } from '../../lib/use-release-update';
 export function SidebarReleaseUpdateButton(): React.ReactElement | null {
   const { t } = useI18n();
   const status = useReleaseUpdate();
-  if (!status?.available || !status.latestTag || !status.releaseUrl) return null;
+  if (
+    !status?.available ||
+    status.latestEnvironment !== status.environment ||
+    !status.latestTag ||
+    !status.releaseUrl
+  ) {
+    return null;
+  }
 
   const targetEnvironment = t(
     status.latestEnvironment === 'dev'
