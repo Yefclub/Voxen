@@ -184,6 +184,34 @@ test.describe('workspace motion and control geometry (spec 233)', () => {
     expect((await page.locator('#desktop-sidebar').boundingBox())!.width).toBe(264);
   });
 
+  test('hides a cached production release offer on a development installation', async ({
+    page,
+  }) => {
+    await page.route('**/api/releases/latest', (route) =>
+      route.fulfill({
+        json: {
+          available: true,
+          currentVersion: '0.15.1-dev.1796512796',
+          environment: 'dev',
+          latestVersion: '0.16.1',
+          latestTag: 'v0.16.1',
+          latestEnvironment: 'prod',
+          releaseUrl: 'https://github.com/Yefclub/Voxen/releases/tag/v0.16.1',
+          checkedAt: '2026-12-07T00:00:00Z',
+        },
+      }),
+    );
+    const status = page.waitForResponse('**/api/releases/latest');
+    await page.reload();
+    expect((await status).ok()).toBeTruthy();
+    await settle(page);
+    const sidebar = page.locator('#desktop-sidebar');
+    await expect(sidebar.getByRole('link', { name: 'Novidades', exact: true })).toBeVisible();
+    await expect(sidebar.getByRole('link', { name: /PRODUÇÃO v0\.16\.1 disponível/ })).toHaveCount(
+      0,
+    );
+  });
+
   test('folds an eligible release region without detaching it before the transition', async ({
     page,
   }) => {
@@ -191,8 +219,8 @@ test.describe('workspace motion and control geometry (spec 233)', () => {
       route.fulfill({
         json: {
           available: true,
-          currentVersion: '0.15.1-dev.1',
-          environment: 'dev',
+          currentVersion: '0.16.0',
+          environment: 'prod',
           latestVersion: '9.9.9',
           latestTag: 'v9.9.9',
           latestEnvironment: 'prod',

@@ -26,6 +26,30 @@ describe('GitHub release update lookup', () => {
     expect(result.available).toBe(true);
   });
 
+  it('keeps the production release feed out of development installations', async () => {
+    let calls = 0;
+    const fetchImpl = (async () => {
+      calls += 1;
+      return Response.json({ tag_name: 'v0.16.1' });
+    }) as unknown as typeof fetch;
+    const currentVersion = '0.15.1-dev.1796512796';
+    const expected = {
+      available: false,
+      environment: 'dev',
+      currentVersion,
+      latestVersion: null,
+      latestTag: null,
+      latestEnvironment: null,
+      releaseUrl: null,
+    };
+
+    expect(await getGitHubReleaseUpdate(currentVersion, fetchImpl)).toMatchObject(expected);
+    expect(calls).toBe(0);
+    expect((await getGitHubReleaseUpdate('0.16.0', fetchImpl)).available).toBe(true);
+    expect(await getGitHubReleaseUpdate(currentVersion, fetchImpl)).toMatchObject(expected);
+    expect(calls).toBe(1);
+  });
+
   it('uses the in-memory cache between authenticated clients', async () => {
     let calls = 0;
     const fetchImpl = (async () => {
