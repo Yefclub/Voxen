@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.16.2-dev.1796609679 — 2026-12-06 · Dev
+
+### 🐛 Production update notices follow the installed channel
+
+The sidebar shows stable release notices on production installations.
+Development installations no longer show production releases as available
+updates.
+
 ## v0.16.1 — 2026-12-06 · Produção
 
 ### Voxen 0.16.1 — reliable startup during MCP OAuth registration
