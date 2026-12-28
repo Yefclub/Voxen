@@ -4,13 +4,16 @@
 
 import { generateStructured, resolveRoleChain, sttPrefersWav, transcribeAudio } from '../ai/client';
 import type { AiRole, CaptureAi, CaptureDeps } from './ports';
+import { waitForCaptureNetwork } from './startup';
 import { createCaptureWorkerClient } from './worker-client';
 
 const NOT_CONFIGURED = new Set(['AI_NOT_CONFIGURED', 'STT_NOT_CONFIGURED']);
 
 async function chainLength(userId: string, role: AiRole): Promise<number> {
   try {
-    return (await resolveRoleChain(userId, role)).length;
+    const chain = await resolveRoleChain(userId, role);
+    if (role === 'standard') await waitForCaptureNetwork(chain.map((entry) => entry.provider));
+    return chain.length;
   } catch (error) {
     const code = (error as { code?: unknown } | null)?.code;
     if (typeof code === 'string' && NOT_CONFIGURED.has(code)) return 0;

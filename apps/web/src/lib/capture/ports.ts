@@ -29,6 +29,7 @@ export interface CaptureAi {
   sttAudioFormat(userId: string): Promise<AudioFormat>;
   generateStructured<T>(input: {
     userId: string;
+    jobId?: string;
     role: Exclude<AiRole, 'stt'>;
     instructions: string;
     untrusted: UntrustedPart[];
@@ -38,6 +39,7 @@ export interface CaptureAi {
   }): Promise<{ output: T; modelRef: string; costUsd: number | null }>;
   transcribeAudio(input: {
     userId: string;
+    jobId?: string;
     chunks: Array<{ data: Uint8Array; mime: string; startSec: number }>;
     language?: string;
     signal: AbortSignal;

@@ -9,13 +9,7 @@ import { MAX_FRAMES, MAX_IMAGES, readImage, saveArtifact, storeImages } from './
 import { VisionSchema } from './interpret';
 import { ensureLease, progress, withTimeout } from './lease';
 import { formatTimestamp } from './markdown';
-import {
-  aiSignal,
-  billFailure,
-  recordCaptureWarning,
-  stopIfLeaseLost,
-  type StepContext,
-} from './ports';
+import { billFailure, recordCaptureWarning, stopIfLeaseLost, type StepContext } from './ports';
 import { CaptureError } from './errors';
 import { usableText } from './steps';
 import type { CaptureArtifact, CaptureImageRef } from './types';
@@ -24,8 +18,6 @@ const VISION_TEXT_THRESHOLD = 1_500;
 /** Images that may join keyframes in the same vision call (6 images at most). */
 const STILLS_WITH_FRAMES = 2;
 const FRAMES_TIMEOUT_MS = 10 * 60_000;
-/** Per chain entry: two 3-minute calls (the schema retry included). */
-const VISION_ENTRY_TIMEOUT_MS = 2 * 3 * 60_000;
 const MAX_DESCRIPTION_CHARS = 800;
 
 /** Requests keyframes from the worker for a link that has video. */
@@ -117,7 +109,8 @@ export async function visionStep(
       untrusted: parts,
       schema: VisionSchema,
       maxOutputTokens: Math.max(1_200, parts.length * 300),
-      signal: await aiSignal(ctx, 'vision', VISION_ENTRY_TIMEOUT_MS),
+      signal: ctx.signal,
+      jobId: job.id,
     });
     ctx.cost.usd += vision.costUsd ?? 0;
     const imageDescriptions: NonNullable<CaptureArtifact['imageDescriptions']> = [];

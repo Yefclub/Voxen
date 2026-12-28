@@ -10,12 +10,11 @@ import {
   type InterpretationOutput,
 } from './interpret';
 import { ensureLease, mapUnknownError, progress } from './lease';
-import { aiSignal, billFailure, type StepContext } from './ports';
+import { billFailure, type StepContext } from './ports';
 import { usableText } from './steps';
 import type { CaptureArtifact, CaptureInterpretation } from './types';
 
 const REPORT_LIMIT = 20_000;
-const MODEL_ENTRY_TIMEOUT_MS = 2 * 3 * 60_000;
 const ANALYSIS_TIMEOUT_MS = 15 * 60_000;
 
 function reportBatches(reports: CaptureInterpretation[]): CaptureInterpretation[][] {
@@ -71,7 +70,8 @@ export async function interpretStep(
       untrusted: [{ text: sourceBlock(context, text) }],
       schema: withComments ? InterpretationWithAudienceSchema : InterpretationSchema,
       maxOutputTokens: 2_000,
-      signal: AbortSignal.any([budget, await aiSignal(ctx, 'standard', MODEL_ENTRY_TIMEOUT_MS)]),
+      signal: budget,
+      jobId: job.id,
     });
     const usd = result.costUsd ?? 0;
     ctx.cost.usd += usd;

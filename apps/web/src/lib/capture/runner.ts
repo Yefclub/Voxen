@@ -2,8 +2,8 @@
 // Capture runner (spec 220) — durable capture jobs in the web process
 // ============================================================================
 // Same lease model as knowledge-deletion-executor: FOR UPDATE SKIP LOCKED
-// claim, 90 s lease with 20 s heartbeat, fencing on workerId + status, 3
-// attempts. One capture at a time (the reference host has 4 cores). Each step
+// claim, 90 s lease with 20 s heartbeat, fencing on workerId + status, two
+// attempts. Two independent slots drain the queue (spec 234). Each step
 // persists a progress event; the worker artifact is stored so a retry skips
 // the download. Cancellation flips the row to CANCELLED, which breaks the
 // fence; the runner notices on heartbeat or at the next step boundary.
@@ -289,7 +289,8 @@ export async function runCaptureJob(job: ClaimedCaptureJob, deps: CaptureDeps): 
 // Drain loop
 // ---------------------------------------------------------------------------
 
-let draining: Promise<void> | null = null;
+type CaptureSlot = { task: Promise<void> | null; wakeup: boolean };
+const slots: CaptureSlot[] = Array.from({ length: 2 }, () => ({ task: null, wakeup: false }));
 
 export async function listRunnableCaptureJobs(now = new Date(), limit = 10): Promise<string[]> {
   const rows = await db.$queryRaw<Array<{ id: string }>>`
@@ -299,34 +300,39 @@ export async function listRunnableCaptureJobs(now = new Date(), limit = 10): Pro
         (status = 'QUEUED' AND ("notBefore" IS NULL OR "notBefore" <= ${now}))
         OR (status = 'RUNNING' AND "leaseExpiresAt" < ${now})
       )
-    ORDER BY "queuedAt" ASC
+    ORDER BY "queuedAt" ASC, id ASC
     LIMIT ${limit}
   `;
   return rows.map((row) => row.id);
 }
 
-/** Claims and runs runnable captures one at a time until none are left. */
-export function drainCaptureJobs(deps: CaptureDeps): Promise<void> {
-  if (draining) return draining;
-  const owner = `web-capture-${randomUUID()}`;
-  draining = (async () => {
-    try {
-      for (let guard = 0; guard < 1_000; guard += 1) {
-        const ids = await listRunnableCaptureJobs();
-        if (ids.length === 0) return;
-        let ran = false;
-        for (const id of ids) {
-          const job = await claimCaptureJob(id, owner);
-          if (!job) continue;
-          ran = true;
-          await runCaptureJob(job, deps);
-          break;
-        }
-        if (!ran) return;
+async function drainSlot(slot: CaptureSlot, deps: CaptureDeps): Promise<void> {
+  try {
+    for (let guard = 0; guard < 1_000; guard += 1) {
+      slot.wakeup = false;
+      const ids = await listRunnableCaptureJobs();
+      let job: ClaimedCaptureJob | null = null;
+      for (const id of ids) {
+        // A reclaimed lease must never share a fence with the old attempt.
+        job = await claimCaptureJob(id, `web-capture-${randomUUID()}`);
+        if (job) break;
       }
-    } finally {
-      draining = null;
+      if (job) await runCaptureJob(job, deps);
+      // A notification may have arrived after the last empty query started.
+      else if (!slot.wakeup) return;
     }
-  })();
-  return draining;
+  } finally {
+    slot.task = null;
+  }
+}
+
+/** Wake idle slots immediately, even when another capture is still running. */
+export async function drainCaptureJobs(deps: CaptureDeps): Promise<void> {
+  await Promise.all(
+    slots.map((slot) => {
+      slot.wakeup = true;
+      slot.task ??= drainSlot(slot, deps);
+      return slot.task;
+    }),
+  );
 }

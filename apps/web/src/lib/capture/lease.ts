@@ -7,7 +7,7 @@ import { CaptureError, captureErrorMessage, isCaptureErrorCode } from './errors'
 
 export const CAPTURE_LEASE_TTL_MS = 90_000;
 const HEARTBEAT_MS = 20_000;
-export const CAPTURE_MAX_ATTEMPTS = 3;
+export const CAPTURE_MAX_ATTEMPTS = 2;
 
 export type ClaimedCaptureJob = {
   id: string;

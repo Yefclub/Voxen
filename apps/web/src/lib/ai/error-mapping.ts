@@ -24,6 +24,15 @@ export function toAiError(error: unknown, resolved: Pick<ResolvedRole, 'provider
       : undefined;
   if (lastError !== undefined && lastError !== error) return toAiError(lastError, resolved);
 
+  const transport = transientTransport(error);
+  if (transport && !(APICallError.isInstance(error) && error.statusCode)) {
+    return new AiError('LLM_FAILED', 'Temporary provider connection failure.', {
+      provider,
+      transport,
+      retryable: true,
+    });
+  }
+
   if (APICallError.isInstance(error)) {
     const status = error.statusCode ?? null;
     if (status === 401 || status === 403) {
@@ -80,4 +89,25 @@ function isAbortLike(error: unknown): boolean {
   if (name === 'AbortError' || name === 'TimeoutError') return true;
   const cause = (error as { cause?: unknown }).cause;
   return cause !== undefined && cause !== error && isAbortLike(cause);
+}
+
+const NETWORK_ERRORS = new Set([
+  'ENETUNREACH',
+  'EHOSTUNREACH',
+  'ECONNRESET',
+  'ECONNREFUSED',
+  'ETIMEDOUT',
+  'UND_ERR_CONNECT_TIMEOUT',
+  'UND_ERR_SOCKET',
+]);
+
+function transientTransport(error: unknown) {
+  let cause = error;
+  for (let depth = 0; depth < 8 && cause && typeof cause === 'object'; depth++) {
+    const code = 'code' in cause ? cause.code : null;
+    if (code === 'EAI_AGAIN' || code === 'ENOTFOUND') return 'dns';
+    if (typeof code === 'string' && NETWORK_ERRORS.has(code)) return 'network';
+    cause = 'cause' in cause ? cause.cause : null;
+  }
+  return undefined;
 }

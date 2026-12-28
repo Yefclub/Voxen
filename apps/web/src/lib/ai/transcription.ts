@@ -63,7 +63,7 @@ export async function transcribeWithSdk(
     model,
     audio: chunk.data,
     timestampGranularities: ['segment'],
-    maxRetries: 1,
+    maxRetries: 0,
     abortSignal: signal,
     providerOptions: sttProviderOptions(resolved.provider, language),
   });

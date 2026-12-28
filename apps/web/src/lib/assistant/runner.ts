@@ -5,8 +5,10 @@ import {
   resolveRoleChain,
   callOptions,
   effectiveMaxOutputTokens,
+  toAiError,
   type KeyedResolvedRole,
 } from '../ai/client';
+import { startAiAttempt } from '../ai/attempt';
 import { estimateTextCostUsd } from '../ai/catalog';
 import { getRoleReasoning } from '../ai/credentials';
 import { getAssistantPreferences } from './preferences';
@@ -87,19 +89,34 @@ export async function executeAssistantRun(id: string, dependencies: Dependencies
     }
     let emitted = false;
     let finished = false;
-    for (const entry of chain) {
-      try {
-        await withAssistantLease(run, async (tx) => {
-          await tx.assistantRun.update({
-            where: { id: run.id },
-            data: { model: `${entry.provider}:${entry.model}` },
-          });
+    for (const [index, entry] of chain.entries()) {
+      signal.throwIfAborted();
+      await withAssistantLease(run, async (tx) => {
+        await tx.assistantRun.update({
+          where: { id: run.id },
+          data: { model: `${entry.provider}:${entry.model}` },
         });
+      });
+      const finish = startAiAttempt(entry, {
+        role: preferences.role,
+        operation: 'assistant',
+        requestId: run.id,
+        position: index + 1,
+        attempt: 1,
+      });
+      try {
         const agent = new ToolLoopAgent({
           model: dependencies.model?.(entry) ?? providerLanguageModel(entry),
           tools,
           instructions: ASSISTANT_INSTRUCTIONS,
           maxRetries: 0,
+          // The SDK's default error callback prints raw upstream errors. The
+          // stream error branch below emits only the bounded attempt fields.
+          onError: () => undefined,
+          onToolExecutionStart: () => {
+            // An abort can reach the consumer before the queued tool-call part.
+            emitted = true;
+          },
           stopWhen: isStepCount(12),
           maxOutputTokens: effectiveMaxOutputTokens(entry.catalog, 6000, reasoning, entry.provider),
           ...callOptions(entry.provider, entry.catalog, reasoning),
@@ -133,11 +150,12 @@ export async function executeAssistantRun(id: string, dependencies: Dependencies
         const result = await agent.stream({
           messages,
           abortSignal: signal,
-          timeout: { totalMs: 8 * 60_000, stepMs: 3 * 60_000 },
+          timeout: { totalMs: 8 * 60_000, stepMs: 60_000 },
         });
         let savedAt = 0;
         for await (const part of result.fullStream) {
           if (part.type === 'error') throw part.error;
+          if (part.type === 'abort') throw new DOMException('Assistant interrupted', 'AbortError');
           if (part.type === 'tool-call') {
             emitted = true;
             await recordEvent(run, 'tool', { name: part.toolName });
@@ -159,10 +177,14 @@ export async function executeAssistantRun(id: string, dependencies: Dependencies
             }
           }
         }
+        signal.throwIfAborted();
+        if (!text.trim()) throw new Error('EMPTY_MODEL_OUTPUT');
         await appendAssistantOutput(run, text);
+        finish();
         finished = true;
         break;
       } catch (error) {
+        finish(toAiError(error, entry));
         await withAssistantLease(run, async (tx) => {
           await tx.assistantRun.update({ where: { id: run.id }, data: { costUsd: null } });
         });
@@ -201,7 +223,8 @@ export async function executeAssistantRun(id: string, dependencies: Dependencies
     const code =
       error instanceof Error && ['AI_NOT_CONFIGURED', 'CONTEXT_LIMIT'].includes(error.message)
         ? error.message
-        : signal.aborted
+        : signal.aborted ||
+            (error instanceof DOMException && ['AbortError', 'TimeoutError'].includes(error.name))
           ? 'INTERRUPTED'
           : 'MODEL_FAILED';
     await withAssistantLease(run, async (tx) => {

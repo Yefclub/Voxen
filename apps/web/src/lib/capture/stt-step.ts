@@ -95,6 +95,7 @@ export async function speechStep(
     if (audio.chunks.length === 0) throw new CaptureError('NO_TEXT');
     const stt = await deps.ai.transcribeAudio({
       userId: job.userId,
+      jobId: job.id,
       chunks: decodeAudio(audio),
       language: artifact.language ?? undefined,
       signal: await aiSignal(ctx, 'stt', STT_ENTRY_TIMEOUT_MS),
