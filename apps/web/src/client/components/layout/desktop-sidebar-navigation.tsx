@@ -98,7 +98,7 @@ export function DesktopSidebarNavigation({
             </span>
           </WorkspaceLink>
         </Button>
-        <WorkspaceSearch collapsed={collapsed} />
+        <WorkspaceSearch key={pathname} collapsed={collapsed} />
       </SidebarHeader>
       <SidebarContent
         id="desktop-sidebar-navigation"

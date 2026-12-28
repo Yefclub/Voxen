@@ -93,3 +93,41 @@ test('retries a failed query without losing it and opens all results by mouse', 
     await cleanupWorkspace(seed.userId);
   }
 });
+
+test('Back closes quick search and later sidebar navigation keeps it closed', async ({ page }) => {
+  const seed = await seedWorkspace(page, 'workspace-history');
+  try {
+    const sidebar = page.locator('#desktop-sidebar');
+    const trigger = sidebar.getByRole('button', { name, exact: true });
+    const dialog = page.getByRole('dialog', { name });
+    await page.goto('/transcricoes');
+    await sidebar.locator('a[href="/capturar"]').click();
+    await expect(page).toHaveURL('/capturar');
+    await trigger.click();
+    await expect(dialog.getByRole('searchbox')).toBeFocused();
+
+    await page.goBack();
+    await expect(page).toHaveURL('/transcricoes');
+    await expect(dialog).toHaveCount(0);
+    await sidebar.locator('a[href="/notas"]').click();
+    await expect(page).toHaveURL('/notas');
+    await expect(page.locator('main h1')).toHaveText('Notas');
+    await expect(dialog).toHaveCount(0);
+
+    await sidebar.locator('a[href="/capturar"]').click();
+    await expect(page).toHaveURL('/capturar');
+    await expect(page.locator('main h1')).toHaveText('Capturas');
+    await trigger.click();
+    await expect(dialog.getByRole('searchbox')).toBeFocused();
+    await page.goBack();
+    await expect(page).toHaveURL('/notas');
+    await expect(page.locator('main h1')).toHaveText('Notas');
+    await expect(dialog).toHaveCount(0);
+    await page.goForward();
+    await expect(page).toHaveURL('/capturar');
+    await expect(page.locator('main h1')).toHaveText('Capturas');
+    await expect(dialog).toHaveCount(0);
+  } finally {
+    await cleanupWorkspace(seed.userId);
+  }
+});
