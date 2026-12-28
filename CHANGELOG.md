@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.16.2-dev.1798461350 — 2026-12-28 · Dev
+
+### ⚡ Keep captures moving when an AI request stalls
+
+Two captures can now run at the same time. Text and image analysis have shorter deadlines, and a temporary provider failure gets one automatic capture retry. When enough evidence remains, captures can finish with a warning about missing image descriptions. Interrupted chat replies are identified as incomplete. When a media site rejects a partial download, Voxen tries a fresh HTTPS stream within the same time limit.
+
 ## v0.16.2-dev.1796609679 — 2026-12-06 · Dev
 
 ### 🐛 Production update notices follow the installed channel
