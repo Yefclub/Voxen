@@ -20,9 +20,14 @@ export function withTimeout(signal: AbortSignal | undefined, timeoutMs: number):
 export async function withinDeadline<T>(
   signal: AbortSignal,
   start: () => Promise<T>,
-  provider?: ResolvedRole['provider'],
+  speech?: { provider: ResolvedRole['provider']; caller?: AbortSignal },
 ): Promise<T> {
-  const expired = () => new AiError('TIMEOUT', 'The model deadline expired.', { provider });
+  const expired = () =>
+    new AiError('TIMEOUT', 'The model deadline expired.', {
+      provider: speech?.provider,
+      // A stalled local sidecar can be retried. The caller's own deadline is final.
+      retryable: speech?.provider === 'local' && !speech.caller?.aborted,
+    });
   if (signal.aborted) throw expired();
   let abort!: () => void;
   const interrupted = new Promise<never>((_, reject) => {

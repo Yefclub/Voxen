@@ -1,7 +1,7 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { MockTranscriptionModelV4 } from 'ai/test';
 import { estimateSttCostUsd, findCatalogModel } from './catalog';
-import { createAiClient, type AudioChunk } from './client';
+import { createAiClient, STT_TIMEOUT_MS, type AudioChunk } from './client';
 import { parseModelRoles, type ModelRoles } from './credentials';
 import { AiError } from './errors';
 import { transcribeWithLocal } from './local-stt';
@@ -335,6 +335,30 @@ describe('local STT transport', () => {
     await expect(
       transcribeWithLocal(BASE, wav(0), 'pt', AbortSignal.timeout(5), hanging),
     ).rejects.toMatchObject({ code: 'TIMEOUT', provider: 'local', retryable: true });
+  });
+
+  test('the client distinguishes local entry expiry from the caller deadline', async () => {
+    const normal = AbortSignal.timeout.bind(AbortSignal);
+    const spy = spyOn(AbortSignal, 'timeout').mockImplementation((ms) =>
+      normal(ms === STT_TIMEOUT_MS ? 100 : ms),
+    );
+    const hanging = (async (_input: RequestInfo | URL, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal!.reason));
+      })) as typeof fetch;
+    const ai = client({ stt: [{ ...LOCAL }] }, { fetch: hanging });
+    try {
+      await expect(ai.transcribeAudio({ userId: USER, chunks: [wav(0)] })).rejects.toMatchObject({
+        code: 'TIMEOUT',
+        provider: 'local',
+        retryable: true,
+      });
+      await expect(
+        ai.transcribeAudio({ userId: USER, chunks: [wav(0)], signal: normal(5) }),
+      ).rejects.toMatchObject({ code: 'TIMEOUT', provider: 'local', retryable: false });
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   test('a caller abort stops the chain: no further entry is tried', async () => {

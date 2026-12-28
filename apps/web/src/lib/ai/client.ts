@@ -426,7 +426,7 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
         piece = await withinDeadline(
           signal,
           () => transcribeChunk(resolved, chunk, input.language, signal),
-          resolved.provider,
+          { provider: resolved.provider, caller: input.signal },
         );
         finish();
       } catch (error) {

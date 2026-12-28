@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { StreamProviderError } from 'ai';
 import { AiError } from './errors';
 import { startAiAttempt } from './attempt';
 import { toAiError } from './error-mapping';
@@ -44,6 +45,18 @@ describe('AI attempt diagnostics', () => {
     });
     expect(events[1]).toMatchObject({ outcome: 'success' });
     expect(JSON.stringify(events)).not.toMatch(/private-key|source content/);
+  });
+
+  test('preserves the status and retryability of an SDK streaming error without the payload', () => {
+    const error = new StreamProviderError({
+      message: 'private message',
+      statusCode: 503,
+      isRetryable: true,
+      data: { source: 'private payload' },
+    });
+    const mapped = toAiError(error, { provider: 'google', apiKey: 'private-key' });
+    expect(mapped).toMatchObject({ code: 'LLM_FAILED', status: 503, retryable: true });
+    expect(mapped.message + JSON.stringify(mapped)).not.toContain('private');
   });
 
   test('detects transient DNS failures inside provider errors without logging a hostname', () => {
