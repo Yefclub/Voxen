@@ -159,7 +159,7 @@ export function LoginPage(): React.ReactElement {
       ) : (
         <>
           <div className="space-y-2.5">
-            <h1 className="font-display text-[32px] font-semibold leading-tight tracking-[-0.025em] sm:text-[36px]">
+            <h1 className="font-editorial text-[clamp(2.125rem,5vw,2.875rem)] font-medium leading-[1.06] tracking-[-0.04em] text-balance">
               {t('auth.signInTitle')}
             </h1>
             <p className="text-[15px] text-[var(--color-app-muted)] leading-relaxed">
@@ -188,7 +188,7 @@ export function LoginPage(): React.ReactElement {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder={t('auth.emailPlaceholder')}
-                className="w-full bg-transparent text-sm px-4 py-3.5 rounded-xl focus:outline-none placeholder:text-[var(--color-app-muted)]"
+                className="w-full bg-transparent text-base px-4 py-3 rounded-xl focus:outline-none placeholder:text-[var(--color-app-muted)]"
               />
             </AuthInputFrame>
 
@@ -206,7 +206,7 @@ export function LoginPage(): React.ReactElement {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
-                  className="w-full bg-transparent text-sm px-4 pr-11 py-3.5 rounded-xl focus:outline-none placeholder:text-[var(--color-app-muted)]"
+                  className="w-full bg-transparent text-base px-4 pr-11 py-3 rounded-xl focus:outline-none placeholder:text-[var(--color-app-muted)]"
                 />
                 <button
                   type="button"
@@ -223,7 +223,7 @@ export function LoginPage(): React.ReactElement {
               variant="primary"
               type="submit"
               disabled={loading || ssoLoading}
-              className="h-12 w-full"
+              className="h-12 w-full rounded-xl text-[15px] motion-safe:[&_svg]:transition-transform motion-safe:hover:[&_svg]:translate-x-1"
             >
               {loading ? <Spinner /> : t('auth.signIn')}
               {!loading && <ArrowRight className="h-4 w-4" />}
@@ -250,7 +250,7 @@ export function LoginPage(): React.ReactElement {
           </form>
 
           {canSignUp && (
-            <p className="text-center text-sm text-[var(--color-app-muted)] pt-2 border-t border-[var(--color-app-border)]/60">
+            <p className="text-center text-sm text-[var(--color-app-muted)] pt-1">
               {t('auth.noAccount')}{' '}
               <Link
                 to="/cadastro"
@@ -262,7 +262,7 @@ export function LoginPage(): React.ReactElement {
           )}
 
           {!canSignUp && (
-            <p className="text-center text-xs text-[var(--color-app-muted)] pt-2 border-t border-[var(--color-app-border)]/60 inline-flex items-center justify-center gap-1.5 w-full">
+            <p className="text-center text-xs text-[var(--color-app-muted)] pt-1 inline-flex items-center justify-center gap-1.5 w-full">
               <Lock className="h-3 w-3" />
               {t('auth.signupsClosed')}
             </p>
@@ -278,14 +278,19 @@ function FirstRunCallout({ onContinue }: { onContinue: () => void }): React.Reac
   return (
     <div className="space-y-6">
       <div className="space-y-2.5">
-        <h1 className="font-display text-[32px] font-semibold leading-tight tracking-[-0.025em] sm:text-[36px]">
+        <h1 className="font-editorial text-[clamp(2.125rem,5vw,2.875rem)] font-medium leading-[1.06] tracking-[-0.04em] text-balance">
           {t('auth.firstRunTitle')}
         </h1>
         <p className="text-[15px] text-[var(--color-app-muted)] leading-relaxed">
           {t('auth.firstRunSubtitle')}
         </p>
       </div>
-      <Button variant="primary" type="button" onClick={onContinue} className="h-12 w-full">
+      <Button
+        variant="primary"
+        type="button"
+        onClick={onContinue}
+        className="h-12 w-full rounded-xl text-[15px] motion-safe:[&_svg]:transition-transform motion-safe:hover:[&_svg]:translate-x-1"
+      >
         {t('auth.createAdmin')}
         <ArrowRight className="h-4 w-4" />
       </Button>

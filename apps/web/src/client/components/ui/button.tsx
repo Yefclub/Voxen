@@ -7,7 +7,7 @@ import { cn } from '../../lib/utils';
 const buttonVariants = cva(
   [
     'relative inline-flex items-center justify-center gap-2 whitespace-nowrap',
-    'rounded-lg text-sm font-medium tracking-tight',
+    'rounded-lg text-sm font-medium tracking-[-0.01em]',
     'transition-[transform,background-color,border-color,color] duration-200 ease-out',
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-app-bg)]',
     'disabled:pointer-events-none disabled:opacity-50',
@@ -19,13 +19,13 @@ const buttonVariants = cva(
         default:
           'bg-[var(--color-app-inverted)] text-[var(--color-app-inverted-fg)] hover:bg-[var(--color-app-inverted-hover)]',
         primary:
-          'bg-[var(--color-accent-primary)] text-[var(--color-app-bg)] font-semibold hover:brightness-110',
+          'bg-[var(--color-app-action)] text-[var(--color-app-action-ink)] shadow-[var(--app-control-depth)] font-semibold hover:brightness-105',
         violet:
-          'bg-[var(--color-accent-primary)] text-[var(--color-app-bg)] font-semibold hover:brightness-110',
+          'bg-[var(--color-app-action)] text-[var(--color-app-action-ink)] shadow-[var(--app-control-depth)] font-semibold hover:brightness-105',
         secondary:
-          'bg-[var(--color-app-surface)] text-[var(--color-app-fg)] border border-[var(--color-app-border-strong)] hover:bg-[var(--color-app-surface-hover)]',
+          'bg-[var(--color-app-surface)] text-[var(--color-app-fg)] border border-[var(--color-app-border)] hover:bg-[var(--color-app-surface-hover)]',
         outline:
-          'border border-[var(--color-app-border-strong)] bg-transparent text-[var(--color-app-fg)] hover:bg-[var(--color-app-surface)]',
+          'border border-[var(--color-app-border)] bg-transparent text-[var(--color-app-fg)] hover:bg-[var(--color-app-surface)]',
         ghost:
           'bg-transparent text-[var(--color-app-subtle)] hover:bg-[var(--color-app-surface)] hover:text-[var(--color-app-fg)]',
         disclosure:
@@ -35,9 +35,9 @@ const buttonVariants = cva(
         link: 'text-[var(--color-app-fg)] underline-offset-4 hover:underline px-0 hover:text-[var(--color-accent-primary)]',
       },
       size: {
-        default: 'h-auto min-h-10 px-4 py-2 [@media(pointer:coarse)]:min-h-11',
+        default: 'h-auto min-h-11 px-4 py-2 [@media(pointer:coarse)]:min-h-11',
         sm: 'h-auto min-h-9 px-3 py-1.5 text-sm rounded-lg [@media(pointer:coarse)]:min-h-11',
-        lg: 'h-auto min-h-10 px-5 py-2',
+        lg: 'h-auto min-h-11 px-5 py-2',
         xl: 'h-auto min-h-12 px-7 text-base rounded-xl',
         icon: 'h-10 w-10 p-0 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11',
       },

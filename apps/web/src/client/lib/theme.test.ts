@@ -33,8 +33,8 @@ describe('Voxen appearance migration', () => {
   test('toggles the complete identity and browser chrome together', () => {
     expect(toggleLightDark('light')).toBe('dark');
     expect(toggleLightDark('dark')).toBe('light');
-    expect(themeColor('dark')).toBe('#141a18');
-    expect(themeColor('light')).toBe('#f8f9f6');
+    expect(themeColor('dark')).toBe('#101116');
+    expect(themeColor('light')).toBe('#f7f8fc');
   });
 });
 

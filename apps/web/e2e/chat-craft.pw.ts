@@ -129,8 +129,11 @@ test.describe('focused conversation craft', () => {
     await page
       .getByRole('textbox', { name: 'Mensagem' })
       .fill('Prepare uma resposta para a validação sintética.');
+    // The pending control renders before the server has persisted the run.
+    const queued = page.waitForResponse('**/api/chat/messages');
     await page.getByRole('button', { name: 'Enviar', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Parar', exact: true })).toBeVisible();
+    expect((await queued).ok()).toBe(true);
     const run = await db.assistantRun.findFirstOrThrow({
       where: { userId: workspace.userId, status: 'QUEUED' },
     });

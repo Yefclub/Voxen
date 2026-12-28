@@ -1,4 +1,3 @@
-import { useNavigate } from 'react-router-dom';
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -8,8 +7,7 @@ import * as AvatarPrimitive from '@radix-ui/react-avatar';
 import { ChevronDown, LogOut, ShieldCheck, User as UserIcon } from '../ui/icons';
 import { Avatar, AvatarFallback } from '../ui/avatar';
 import { Badge } from '../ui/badge';
-import { useMe } from '../../lib/hooks';
-import { apiPost } from '../../lib/api';
+import { useSignOut } from '../../lib/use-sign-out';
 import { useI18n } from '../../lib/i18n';
 import { cn } from '../../lib/utils';
 import type { MeUser } from '../../lib/types';
@@ -37,13 +35,7 @@ export function AccountMenu({
   compact?: boolean;
 }): React.ReactElement {
   const { t } = useI18n();
-  const { refresh } = useMe();
-  const navigate = useNavigate();
-  const onSignOut = async (): Promise<void> => {
-    await apiPost('/api/auth/sign-out').catch(() => undefined);
-    await refresh();
-    navigate('/entrar');
-  };
+  const onSignOut = useSignOut();
   return (
     <DropdownMenu
       presentation="popover"

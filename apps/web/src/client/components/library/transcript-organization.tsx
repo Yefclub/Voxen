@@ -223,7 +223,7 @@ export function TranscriptOrganization({
         >
           <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-sm py-3 text-sm font-medium text-[var(--color-app-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-focus)] [&::-webkit-details-marker]:hidden">
             {t('organization.history')}
-            <ChevronDown className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+            <ChevronDown className="mr-1 h-4 w-4 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
           </summary>
           <div className="divide-y divide-[var(--color-app-border)]">
             {historyPath && !historyData && !history.error && (

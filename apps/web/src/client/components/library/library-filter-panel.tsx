@@ -17,7 +17,7 @@ export function LibraryFilterPanel({
   const desktop = useIsDesktop();
   const [open, setOpen] = useState(false);
   const trigger = (
-    <Button variant="secondary">
+    <Button variant="outline" className="min-h-11 shrink-0 px-3 sm:px-4">
       <SlidersHorizontal className="h-4 w-4" aria-hidden />
       {t('common.filters')}
       {count > 0 && <span className="tabular-nums">({count})</span>}

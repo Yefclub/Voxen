@@ -13,6 +13,13 @@
   src: url('/fonts/inter.woff2') format('woff2');
 }
 @font-face {
+  font-family: 'Newsreader';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('/fonts/newsreader.woff2') format('woff2');
+}
+@font-face {
   font-family: 'Bricolage Grotesque';
   font-style: normal;
   font-weight: 500 700;
@@ -31,29 +38,33 @@
 @theme {
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-display: 'Bricolage Grotesque', 'Inter', sans-serif;
+  --font-heading: var(--font-display);
+  --font-editorial: 'Newsreader', Georgia, serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
-  --color-app-bg: #141a18;
-  --color-app-bg-elevated: #1b221f;
-  --color-app-surface: #202824;
-  --color-app-surface-hover: #29342e;
-  --color-app-border: #344139;
-  --color-app-border-strong: #6e8074;
-  --color-app-fg: #edf2ed;
-  --color-app-muted: #a2afa6;
-  --color-app-subtle: #bdc9c0;
+  --color-app-bg: #101116;
+  --color-app-action: #365ecd;
+  --color-app-action-ink: #ffffff;
+  --color-app-bg-elevated: #191b21;
+  --color-app-surface: #21232b;
+  --color-app-surface-hover: #2c2f38;
+  --color-app-border: #30323b;
+  --color-app-border-strong: #717687;
+  --color-app-fg: #f4f5fa;
+  --color-app-muted: #a3a9ba;
+  --color-app-subtle: #c7cbd8;
   --color-app-success-fg: #80ddb0;
   --color-app-warning-fg: #ebca83;
-  --color-app-danger: #ff9f9f;
-  --color-accent-primary: #80ddb0;
-  --color-accent-primary-soft: #80ddb01a;
+  --color-app-danger: #ffa1aa;
+  --color-accent-primary: #9bb6ff;
+  --color-accent-primary-soft: #809eff21;
   --color-accent-emerald: #80ddb0;
   --color-accent-emerald-soft: #80ddb01a;
-  --color-accent-violet: #b6abed;
-  --color-accent-violet-soft: #b6abed1a;
+  --color-accent-violet: #c2aaff;
+  --color-accent-violet-soft: #c2aaff1a;
   --color-accent-amber: #ebca83;
-  --color-accent-rose: #ff9f9f;
-  --color-app-inverted: #edf2ed;
-  --color-app-inverted-fg: #141a18;
+  --color-accent-rose: #ffa1aa;
+  --color-app-inverted: #f4f5fa;
+  --color-app-inverted-fg: #101116;
   --color-app-inverted-hover: #ffffff;
   --color-app-elevate: transparent;
   --radius-sm: 6px;
@@ -65,38 +76,46 @@
 }
 
 :root {
+  --color-app-nav: #0d0e12;
+  --app-control-depth: inset 0 1px 0 rgb(255 255 255 / 14%), 0 1px 3px rgb(0 0 0 / 18%);
+  --app-field-depth: 0 2px 6px rgb(0 0 0 / 10%), 0 12px 40px rgb(0 0 0 / 12%);
   --theme-html-bg: var(--color-app-bg);
   --theme-selection: var(--color-accent-primary-soft);
   --theme-focus: var(--color-accent-primary);
-  --color-app-scrim: rgb(8 18 13 / 56%);
+  --color-app-scrim: rgb(9 10 19 / 58%);
   --app-shadow-overlay: 0 18px 60px rgb(0 0 0 / 22%);
 }
 
 [data-theme='light'] {
   color-scheme: light;
-  --color-app-bg: #f8f9f6;
+  --color-app-action: #3156c9;
+  --color-app-action-ink: #ffffff;
+  --app-control-depth: inset 0 1px 0 rgb(255 255 255 / 24%), 0 1px 3px rgb(20 42 107 / 14%);
+  --app-field-depth: 0 1px 4px rgb(20 42 107 / 5%), 0 10px 26px rgb(20 42 107 / 5%);
+  --color-app-nav: #eff0f4;
+  --color-app-bg: #f7f8fc;
   --color-app-bg-elevated: #ffffff;
-  --color-app-surface: #f0f3ed;
-  --color-app-surface-hover: #e7ece3;
-  --color-app-border: #dce3d7;
-  --color-app-border-strong: #76866f;
-  --color-app-fg: #19251d;
-  --color-app-muted: #5d6e60;
-  --color-app-subtle: #465949;
+  --color-app-surface: #eef0f7;
+  --color-app-surface-hover: #e4e7f1;
+  --color-app-border: #dcdfe7;
+  --color-app-border-strong: #737990;
+  --color-app-fg: #191b28;
+  --color-app-muted: #565d70;
+  --color-app-subtle: #3d435c;
   --color-app-success-fg: #076b50;
-  --color-app-warning-fg: #7b550c;
-  --color-app-danger: #b52c37;
-  --color-accent-primary: #076b50;
-  --color-accent-primary-soft: #076b5010;
+  --color-app-warning-fg: #774908;
+  --color-app-danger: #ac253e;
+  --color-accent-primary: #274fc2;
+  --color-accent-primary-soft: #335ada14;
   --color-accent-emerald: #076b50;
   --color-accent-emerald-soft: #076b5010;
-  --color-accent-violet: #66539e;
-  --color-accent-violet-soft: #66539e12;
-  --color-accent-amber: #7b550c;
-  --color-accent-rose: #b52c37;
-  --color-app-inverted: #19251d;
+  --color-accent-violet: #674399;
+  --color-accent-violet-soft: #67439912;
+  --color-accent-amber: #774908;
+  --color-accent-rose: #ac253e;
+  --color-app-inverted: #191b28;
   --color-app-inverted-fg: #ffffff;
-  --color-app-inverted-hover: #2f4435;
+  --color-app-inverted-hover: #303449;
 }
 
 @layer components {
@@ -178,14 +197,6 @@
     }
     *::-webkit-scrollbar {
       display: none;
-    }
-
-    /* iOS amplia automaticamente campos menores que 16px e desloca todo o
-       shell do PWA. Mantém composer, filtros e formulários estáveis ao focar. */
-    input,
-    textarea,
-    select {
-      font-size: 16px;
     }
 
     button,
@@ -475,5 +486,14 @@
   }
   html[data-keyboard='open'] [data-app-main] {
     padding-bottom: 1rem;
+  }
+}
+
+/* A coarse input must stay readable even when a local utility sizes its label. */
+@media (pointer: coarse) {
+  input:not([type='checkbox'], [type='radio'], [type='file'], [type='range'], [type='color']),
+  textarea,
+  select {
+    font-size: max(16px, 1rem);
   }
 }

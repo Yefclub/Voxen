@@ -44,7 +44,7 @@
     height: 44px;
     gap: 8px;
     padding: 0 12px;
-    border: 1px solid var(--color-app-border);
+    border: 1px solid var(--color-app-border-strong);
     border-radius: var(--radius-lg);
     background: var(--color-app-bg-elevated);
     color: var(--color-app-fg);
@@ -74,7 +74,8 @@
   }
 
   .library-search-control {
-    background: var(--color-app-bg);
+    border-color: var(--color-app-border);
+    background: var(--color-app-bg-elevated);
   }
 
   .capture-url-control {

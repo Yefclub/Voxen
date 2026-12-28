@@ -1,3 +1,4 @@
+import { renderPreviewSvg } from '../lib/preview-art';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { Prisma } from '../../prisma-generated/client';
@@ -908,40 +909,6 @@ function safeDownloadFilename(value: string): string {
     .slice(0, 160);
 }
 
-function renderPreviewSvg(title: string, source: string): string {
-  const cleanTitle = escapeXml(title).slice(0, 120);
-  const cleanSource = escapeXml(sourceLabel(source));
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" role="img" aria-label="${cleanTitle}">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="#202326"/>
-      <stop offset="0.55" stop-color="#191b1d"/>
-      <stop offset="1" stop-color="#17362f"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="78%" cy="22%" r="55%">
-      <stop stop-color="#10b981" stop-opacity="0.42"/>
-      <stop offset="1" stop-color="#10b981" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <rect width="1280" height="720" fill="url(#bg)"/>
-  <rect width="1280" height="720" fill="url(#glow)"/>
-  <rect x="72" y="72" width="1136" height="576" rx="44" fill="#ffffff" fill-opacity="0.035" stroke="#ffffff" stroke-opacity="0.12"/>
-  <text x="112" y="160" fill="#9ca3af" font-family="Inter, Arial, sans-serif" font-size="34" font-weight="700" letter-spacing="8">${cleanSource}</text>
-  <foreignObject x="112" y="230" width="960" height="250">
-    <div xmlns="http://www.w3.org/1999/xhtml" style="font-family: Inter, Arial, sans-serif; color: #f8fafc; font-size: 62px; font-weight: 750; line-height: 1.08; overflow-wrap: anywhere;">${cleanTitle}</div>
-  </foreignObject>
-  <circle cx="1112" cy="560" r="58" fill="#10b981" fill-opacity="0.16" stroke="#34d399" stroke-opacity="0.5"/>
-  <path d="M1095 535v50l44-25-44-25Z" fill="#6ee7b7"/>
-</svg>`;
-}
-
-function sourceLabel(source: string): string {
-  if (source === 'WEB') return 'PÁGINA WEB';
-  if (source === 'UPLOAD') return 'UPLOAD';
-  if (source === 'X') return 'X';
-  return source;
-}
-
 function isHttpUrl(url: string | null | undefined): boolean {
   if (!url) return false;
   return url.startsWith('https://') || url.startsWith('http://');
@@ -1033,23 +1000,4 @@ async function tryMirrorRemoteThumbnail(opts: {
     );
     return null;
   }
-}
-
-function escapeXml(value: string): string {
-  return value.replace(/[<>&"']/g, (ch) => {
-    switch (ch) {
-      case '<':
-        return '&lt;';
-      case '>':
-        return '&gt;';
-      case '&':
-        return '&amp;';
-      case '"':
-        return '&quot;';
-      case "'":
-        return '&apos;';
-      default:
-        return ch;
-    }
-  });
 }

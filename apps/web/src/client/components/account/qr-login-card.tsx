@@ -51,7 +51,7 @@ export function QrLoginCard(): React.ReactElement {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 font-display">
-          <QrCode className="h-4 w-4 text-emerald-400" />
+          <QrCode className="h-4 w-4 text-[var(--color-accent-primary)]" />
           {t('account.qrLogin.title')}
         </CardTitle>
         <CardDescription>{t('account.qrLogin.description')}</CardDescription>

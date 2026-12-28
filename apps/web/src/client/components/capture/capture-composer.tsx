@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowRight, Link2, Upload } from '@/components/ui/icons';
 import { toast } from '@/lib/toast';
 import { Button } from '../ui/button';
@@ -20,10 +21,11 @@ import {
   type CaptureSubmitResult,
 } from '../../lib/capture-api';
 import { CAPTURE_FILE_ACCEPT, actionForCode } from '../../lib/capture-state';
+import { CaptureProgress } from './capture-progress';
 import { CaptureNotice, captureErrorText, type CaptureNoticeState } from './capture-notice';
 
 export interface CaptureComposerHandle {
-  openFilePicker: () => void;
+  openFilePicker: (slot: HTMLElement) => void;
   /** Fills the link field and focuses it without submitting. */
   prefillUrl: (url: string) => void;
   showNotice: (notice: CaptureNoticeState | null) => void;
@@ -32,6 +34,7 @@ export interface CaptureComposerHandle {
 interface CaptureComposerProps {
   /** The BrowserRouter location key that owns submission callbacks. */
   journeyKey: string;
+  onPendingChange: (pending: boolean) => void;
   onExisting: (transcriptId: string) => void;
   onJob: (job: CaptureJob, deduped: boolean) => void;
 }
@@ -46,7 +49,7 @@ function hasFiles(event: React.DragEvent): boolean {
  * and configuration errors stay inline.
  */
 export const CaptureComposer = forwardRef<CaptureComposerHandle, CaptureComposerProps>(
-  function CaptureComposer({ journeyKey, onJob, onExisting }, ref) {
+  function CaptureComposer({ journeyKey, onJob, onExisting, onPendingChange }, ref) {
     const { t } = useI18n();
     const [url, setUrl] = useState('');
     const [busy, setBusy] = useState<'link' | 'upload' | null>(null);
@@ -57,17 +60,26 @@ export const CaptureComposer = forwardRef<CaptureComposerHandle, CaptureComposer
     const fileInput = useRef<HTMLInputElement>(null);
     const urlInput = useRef<HTMLInputElement>(null);
     const noticeId = useId();
+    const fileHintId = useId();
+    // Recovery from a job card shares the same upload lock and route ownership.
+    const pickerSlot = useRef<HTMLElement | null>(null);
+    const [feedbackSlot, setFeedbackSlot] = useState<HTMLElement | null>(null);
     const inputId = useId();
     const request = useRef<symbol | null>(null);
 
     useLayoutEffect(() => {
       setBusy(null);
       setUpload(null);
+      setNotice(null);
+      setFeedbackSlot(null);
+      pickerSlot.current = null;
       return () => {
         // An abandoned journey must not publish a pending submission's result.
         request.current = null;
       };
     }, [journeyKey]);
+
+    useLayoutEffect(() => onPendingChange(busy !== null), [busy, onPendingChange]);
 
     const ownsRequest = useCallback(
       (owner: symbol): boolean => {
@@ -111,6 +123,8 @@ export const CaptureComposer = forwardRef<CaptureComposerHandle, CaptureComposer
         if (!trimmed || request.current) return;
         const owner = Symbol();
         request.current = owner;
+        setFeedbackSlot(null);
+        setNotice(null);
         setBusy('link');
         try {
           const result = await submitCaptureLink(trimmed);
@@ -129,8 +143,18 @@ export const CaptureComposer = forwardRef<CaptureComposerHandle, CaptureComposer
     );
 
     const sendFile = useCallback(
-      async (file: File): Promise<void> => {
+      async (file: File, slot: HTMLElement | null = null): Promise<void> => {
         if (request.current) return;
+        setFeedbackSlot(slot);
+        if (!file.size || file.size > 500 * 1024 * 1024) {
+          setNotice({
+            type: 'error',
+            code: file.size ? 'TOO_LARGE' : 'EMPTY_FILE',
+            action: 'none',
+            message: t(file.size ? 'capture.error.TOO_LARGE' : 'capture.emptyFile'),
+          });
+          return;
+        }
         const owner = Symbol();
         request.current = owner;
         setBusy('upload');
@@ -153,29 +177,53 @@ export const CaptureComposer = forwardRef<CaptureComposerHandle, CaptureComposer
           }
         }
       },
-      [handleResult, ownsRequest],
+      [handleResult, ownsRequest, t],
     );
+
+    const openFilePicker = useCallback((slot: HTMLElement | null) => {
+      if (request.current) return;
+      pickerSlot.current = slot;
+      fileInput.current?.click();
+    }, []);
 
     useImperativeHandle(
       ref,
       () => ({
-        openFilePicker: () => fileInput.current?.click(),
+        openFilePicker,
         prefillUrl: (value: string) => {
           setUrl(value);
           urlInput.current?.focus();
         },
-        showNotice: setNotice,
+        showNotice: (value) => {
+          setFeedbackSlot(null);
+          setNotice(value);
+        },
       }),
-      [],
+      [openFilePicker],
     );
 
     const invalidUrl =
       notice?.type === 'error' &&
       (notice.code === 'INVALID_URL' || notice.code === 'BLOCKED_ADDRESS');
 
+    const feedback = upload ? (
+      <CaptureProgress
+        label={t('capture.progress')}
+        stage={t('capture.uploading', { name: upload.name })}
+        percent={upload.percent}
+      />
+    ) : notice ? (
+      <CaptureNotice
+        id={noticeId}
+        notice={notice}
+        onDismiss={() => setNotice(null)}
+        onUpload={feedbackSlot ? undefined : () => openFilePicker(null)}
+      />
+    ) : null;
+
     return (
       <div
-        className="relative space-y-3"
+        className="relative flex flex-col gap-5 rounded-2xl border border-[var(--color-app-border)] bg-[var(--color-app-bg-elevated)] p-4 shadow-[var(--app-field-depth)] sm:p-7"
         onDragEnter={(event) => {
           if (!hasFiles(event)) return;
           event.preventDefault();
@@ -194,6 +242,17 @@ export const CaptureComposer = forwardRef<CaptureComposerHandle, CaptureComposer
           event.preventDefault();
           dragDepth.current = 0;
           setDragging(false);
+          if (request.current) return;
+          if (event.dataTransfer.files.length > 1) {
+            setFeedbackSlot(null);
+            setNotice({
+              type: 'error',
+              code: 'TOO_MANY_FILES',
+              action: 'none',
+              message: t('capture.singleFile'),
+            });
+            return;
+          }
           const file = event.dataTransfer.files[0];
           if (file) void sendFile(file);
         }}
@@ -222,7 +281,7 @@ export const CaptureComposer = forwardRef<CaptureComposerHandle, CaptureComposer
               onChange={setUrl}
               placeholder={t('capture.inputPlaceholder')}
               status={invalidUrl ? { type: 'error' } : undefined}
-              aria-describedby={notice ? noticeId : undefined}
+              aria-describedby={notice && !feedbackSlot ? noticeId : undefined}
               maxLength={4096}
               controlClassName="capture-url-control"
             />
@@ -230,66 +289,63 @@ export const CaptureComposer = forwardRef<CaptureComposerHandle, CaptureComposer
           <Button
             type="submit"
             variant="primary"
-            className="h-11 shrink-0 px-4"
+            className="min-h-12 shrink-0 px-5"
+            aria-busy={busy === 'link'}
             disabled={!url.trim() || busy !== null}
           >
+            <span>{t('capture.submit')}</span>
             {busy === 'link' ? (
-              <Spinner size={14} />
+              <Spinner size={16} />
             ) : (
               <ArrowRight className="h-4 w-4" aria-hidden />
             )}
-            <span>{t('capture.submit')}</span>
           </Button>
         </form>
-        <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <p
-            className="min-w-0 text-xs leading-relaxed text-[var(--color-app-muted)]"
-            aria-live="polite"
-          >
-            {upload
-              ? t('capture.uploading', { name: upload.name, percent: upload.percent })
-              : t('capture.fileHint')}
-          </p>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="shrink-0"
-            disabled={busy !== null}
-            onClick={() => fileInput.current?.click()}
-          >
-            {busy === 'upload' ? (
-              <Spinner size={12} />
-            ) : (
-              <Upload className="h-3.5 w-3.5" aria-hidden />
-            )}
-            {t('capture.pickFile')}
-          </Button>
-          <input
-            ref={fileInput}
-            type="file"
-            accept={CAPTURE_FILE_ACCEPT}
-            className="sr-only"
-            tabIndex={-1}
-            aria-hidden
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = '';
-              if (file) void sendFile(file);
-            }}
-          />
-        </div>
-        {notice && (
-          <CaptureNotice
-            id={noticeId}
-            notice={notice}
-            onDismiss={() => setNotice(null)}
-            onUpload={() => fileInput.current?.click()}
-          />
-        )}
+        <Button
+          type="button"
+          variant="ghost"
+          className="w-full justify-start border border-dashed border-[var(--color-app-border)] bg-[var(--color-app-bg)] px-3 py-4 text-left sm:px-5 sm:py-6"
+          disabled={busy !== null}
+          aria-label={t('capture.pickFile')}
+          aria-describedby={fileHintId}
+          onClick={() => openFilePicker(null)}
+        >
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-[var(--color-accent-primary-soft)] text-[var(--color-accent-primary)]">
+            <Upload className="size-5" aria-hidden />
+          </span>
+          <span className="min-w-0 text-left">
+            <span className="font-semibold text-[var(--color-app-fg)]">
+              {t('capture.pickFile')}
+            </span>
+            <span className="hidden font-normal text-[var(--color-app-muted)] [@media(pointer:fine)]:inline">
+              {' '}
+              {t('capture.dragFile')}
+            </span>
+            <span
+              id={fileHintId}
+              className="mt-1 block text-xs leading-relaxed font-normal tracking-normal text-[var(--color-app-muted)]"
+            >
+              {t('capture.fileHint')}
+            </span>
+          </span>
+        </Button>
+        <input
+          ref={fileInput}
+          type="file"
+          accept={CAPTURE_FILE_ACCEPT}
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (file) void sendFile(file, pickerSlot.current);
+          }}
+        />
+        {feedback && feedbackSlot ? createPortal(feedback, feedbackSlot) : feedback}
         {dragging && (
           <div
-            className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-xl border-2 border-dashed border-violet-500/60 bg-[var(--color-app-bg)]/85 text-sm font-medium text-[var(--color-app-fg)]"
+            className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-xl border-2 border-dashed border-[var(--color-accent-primary)] bg-[var(--color-app-bg-elevated)] p-4 text-center text-sm font-semibold text-[var(--color-accent-primary)]"
             aria-hidden
           >
             {t('capture.dropHint')}

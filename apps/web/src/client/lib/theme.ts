@@ -3,7 +3,7 @@ export const APP_THEMES = ['light', 'dark'] as const;
 export type AppTheme = (typeof APP_THEMES)[number];
 export const DEFAULT_THEME = 'dark' as const satisfies AppTheme;
 export const THEME_STORAGE_KEY = 'voxen:theme';
-const THEME_COLORS: Record<AppTheme, string> = { dark: '#141a18', light: '#f8f9f6' };
+const THEME_COLORS: Record<AppTheme, string> = { dark: '#101116', light: '#f7f8fc' };
 
 export function isAppTheme(value: unknown): value is AppTheme {
   return value === 'dark' || value === 'light';

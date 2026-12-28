@@ -1,4 +1,4 @@
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useLayoutEffect, useRef } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { LogOut, Sparkles } from '@/components/ui/icons';
@@ -13,8 +13,8 @@ import {
   useIconCueGroup,
   useIconCueSignal,
 } from '../../lib/icon-cue';
-import { apiPost } from '../../lib/api';
-import { useMe } from '../../lib/hooks';
+import { useSignOut } from '../../lib/use-sign-out';
+import { RecentDocuments } from './recent-documents';
 import { DesktopSidebarNavigation } from './desktop-sidebar-navigation';
 import { NAV, NAV_SCOPES, NAV_SCOPE_LABELS, isNavItemActive, type NavItem } from './sidebar-nav';
 export { NAV, isNavItemActive } from './sidebar-nav';
@@ -37,10 +37,12 @@ const SIGN_OUT_HOVER_CLASS = 'hover:bg-rose-500/10 hover:text-[var(--color-app-d
 export function SidebarModeBody({
   user,
   cueSignal = 0,
+  onNavigate,
 }: {
   user: MeUser;
   /** Sinal de deixa dos ícones da nav — ver `NavBody`. */
   cueSignal?: number;
+  onNavigate?: () => void;
 }): React.ReactElement {
   const location = useLocation();
   const reduceMotion = useReducedMotion();
@@ -54,7 +56,12 @@ export function SidebarModeBody({
       transition={reduceMotion ? { duration: 0 } : { duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
       className="flex-1 flex flex-col min-h-0"
     >
-      <NavBody items={items} pathname={location.pathname} cueSignal={cueSignal} />
+      <NavBody
+        items={items}
+        pathname={location.pathname}
+        cueSignal={cueSignal}
+        onNavigate={onNavigate}
+      />
     </motion.div>
   );
 }
@@ -99,7 +106,7 @@ export function SidebarChangelogButton(): React.ReactElement {
       <Link
         to="/novidades"
         title={t('shell.versionOpenChangelog')}
-        className="flex h-9 w-full items-center justify-center gap-2 rounded-lg text-[13px] font-medium text-[var(--color-app-muted)] transition-colors hover:bg-[var(--color-app-surface)] hover:text-[var(--color-app-fg)]"
+        className="flex h-11 w-full items-center justify-center gap-2 rounded-lg text-[13px] font-medium text-[var(--color-app-muted)] transition-colors hover:bg-[var(--color-app-surface)] hover:text-[var(--color-app-fg)]"
       >
         <Sparkles className="h-4 w-4 shrink-0" />
         <span className="truncate">{label}</span>
@@ -110,15 +117,8 @@ export function SidebarChangelogButton(): React.ReactElement {
 
 export function SidebarSignOut(): React.ReactElement {
   const { t } = useI18n();
-  const { refresh } = useMe();
-  const navigate = useNavigate();
+  const signOut = useSignOut();
   const label = t('shell.signOut');
-
-  async function signOut(): Promise<void> {
-    await apiPost('/api/auth/sign-out').catch(() => undefined);
-    await refresh();
-    navigate('/entrar');
-  }
 
   return (
     <div className="shrink-0 border-t border-[var(--color-app-border)] p-3">
@@ -126,7 +126,7 @@ export function SidebarSignOut(): React.ReactElement {
         type="button"
         onClick={() => void signOut()}
         className={cn(
-          'flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-[var(--color-app-muted)] transition-colors',
+          'flex h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-[var(--color-app-muted)] transition-colors',
           SIGN_OUT_HOVER_CLASS,
         )}
       >
@@ -145,11 +145,13 @@ function NavBody({
   items,
   pathname,
   cueSignal = 0,
+  onNavigate,
 }: {
   items: NavItem[];
   pathname: string;
   /** Cada mudança de valor roda a deixa dos ícones — ver `useIconCueSignal`. */
   cueSignal?: number;
+  onNavigate?: () => void;
 }): React.ReactElement {
   const { t } = useI18n();
   const reduceMotion = useReducedMotion();
@@ -189,8 +191,10 @@ function NavBody({
                       )}
                       <NavLink
                         to={to}
+                        end={to === '/conta'}
+                        onClick={onNavigate}
                         className={cn(
-                          'relative z-10 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium',
+                          'relative z-10 flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium',
                           'transition-colors duration-150',
                           isActive
                             ? 'text-[var(--color-app-fg)]'
@@ -213,6 +217,7 @@ function NavBody({
                   );
                 })}
               </ul>
+              {scope === 'workspace' && onNavigate && <RecentDocuments onNavigate={onNavigate} />}
             </section>
           );
         })}

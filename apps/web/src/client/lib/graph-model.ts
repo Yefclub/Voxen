@@ -282,7 +282,7 @@ export function resolveGraphPalette(storedTheme: string): GraphPalette {
   const theme = normalizeAppTheme(storedTheme);
   if (theme === 'light') {
     return {
-      canvas: '#f8f9f6',
+      canvas: '#f7f8fc',
       // Alto contraste: texto quase preto + halo branco (evita título ilegível).
       label: '#09090b',
       selected: '#09090b',
@@ -290,13 +290,13 @@ export function resolveGraphPalette(storedTheme: string): GraphPalette {
       activeLabel: '#ffffff',
       labelStroke: 'rgba(255, 255, 255, 0.92)',
       dimNode: 'rgba(161, 161, 170, 0.4)',
-      dimEdge: overviewEdgeColor('#f8f9f6', '#09090b'),
+      dimEdge: overviewEdgeColor('#f7f8fc', '#09090b'),
       neutralEdge: 'rgba(113, 113, 122, 0.28)',
       nodes: LIGHT_NODE_COLORS,
       edges: LIGHT_EDGE_COLORS,
     };
   }
-  const canvas = '#141a18';
+  const canvas = '#101116';
   return {
     canvas,
     // Texto claro + contorno escuro opaco — títulos legíveis sobre nós coloridos.

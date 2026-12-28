@@ -14,7 +14,15 @@ test.describe('workspace visual matrix (spec 219)', () => {
       for (const width of [320, 390, 820, 1024, 1280, 1600, 2560]) {
         await page.setViewportSize({ width, height: 900 });
         await expect(graphSection.getByText('Grafo deste conteúdo')).toBeVisible();
-        await expect(page.locator('header[data-app-header]')).toBeVisible();
+        const phoneHeader = page.locator('header[data-app-header]');
+        if (width < 768) await expect(phoneHeader).toBeVisible();
+        else {
+          await expect(phoneHeader).toHaveCount(0);
+          await expect(page.locator('#desktop-sidebar')).toBeVisible();
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          width,
+        );
         await page.screenshot({
           path: testInfo.outputPath(`matrix-detail-${width}.png`),
         });

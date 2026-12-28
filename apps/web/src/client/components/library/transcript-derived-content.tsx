@@ -5,7 +5,6 @@ import { Button } from '../ui/button';
 import { Card, CardContent } from '../ui/card';
 import { Markdown } from '../ui/markdown';
 import type { TranslateFn } from '../../lib/i18n';
-import { cn } from '../../lib/utils';
 
 export function TranscriptSummaryBlock({
   summary,
@@ -17,7 +16,7 @@ export function TranscriptSummaryBlock({
   generating: boolean;
   onGenerate?: () => void;
   t: TranslateFn;
-}): React.ReactElement {
+}): React.ReactElement | null {
   const [copied, setCopied] = useState(false);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -40,10 +39,11 @@ export function TranscriptSummaryBlock({
     }
   }
 
-  if (!summary) {
+  if (!summary?.trim() && !onGenerate) return null;
+  if (!summary?.trim()) {
     return (
       <Card elevated className="overflow-hidden border-[var(--color-app-border)]/80">
-        <CardContent className="space-y-4 px-5 py-7 sm:px-6">
+        <CardContent className="space-y-4 px-5 py-7 sm:px-6 sm:py-7">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--color-app-border-strong)] bg-[var(--color-accent-primary-soft)]">
               <Wand2 className="h-4 w-4 text-[var(--color-accent-primary)]" />
@@ -83,13 +83,11 @@ export function TranscriptSummaryBlock({
     );
   }
   return (
-    <section className="group/summary space-y-3">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+    <section className="space-y-3 rounded-2xl bg-[var(--color-app-surface)] px-4 pt-3 pb-5 sm:px-6 sm:pt-4 sm:pb-6">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--color-app-border-strong)] bg-[var(--color-accent-primary-soft)]">
-            <Wand2 className="h-3.5 w-3.5 text-[var(--color-accent-primary)]" />
-          </div>
-          <h2 className="font-display text-base font-semibold tracking-tight text-[var(--color-app-fg)] sm:text-lg">
+          <Sparkles className="h-4 w-4 text-[var(--color-accent-primary)]" />
+          <h2 className="font-display text-xl font-semibold tracking-tight text-[var(--color-app-fg)]">
             {t('library.summary')}
           </h2>
         </div>
@@ -99,7 +97,7 @@ export function TranscriptSummaryBlock({
             onClick={() => void copySummary()}
             variant="ghost"
             size="sm"
-            className="h-8 gap-1.5 text-[var(--color-app-muted)] hover:text-[var(--color-app-fg)]"
+            className="shrink-0 gap-1.5 px-2 text-[var(--color-app-muted)] hover:text-[var(--color-app-fg)]"
             aria-label={t('library.copySummary')}
             title={t('library.copySummary')}
           >
@@ -116,7 +114,7 @@ export function TranscriptSummaryBlock({
               disabled={generating}
               variant="ghost"
               size="sm"
-              className="h-8"
+              className="min-h-9"
             >
               {generating ? (
                 <>
@@ -133,19 +131,11 @@ export function TranscriptSummaryBlock({
           )}
         </div>
       </div>
-      <Card
-        elevated
-        className={cn(
-          'border-[var(--color-app-border)]/80 transition-colors',
-          'hover:border-[var(--color-app-border-strong)]',
-        )}
-      >
-        <CardContent className="px-5 py-5 sm:px-6">
-          <Markdown headingOffset={2} className="text-base leading-7 [&_p]:leading-7">
-            {summary}
-          </Markdown>
-        </CardContent>
-      </Card>
+      <div className="max-w-[75ch]">
+        <Markdown headingOffset={2} className="text-base leading-7 [&_p]:leading-7">
+          {summary}
+        </Markdown>
+      </div>
     </section>
   );
 }
@@ -185,11 +175,11 @@ export function TranscriptFlowBlock({
     }
   }
 
-  if (!flowchart && readOnly) return null;
-  if (!flowchart) {
+  if (!flowchart?.trim() && (readOnly || !onGenerate)) return null;
+  if (!flowchart?.trim()) {
     return (
       <Card elevated className="overflow-hidden border-[var(--color-app-border)]/80">
-        <CardContent className="flex flex-col gap-4 px-5 py-5 sm:flex-row sm:items-center sm:px-6">
+        <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:px-6 sm:py-5">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--color-app-border-strong)] bg-[var(--color-accent-primary-soft)]">
             <Workflow className="h-4 w-4 text-[var(--color-accent-primary)]" />
           </div>
@@ -228,12 +218,10 @@ export function TranscriptFlowBlock({
 
   return (
     <section className="space-y-3">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--color-app-border-strong)] bg-[var(--color-accent-primary-soft)]">
-            <Workflow className="h-3.5 w-3.5 text-[var(--color-accent-primary)]" />
-          </div>
-          <h2 className="font-display text-base font-semibold text-[var(--color-app-fg)] sm:text-lg">
+          <Workflow className="h-4 w-4 text-[var(--color-accent-primary)]" />
+          <h2 className="font-display text-xl font-semibold tracking-tight text-[var(--color-app-fg)]">
             {t('library.flow')}
           </h2>
         </div>
@@ -244,7 +232,7 @@ export function TranscriptFlowBlock({
               onClick={() => void copyFlow()}
               variant="ghost"
               size="sm"
-              className="h-8"
+              className="min-h-9"
               aria-label={t('library.copyFlow')}
               title={t('library.copyFlow')}
             >
@@ -271,7 +259,7 @@ export function TranscriptFlowBlock({
         )}
       </div>
       <Card elevated className="overflow-hidden border-[var(--color-app-border)]/80">
-        <CardContent className="px-4 py-3 sm:px-5">
+        <CardContent className="px-4 py-3 sm:px-5 sm:py-3">
           <Markdown>{`\`\`\`mermaid\n${flowchart}\n\`\`\``}</Markdown>
         </CardContent>
       </Card>

@@ -1,16 +1,18 @@
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft } from '@/components/ui/icons';
+import { libraryReturnTo, useReaderState } from '../../lib/reader-navigation';
 import { useI18n } from '../../lib/i18n';
 
 export function MobileBackButton(): React.ReactElement {
   const navigate = useNavigate();
+  const entry = useReaderState();
   const { t } = useI18n();
 
   // navigate(-1) volta no histórico; em deep-link direto (sem histórico interno)
   // isso sairia do app — então cai pra home como fallback.
   const goBack = (): void => {
     if (window.history.state?.idx > 0) navigate(-1);
-    else navigate('/transcricoes');
+    else navigate(libraryReturnTo(entry?.libraryReturnTo), { replace: true });
   };
 
   return (

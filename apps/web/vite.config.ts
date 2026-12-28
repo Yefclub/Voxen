@@ -69,8 +69,8 @@ export default defineConfig({
         scope: '/',
         display: 'standalone',
         orientation: 'portrait',
-        background_color: '#141a18',
-        theme_color: '#141a18',
+        background_color: '#101116',
+        theme_color: '#101116',
         categories: ['productivity', 'education', 'utilities'],
         icons: [
           {
@@ -175,7 +175,7 @@ export default defineConfig({
         // justamente quando precisa aplicar uma atualização.
         navigateFallback: null,
         navigationPreload: true,
-        globPatterns: ['**/*.{js,css,ico,png,svg,woff2}'],
+        globPatterns: ['**/*.{js,css,ico,png,svg,gif,webp,woff,woff2}'],
         runtimeCaching: [
           {
             urlPattern: ({ request, url }) =>

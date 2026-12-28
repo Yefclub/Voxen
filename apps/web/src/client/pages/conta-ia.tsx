@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, RefreshCw, Save, Trash2 } from '@/components/ui/icons';
+import { Save } from '@/components/ui/icons';
 import { toast } from '@/lib/toast';
 import { AccountPageNav } from '../components/account/account-page-nav';
 import { ResearchPreferencesSection } from '../components/account/research-preferences';
 import { OrganizationPreferencesSection } from '../components/account/organization-preferences';
 import {
   chainsEqual,
+  mergeRoleDraft,
   reasoningEqual,
   RoleChainsEditor,
   type Reasoning,
@@ -14,28 +15,16 @@ import {
   type Chains,
   type LocalStt,
 } from '../components/account/ai-role-chains';
-import { Badge } from '../components/ui/badge';
+import { AiConnections, type ProviderStatus } from '../components/account/ai-connections';
 import { Button } from '../components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 import { ConfirmDialog } from '../components/ui/confirm-dialog';
-import { Input } from '../components/ui/input';
-import { Label } from '../components/ui/label';
 import { PageHeader, PageShell } from '../components/ui/page-shell';
 import { Spinner } from '../components/ui/spinner';
 import { FetchError } from '../components/ui/fetch-error';
 import { ApiError, apiDelete, apiGet, apiPost, apiPut } from '../lib/api';
-import { useI18n, type I18nKey, type TranslateFn } from '../lib/i18n';
+import { useI18n, type TranslateFn } from '../lib/i18n';
 
 type ProbeStatus = 'valid' | 'invalid' | 'unknown';
-
-interface ProviderStatus {
-  provider: Provider;
-  configured: boolean;
-  last4: string | null;
-  status: ProbeStatus | null;
-  validatedAt: string | null;
-  error: string | null;
-}
 
 interface AiSettings {
   providers: ProviderStatus[];
@@ -44,8 +33,6 @@ interface AiSettings {
   catalog: ProviderCatalog[];
   local: LocalStt;
 }
-
-const MIN_KEY_LENGTH = 20;
 
 function errorMessage(error: unknown, t: TranslateFn): string {
   if (error instanceof ApiError) {
@@ -71,6 +58,7 @@ export function ContaIaPage(): React.ReactElement {
   });
   const [keys, setKeys] = useState<Partial<Record<Provider, string>>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<{ action: string; message: string } | null>(null);
   const [removeTarget, setRemoveTarget] = useState<ProviderCatalog | null>(null);
 
   async function refresh(): Promise<void> {
@@ -78,9 +66,17 @@ export function ContaIaPage(): React.ReactElement {
     setRefreshing(true);
     try {
       const next = await apiGet<AiSettings>('/api/account/ai');
+      const draft = settings
+        ? mergeRoleDraft(
+            settings,
+            { chains: draftChains, reasoning: draftReasoning },
+            next,
+            new Set(next.providers.filter((item) => item.configured).map((item) => item.provider)),
+          )
+        : next;
       setSettings(next);
-      setDraftChains(next.chains);
-      setDraftReasoning(next.reasoning);
+      setDraftChains(draft.chains);
+      setDraftReasoning(draft.reasoning);
     } catch (error) {
       setLoadError(errorMessage(error, t));
     } finally {
@@ -93,37 +89,42 @@ export function ContaIaPage(): React.ReactElement {
   }, []);
 
   async function run(action: string, task: () => Promise<void>): Promise<void> {
-    if (busy) return;
+    if (busy || refreshing || loadError) return;
+    setActionError(null);
     setBusy(action);
     try {
       await task();
     } catch (error) {
-      toast.error(errorMessage(error, t));
+      setActionError({ action, message: errorMessage(error, t) });
     } finally {
       setBusy(null);
     }
   }
 
+  function changeKey(provider: Provider, value: string | undefined): void {
+    setKeys((current) => ({ ...current, [provider]: value }));
+    if (actionError?.action.endsWith(`:${provider}`)) setActionError(null);
+  }
+
   const saveKey = (provider: Provider) =>
     run(`save:${provider}`, async () => {
-      try {
-        const response = await apiPut<{ result: ProbeStatus }>(
-          `/api/account/ai/providers/${provider}`,
-          { apiKey: (keys[provider] ?? '').trim() },
-        );
-        toast[response.result === 'valid' ? 'success' : 'warning'](
-          response.result === 'valid' ? t('account.ai.saved') : t('account.ai.savedUnknown'),
-        );
-        setKeys((current) => ({ ...current, [provider]: '' }));
-      } finally {
-        await refresh();
-      }
+      const response = await apiPut<{ result: ProbeStatus }>(
+        `/api/account/ai/providers/${provider}`,
+        { apiKey: (keys[provider] ?? '').trim() },
+      );
+      toast[response.result === 'valid' ? 'success' : 'warning'](
+        response.result === 'valid' ? t('account.ai.saved') : t('account.ai.savedUnknown'),
+      );
+      changeKey(provider, undefined);
+      await refresh();
     });
 
   const testKey = (provider: Provider) =>
     run(`test:${provider}`, async () => {
-      await apiPost(`/api/account/ai/providers/${provider}/test`);
-      toast.success(t('account.ai.tested'));
+      const result = await apiPost<{ provider: ProviderStatus }>(
+        `/api/account/ai/providers/${provider}/test`,
+      );
+      if (result.provider.status === 'valid') toast.success(t('account.ai.tested'));
       await refresh();
     });
 
@@ -136,9 +137,14 @@ export function ContaIaPage(): React.ReactElement {
 
   const saveRoles = () =>
     run('roles', async () => {
-      await apiPut('/api/account/ai/roles', { ...draftChains, reasoning: draftReasoning });
+      const saved = await apiPut<Pick<AiSettings, 'chains' | 'reasoning'>>(
+        '/api/account/ai/roles',
+        { ...draftChains, reasoning: draftReasoning },
+      );
+      setSettings((previous) => previous && { ...previous, ...saved });
+      setDraftChains(saved.chains);
+      setDraftReasoning(saved.reasoning);
       toast.success(t('account.ai.rolesSaved'));
-      await refresh();
     });
 
   const configured = useMemo(
@@ -161,9 +167,7 @@ export function ContaIaPage(): React.ReactElement {
     (!chainsEqual(draftChains, settings.chains) ||
       !reasoningEqual(draftReasoning, settings.reasoning));
 
-  function formatDate(value: string): string {
-    return new Date(value).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
-  }
+  const blocked = busy !== null || refreshing || loadError !== null;
 
   return (
     <PageShell width="wide">
@@ -183,196 +187,79 @@ export function ContaIaPage(): React.ReactElement {
         )
       ) : (
         <>
-          <div className="grid gap-4 md:grid-cols-2">
-            {settings.catalog.map((catalog) => {
-              const status = settings.providers.find((item) => item.provider === catalog.provider);
-              const isConfigured = status?.configured === true;
-              const defaultModel = catalog.models.find(
-                (model) => model.id === catalog.defaults.standard,
-              );
-              const draftKey = keys[catalog.provider] ?? '';
-              const inputId = `ai-key-${catalog.provider}`;
-              const statusKey: I18nKey = isConfigured
-                ? `account.ai.status.${status?.status ?? 'unknown'}`
-                : 'account.ai.status.none';
-              return (
-                <Card key={catalog.provider} elevated>
-                  <CardHeader>
-                    <div className="flex items-center justify-between gap-3">
-                      <CardTitle className="font-display">{catalog.label}</CardTitle>
-                      <Badge
-                        variant={
-                          !isConfigured
-                            ? 'muted'
-                            : status?.status === 'valid'
-                              ? 'success'
-                              : status?.status === 'invalid'
-                                ? 'danger'
-                                : 'warning'
-                        }
-                      >
-                        {t(statusKey)}
-                      </Badge>
-                    </div>
-                    {isConfigured && (
-                      <CardDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <span className="font-mono text-[var(--color-app-fg)]">
-                          ••••{status?.last4}
-                        </span>
-                        {status?.validatedAt && (
-                          <span>
-                            {t('account.ai.validatedAt', { date: formatDate(status.validatedAt) })}
-                          </span>
-                        )}
-                      </CardDescription>
-                    )}
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    {isConfigured && status?.status !== 'valid' && (
-                      <p className="flex gap-2 text-xs text-[var(--color-app-muted)]">
-                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--color-app-warning-fg)]" />
-                        {status?.status === 'invalid'
-                          ? t('account.ai.invalidWarning')
-                          : t('account.ai.unknownWarning')}
-                      </p>
-                    )}
-                    {catalog.provider === 'anthropic' && (
-                      <p className="text-xs text-[var(--color-app-muted)]">
-                        {t('account.ai.anthropicNoStt')}
-                      </p>
-                    )}
-                    {catalog.provider === 'openrouter' && defaultModel && (
-                      <p className="text-xs text-[var(--color-app-muted)]">
-                        {t('account.ai.openRouterCapture', {
-                          model: defaultModel.label,
-                        })}
-                      </p>
-                    )}
-                    {catalog.provider === 'google' && (
-                      <p className="flex gap-2 text-xs text-[var(--color-app-muted)]">
-                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--color-app-warning-fg)]" />
-                        {t('account.ai.geminiFreeTier')}
-                      </p>
-                    )}
-                    <form
-                      className="space-y-2"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        if (draftKey.trim().length >= MIN_KEY_LENGTH)
-                          void saveKey(catalog.provider);
-                      }}
-                    >
-                      <Label htmlFor={inputId}>{t('account.ai.keyLabel')}</Label>
-                      <Input
-                        id={inputId}
-                        type="password"
-                        autoComplete="off"
-                        spellCheck={false}
-                        maxLength={300}
-                        value={draftKey}
-                        placeholder={
-                          isConfigured
-                            ? t('account.ai.replacePlaceholder')
-                            : t('account.ai.keyPlaceholder')
-                        }
-                        onChange={(event) =>
-                          setKeys((current) => ({
-                            ...current,
-                            [catalog.provider]: event.target.value,
-                          }))
-                        }
-                        className="font-mono text-xs"
-                      />
-                      <p className="text-[11px] text-[var(--color-app-muted)]">
-                        {t('account.ai.keyHint')}
-                      </p>
-                      <div className="flex flex-wrap gap-2 pt-1">
-                        <Button
-                          type="submit"
-                          size="sm"
-                          variant="primary"
-                          disabled={busy !== null || draftKey.trim().length < MIN_KEY_LENGTH}
-                        >
-                          {busy === `save:${catalog.provider}` ? (
-                            <Spinner />
-                          ) : (
-                            <Save className="h-3.5 w-3.5" />
-                          )}
-                          {t('account.ai.save')}
-                        </Button>
-                        {isConfigured && (
-                          <>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              disabled={busy !== null}
-                              onClick={() => void testKey(catalog.provider)}
-                            >
-                              {busy === `test:${catalog.provider}` ? (
-                                <Spinner />
-                              ) : (
-                                <RefreshCw className="h-3.5 w-3.5" />
-                              )}
-                              {t('account.ai.test')}
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              disabled={busy !== null}
-                              onClick={() => setRemoveTarget(catalog)}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              {t('account.ai.remove')}
-                            </Button>
-                          </>
-                        )}
-                      </div>
-                    </form>
-                  </CardContent>
-                </Card>
-              );
-            })}
-          </div>
+          <AiConnections
+            catalog={settings.catalog}
+            providers={settings.providers}
+            keys={keys}
+            onChange={changeKey}
+            onSave={saveKey}
+            onTest={testKey}
+            onRemove={setRemoveTarget}
+            busy={busy ?? (blocked ? 'refresh' : null)}
+            error={actionError}
+          />
 
-          <Card elevated>
-            <CardHeader>
-              <CardTitle className="font-display">{t('account.ai.rolesTitle')}</CardTitle>
-              <CardDescription>{t('account.ai.rolesDescription')}</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {!canEditRoles ? (
-                <p className="py-2 text-sm text-[var(--color-app-muted)]">
-                  {t('account.ai.rolesEmpty')}
+          <section aria-labelledby="ai-roles" className="space-y-4">
+            <div className="space-y-1">
+              <h2 id="ai-roles" className="font-display text-xl font-semibold tracking-tight">
+                {t('account.ai.rolesTitle')}
+              </h2>
+              {canEditRoles && (
+                <p className="max-w-prose text-sm leading-relaxed text-[var(--color-app-muted)]">
+                  {t('account.ai.rolesDescription')} {t('account.ai.reasoningHint')}
                 </p>
-              ) : (
-                <>
-                  <RoleChainsEditor
-                    catalog={settings.catalog}
-                    configured={configured}
-                    local={settings.local}
-                    chains={draftChains}
-                    onChange={setDraftChains}
-                    reasoning={draftReasoning}
-                    onReasoningChange={setDraftReasoning}
-                    disabled={busy !== null}
-                    t={t}
-                    locale={locale}
-                  />
+              )}
+            </div>
+            {!canEditRoles && !rolesChanged ? (
+              <p className="text-sm text-[var(--color-app-muted)]">{t('account.ai.rolesEmpty')}</p>
+            ) : (
+              <>
+                <RoleChainsEditor
+                  catalog={settings.catalog}
+                  configured={configured}
+                  local={settings.local}
+                  chains={draftChains}
+                  onChange={setDraftChains}
+                  reasoning={draftReasoning}
+                  onReasoningChange={setDraftReasoning}
+                  disabled={blocked}
+                  t={t}
+                  locale={locale}
+                />
+                <div className="flex flex-wrap items-center gap-3">
                   <Button
                     type="button"
                     variant="primary"
-                    disabled={busy !== null || !rolesChanged}
+                    className="min-h-11"
+                    disabled={blocked || !rolesChanged}
                     onClick={() => void saveRoles()}
                   >
                     {busy === 'roles' ? <Spinner /> : <Save className="h-4 w-4" />}
                     {t('account.ai.rolesSave')}
                   </Button>
-                </>
-              )}
-            </CardContent>
-          </Card>
+                  {rolesChanged && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={blocked}
+                      onClick={() => {
+                        setDraftChains(settings.chains);
+                        setDraftReasoning(settings.reasoning);
+                        if (actionError?.action === 'roles') setActionError(null);
+                      }}
+                    >
+                      {t('account.ai.discard')}
+                    </Button>
+                  )}
+                </div>
+                {actionError?.action === 'roles' && (
+                  <p className="text-sm text-[var(--color-app-danger)]" role="alert">
+                    {actionError.message}
+                  </p>
+                )}
+              </>
+            )}
+          </section>
           <OrganizationPreferencesSection />
           <ResearchPreferencesSection />
         </>

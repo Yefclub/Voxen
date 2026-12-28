@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import {
@@ -20,7 +20,7 @@ import { AuthFrame } from '../components/layout/auth-frame';
 import { cn } from '../lib/utils';
 import { ApiError, apiPost } from '../lib/api';
 import { useMe } from '../lib/hooks';
-import { Spinner as Spin } from '../components/ui/spinner';
+import { Button } from '../components/ui/button';
 import { LOCALES, useI18n, type Locale } from '../lib/i18n';
 import { detectBrowserTimezone, TimezoneSelect } from '../components/timezone-select';
 
@@ -28,7 +28,15 @@ type Step = 'idioma' | 'fuso' | 'modo' | 'perfil' | 'pronto';
 
 export function OnboardingPage(): React.ReactElement {
   const navigate = useNavigate();
-  const { data, loading, refresh } = useMe();
+  const [step, setStep] = useState<Step>('idioma');
+
+  useEffect(() => {
+    if (step !== 'pronto') return;
+    const timer = window.setTimeout(() => navigate('/transcricoes', { replace: true }), 1400);
+    return () => window.clearTimeout(timer);
+  }, [step, navigate]);
+
+  const { data, loading, refresh, mutate } = useMe();
 
   // Spinner SÓ no primeiro carregamento (data ainda null) — refetches
   // subsequentes (após upload de avatar, etc.) não devem desmontar o
@@ -36,7 +44,7 @@ export function OnboardingPage(): React.ReactElement {
   if (loading && !data) {
     return (
       <div className="min-h-dvh flex items-center justify-center">
-        <Spin size={20} className="text-[var(--color-app-muted)]" />
+        <Spinner size={20} className="text-[var(--color-app-muted)]" />
       </div>
     );
   }
@@ -44,30 +52,46 @@ export function OnboardingPage(): React.ReactElement {
   if (data && data.user && data.user.status !== 'APPROVED')
     return <Navigate to="/pendente" replace />;
   if (data && data.user && data.user.role !== 'ADMIN') return <Navigate to="/" replace />;
-  if (data?.onboardingDone) return <Navigate to="/" replace />;
+  if (data?.onboardingDone && step !== 'pronto') return <Navigate to="/" replace />;
 
   return (
-    <OnboardingContent userName={data?.user?.name ?? ''} refresh={refresh} navigate={navigate} />
+    <OnboardingContent
+      userName={data?.user?.name ?? ''}
+      refresh={refresh}
+      step={step}
+      setStep={setStep}
+      onFinish={(language) => {
+        setStep('pronto');
+        mutate((current) =>
+          current.user?.id === data?.user?.id
+            ? { ...current, language, setupComplete: true, onboardingDone: true }
+            : current,
+        );
+      }}
+    />
   );
 }
 
 function OnboardingContent({
   userName,
   refresh,
-  navigate,
+  step,
+  setStep,
+  onFinish,
 }: {
   userName: string;
   refresh: () => Promise<void>;
-  navigate: ReturnType<typeof useNavigate>;
+  step: Step;
+  setStep: (next: Step) => void;
+  onFinish: (language: Locale) => void;
 }): React.ReactElement {
   const { locale, setLocale, t } = useI18n();
-  const [step, setStep] = useState<Step>('idioma');
   const [appLanguage, setAppLanguage] = useState<Locale>(locale);
   const [appTimezone, setAppTimezone] = useState(() => detectBrowserTimezone());
   const [allowSignups, setAllowSignups] = useState<boolean>(true);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [pending, setPending] = useState<'avatar' | 'finish' | null>(null);
 
   useEffect(() => {
     if (step === 'idioma') setAppLanguage(locale);
@@ -86,7 +110,7 @@ function OnboardingContent({
 
   async function uploadAvatar(file: File): Promise<void> {
     setError(null);
-    setLoading(true);
+    setPending('avatar');
     try {
       const fd = new FormData();
       fd.append('avatar', file);
@@ -105,53 +129,51 @@ function OnboardingContent({
     } catch (err) {
       setError(err instanceof Error ? err.message : t('onboarding.error.avatar'));
     } finally {
-      setLoading(false);
+      setPending(null);
     }
   }
 
   async function finishOnboarding(): Promise<void> {
     setError(null);
-    setLoading(true);
+    setPending('finish');
     try {
       await apiPost('/api/onboarding', {
         allow_signups: allowSignups,
         app_language: appLanguage,
         app_timezone: appTimezone,
       });
+      onFinish(appLanguage);
       await refresh();
-      setStep('pronto');
-      setTimeout(() => navigate('/'), 1400);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('onboarding.error.finish'));
     } finally {
-      setLoading(false);
+      setPending(null);
     }
   }
 
+  const loading = pending !== null;
   const stepOrder: Step[] = ['idioma', 'fuso', 'modo', 'perfil'];
   const currentIdx = stepOrder.indexOf(step);
+  const names =
+    locale === 'pt-BR'
+      ? ['Idioma', 'Fuso horário', 'Acesso', 'Perfil']
+      : ['Language', 'Time zone', 'Access', 'Profile'];
 
   if (step === 'pronto') {
     return (
       <FullScreenShell>
-        <motion.div
-          initial={false}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ type: 'spring', stiffness: 250, damping: 18 }}
-          className="text-center"
-        >
-          <div className="relative inline-block">
-            <div className="relative flex h-16 w-16 mx-auto items-center justify-center rounded-2xl bg-[var(--color-accent-primary)] border border-emerald-400/50">
-              <CheckCircle2 className="h-7 w-7 text-[var(--color-app-bg)]" />
-            </div>
-          </div>
-          <h2 className="font-display text-3xl font-semibold tracking-[-0.03em] mt-8">
+        <div role="status" className="text-center">
+          <CheckCircle2
+            className="mx-auto h-14 w-14 text-[var(--color-app-success-fg)]"
+            aria-hidden
+          />
+          <h1 className="font-display text-3xl font-semibold tracking-[-0.03em] mt-8 break-words">
             {t('onboarding.done.title', { name: userName.split(' ')[0] || 'admin' })}
-          </h2>
+          </h1>
           <p className="text-[15px] text-[var(--color-app-muted)] mt-3">
             {t('onboarding.done.sub')}
           </p>
-        </motion.div>
+        </div>
       </FullScreenShell>
     );
   }
@@ -159,25 +181,40 @@ function OnboardingContent({
   return (
     <FullScreenShell>
       <div className="w-full max-w-2xl">
-        {/* Stepper */}
-        <div className="mb-10 flex items-center gap-2.5">
-          {stepOrder.map((s, i) => (
-            <div key={s} className="flex items-center gap-2.5 flex-1">
-              <StepDot active={i === currentIdx} done={i < currentIdx} index={i + 1} />
-              {i < stepOrder.length - 1 && (
-                <div className="flex-1 h-px relative">
-                  <div className="absolute inset-0 bg-[var(--color-app-border)]" />
-                  <motion.div
-                    initial={false}
-                    animate={{ scaleX: i < currentIdx ? 1 : 0 }}
-                    transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-                    className="absolute inset-0 origin-left bg-[var(--color-accent-primary)]"
+        <ol
+          className="mb-9 grid grid-cols-4 gap-2"
+          aria-label={locale === 'pt-BR' ? 'Progresso' : 'Progress'}
+        >
+          {stepOrder.map((id, i) => (
+            <li key={id} aria-current={step === id ? 'step' : undefined} className="min-w-0">
+              <div
+                aria-hidden
+                className={cn(
+                  'mb-3 h-1 rounded-full transition-colors motion-reduce:transition-none',
+                  i <= currentIdx
+                    ? 'bg-[var(--color-accent-primary)]'
+                    : 'bg-[var(--color-app-border)]',
+                )}
+              />
+              <span
+                className={cn(
+                  'flex items-center gap-1.5 text-xs sm:text-sm',
+                  step === id
+                    ? 'font-semibold text-[var(--color-app-fg)]'
+                    : 'text-[var(--color-app-muted)]',
+                )}
+              >
+                {i < currentIdx && (
+                  <CheckCircle2
+                    aria-hidden
+                    className="hidden h-4 w-4 shrink-0 text-[var(--color-app-success-fg)] sm:block"
                   />
-                </div>
-              )}
-            </div>
+                )}
+                {names[i]}
+              </span>
+            </li>
           ))}
-        </div>
+        </ol>
 
         {error && (
           <Alert variant="destructive" className="mb-6">
@@ -219,15 +256,25 @@ function OnboardingContent({
                   label={t('onboarding.timezone.label')}
                   hint={t('onboarding.timezone.hint')}
                 />
-                <div className="flex justify-between pt-2">
-                  <GhostButton type="button" onClick={() => setStep('idioma')}>
+                <div className="flex flex-wrap justify-between gap-2 pt-2">
+                  <Button
+                    variant="ghost"
+                    className="min-h-11"
+                    type="button"
+                    onClick={() => setStep('idioma')}
+                  >
                     <ArrowLeft className="h-3.5 w-3.5" />
                     {t('common.back')}
-                  </GhostButton>
-                  <PrimaryButton type="button" onClick={() => setStep('modo')}>
+                  </Button>
+                  <Button
+                    variant="primary"
+                    className="min-h-11"
+                    type="button"
+                    onClick={() => setStep('modo')}
+                  >
                     {t('common.continue')}
                     <ArrowRight className="h-4 w-4" />
-                  </PrimaryButton>
+                  </Button>
                 </div>
               </div>
             </Slide>
@@ -252,11 +299,16 @@ function OnboardingContent({
                   onClick={() => chooseModo(false)}
                 />
               </div>
-              <div className="flex justify-between pt-2 mt-6">
-                <GhostButton type="button" onClick={() => setStep('fuso')}>
+              <div className="flex flex-wrap justify-between gap-2 pt-2 mt-6">
+                <Button
+                  variant="ghost"
+                  className="min-h-11"
+                  type="button"
+                  onClick={() => setStep('fuso')}
+                >
                   <ArrowLeft className="h-3.5 w-3.5" />
                   {t('common.back')}
-                </GhostButton>
+                </Button>
               </div>
             </Slide>
           )}
@@ -264,7 +316,7 @@ function OnboardingContent({
           {step === 'perfil' && (
             <Slide key="perfil">
               <Heading title={t('onboarding.profile.title')} sub={t('onboarding.profile.sub')} />
-              <div className="flex items-center gap-6 mb-6">
+              <div className="mb-6 flex flex-wrap items-center gap-4">
                 <Avatar className="h-20 w-20 bg-[var(--color-app-surface)] border border-[var(--color-app-border-strong)]">
                   {avatarPreview && (
                     <AvatarPrimitive.Image
@@ -284,15 +336,17 @@ function OnboardingContent({
                   </AvatarFallback>
                 </Avatar>
                 <div className="space-y-2">
-                  <label className="inline-flex items-center gap-2 cursor-pointer rounded-lg border border-[var(--color-app-border-strong)] bg-[var(--color-app-surface)] hover:bg-[var(--color-app-surface-hover)] px-3.5 py-2 text-sm font-medium transition-colors">
-                    {loading ? <Spinner /> : <Upload className="h-3.5 w-3.5" />}
+                  <label className="inline-flex min-h-11 items-center gap-2 cursor-pointer focus-within:ring-2 focus-within:ring-[var(--theme-focus)] rounded-lg border border-[var(--color-app-border-strong)] bg-[var(--color-app-surface)] hover:bg-[var(--color-app-surface-hover)] px-3.5 py-2 text-sm font-medium transition-colors">
+                    {pending === 'avatar' ? <Spinner /> : <Upload className="h-3.5 w-3.5" />}
                     {t('onboarding.profile.upload')}
                     <input
                       type="file"
                       accept="image/png,image/jpeg,image/webp"
-                      className="hidden"
+                      className="sr-only"
+                      disabled={loading}
                       onChange={(e) => {
                         const f = e.target.files?.[0];
+                        e.currentTarget.value = '';
                         if (f) void uploadAvatar(f);
                       }}
                     />
@@ -302,15 +356,30 @@ function OnboardingContent({
                   </p>
                 </div>
               </div>
-              <div className="flex justify-between pt-2">
-                <GhostButton type="button" onClick={() => setStep('modo')}>
+              <div className="flex flex-wrap justify-between gap-2 pt-2">
+                <Button
+                  variant="ghost"
+                  className="min-h-11"
+                  type="button"
+                  disabled={loading}
+                  onClick={() => {
+                    setError(null);
+                    setStep('modo');
+                  }}
+                >
                   <ArrowLeft className="h-3.5 w-3.5" />
                   {t('common.back')}
-                </GhostButton>
-                <PrimaryButton type="button" onClick={finishOnboarding} disabled={loading}>
-                  {loading ? <Spinner /> : t('onboarding.profile.finish')}
-                  {!loading && <Sparkles className="h-4 w-4" />}
-                </PrimaryButton>
+                </Button>
+                <Button
+                  variant="primary"
+                  className="min-h-11"
+                  type="button"
+                  onClick={finishOnboarding}
+                  disabled={loading}
+                >
+                  {t('onboarding.profile.finish')}
+                  {pending === 'finish' ? <Spinner /> : <Sparkles className="h-4 w-4" />}
+                </Button>
               </div>
             </Slide>
           )}
@@ -344,10 +413,20 @@ function Slide({ children }: { children: React.ReactNode }): React.ReactElement 
 }
 
 function Heading({ title, sub }: { title: string; sub: string }): React.ReactElement {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+  }, []);
   return (
     <div className="mb-7 space-y-2">
-      <h1 className="font-display text-3xl font-semibold tracking-[-0.025em]">{title}</h1>
-      <p className="text-[14px] text-[var(--color-app-muted)] leading-relaxed">{sub}</p>
+      <h1
+        ref={heading}
+        tabIndex={-1}
+        className="font-display text-3xl font-semibold tracking-[-0.025em] outline-none"
+      >
+        {title}
+      </h1>
+      <p className="text-base text-[var(--color-app-muted)] leading-relaxed">{sub}</p>
     </div>
   );
 }
@@ -369,8 +448,9 @@ function ModeCard({
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={selected}
       className={cn(
-        'group text-left rounded-xl border p-5 transition-all duration-200',
+        'group relative rounded-xl border p-5 text-left transition-colors duration-150 motion-reduce:transition-none',
         selected
           ? 'border-[var(--color-accent-primary)] bg-[var(--color-accent-primary-soft)]'
           : 'border-[var(--color-app-border)] bg-[var(--color-app-bg-elevated)] hover:border-[var(--color-app-border-strong)] hover:bg-[var(--color-app-surface-hover)]',
@@ -386,64 +466,20 @@ function ModeCard({
       >
         <Icon className="h-4 w-4" />
       </div>
-      <p className="font-display text-base font-semibold tracking-tight mb-1">{title}</p>
-      <p className="text-xs text-[var(--color-app-muted)] leading-relaxed">{desc}</p>
-    </button>
-  );
-}
-
-function StepDot({
-  active,
-  done,
-  index,
-}: {
-  active: boolean;
-  done: boolean;
-  index: number;
-}): React.ReactElement {
-  return (
-    <motion.div
-      animate={{ scale: active ? 1.05 : 1 }}
-      className={cn(
-        'h-7 w-7 shrink-0 rounded-full border flex items-center justify-center text-[11px] font-bold transition-all duration-300',
-        done
-          ? 'bg-[var(--color-accent-primary)] border-[var(--color-accent-primary)] text-[var(--color-app-bg)]'
-          : active
-            ? 'bg-[var(--color-app-inverted)] border-[var(--color-app-inverted)] text-[var(--color-app-inverted-fg)]'
-            : 'bg-transparent border-[var(--color-app-border-strong)] text-[var(--color-app-muted)]',
+      {selected && (
+        <CheckCircle2
+          aria-hidden="true"
+          className="absolute right-5 top-5 h-5 w-5 text-[var(--color-accent-primary)]"
+        />
       )}
-    >
-      {done ? <CheckCircle2 className="h-4 w-4" aria-hidden /> : index}
-    </motion.div>
-  );
-}
-
-function PrimaryButton({
-  children,
-  ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement>): React.ReactElement {
-  return (
-    <button
-      {...props}
-      className={cn(
-        'rounded-lg bg-[var(--color-accent-primary)] px-5 h-12 font-semibold text-[var(--color-app-bg)] hover:brightness-110 active:scale-[0.98] inline-flex items-center justify-center gap-2 disabled:opacity-60 disabled:pointer-events-none',
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
-function GhostButton({
-  children,
-  ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement>): React.ReactElement {
-  return (
-    <button
-      {...props}
-      className="h-9 px-3.5 inline-flex items-center justify-center gap-1.5 text-sm font-medium text-[var(--color-app-muted)] hover:text-[var(--color-app-fg)] rounded-md hover:bg-[var(--color-app-surface)] transition-colors"
-    >
-      {children}
+      <p className="mb-1 flex items-center justify-between gap-2 font-display text-lg font-semibold tracking-tight">
+        {title}
+        <ArrowRight
+          aria-hidden
+          className="h-4 w-4 shrink-0 text-[var(--color-accent-primary)] motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5"
+        />
+      </p>
+      <p className="text-sm text-[var(--color-app-subtle)] leading-relaxed">{desc}</p>
     </button>
   );
 }

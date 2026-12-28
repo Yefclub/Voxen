@@ -204,7 +204,7 @@ function CodeBlock({
         >
           {copied ? (
             <>
-              <Check className="h-3 w-3 text-emerald-400" /> {t('common.copied')}
+              <Check className="h-3 w-3 text-[var(--color-app-success-fg)]" /> {t('common.copied')}
             </>
           ) : (
             <>

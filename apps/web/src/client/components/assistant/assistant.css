@@ -30,16 +30,27 @@
   }
 
   .assistant-stage[data-empty='true'] {
-    justify-content: center;
-    gap: 1.5rem;
-    padding: 1.5rem 1.25rem max(3rem, 12dvh);
+    justify-content: safe center;
+    gap: 1.25rem;
+    padding: 1.5rem 1.25rem max(1.5rem, 6dvh);
     overflow-y: auto;
   }
 
   /* Keep the native editor mounted as a wrapped draft moves above its controls. */
   .assistant-composer {
-    --_chat-composer-radius: 30px;
+    --_chat-composer-radius: 26px;
     --color-border-emphasized: var(--color-app-border);
+  }
+
+  .assistant-stage[data-empty='true'] .assistant-composer {
+    border-radius: 26px;
+    box-shadow: var(--app-field-depth);
+  }
+  .assistant-stage[data-empty='true'] .assistant-composer > div {
+    padding: 0.625rem;
+  }
+  .assistant-stage[data-empty='true'] .assistant-composer[data-expanded='true'] > div {
+    padding: 1rem 0.75rem 0.75rem;
   }
 
   .assistant-composer > div {
@@ -184,6 +195,11 @@
     justify-content: flex-end;
   }
 
+  .assistant-source-toggle {
+    background: var(--color-accent-primary-soft);
+    color: var(--color-accent-primary);
+  }
+
   .assistant-message-panel {
     padding-block: 1rem 0.5rem;
     font-size: 0.875rem;
@@ -203,15 +219,6 @@
 
   .assistant-message[data-sender='user'] .assistant-bubble p {
     line-height: 1.5;
-  }
-
-  .assistant-suggestions > button {
-    min-height: 44px;
-    justify-content: flex-start;
-    gap: 0.875rem;
-    padding-inline: 1rem;
-    color: var(--color-app-muted);
-    font-weight: 400;
   }
 
   .assistant-progress {
@@ -312,8 +319,16 @@
     display: flex;
   }
 
+  /* Reserve the recent-source rail while it loads and while a short draft
+     hides it, so the writing field stays under the pointer. */
+  @media (min-width: 640px) and (min-height: 680px) {
+    html:not([data-keyboard='open']) .assistant-starting-points {
+      min-height: 11.25rem;
+    }
+  }
+
   html[data-keyboard='open'] [data-chat-welcome],
-  html[data-keyboard='open'] [data-chat-suggestions] {
+  html[data-keyboard='open'] .assistant-starting-points {
     display: none;
   }
 
@@ -342,7 +357,7 @@
 
   [data-assistant-workspace] .assistant-answer :is(h2, h3, h4, h5, h6) {
     margin-block: 1.5rem 0.5rem;
-    font-family: var(--font-heading);
+    font-family: var(--font-display);
     font-size: 1.25rem;
     font-weight: 600;
     line-height: 1.4;

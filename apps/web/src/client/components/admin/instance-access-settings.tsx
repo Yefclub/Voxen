@@ -30,7 +30,7 @@ export function InstanceAccessSettings({
           <div
             className={`h-9 w-9 shrink-0 rounded-lg flex items-center justify-center border ${
               allowSignups
-                ? 'bg-emerald-500/10 border-emerald-500/30 text-[var(--color-accent-primary)]'
+                ? 'bg-[var(--color-accent-primary-soft)] border-[var(--color-accent-primary)] text-[var(--color-accent-primary)]'
                 : 'bg-[var(--color-app-surface-hover)] border-[var(--color-app-border)] text-[var(--color-app-muted)]'
             }`}
           >

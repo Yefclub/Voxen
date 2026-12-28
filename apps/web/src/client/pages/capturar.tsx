@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { ChevronDown, Clock } from '@/components/ui/icons';
+import { playCaptureComplete } from '../lib/completion-sound';
 import { Button } from '../components/ui/button';
 import { FetchError } from '../components/ui/fetch-error';
 import { Skeleton } from '../components/ui/skeleton';
 import { Spinner } from '../components/ui/spinner';
+import { Engraving } from '../components/layout/engraving';
 import { PageHeader, PageShell } from '../components/ui/page-shell';
 import {
   CaptureComposer,
@@ -36,7 +39,9 @@ export function CapturarPage(): React.ReactElement {
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [sharedPending, setSharedPending] = useState(false);
   const [tick, setTick] = useState(0);
   const [focusMissing, setFocusMissing] = useState<string | null>(null);
@@ -44,9 +49,16 @@ export function CapturarPage(): React.ReactElement {
   const jobsRef = useRef(jobs);
   jobsRef.current = jobs;
   const navigatedCapture = useRef<string | null>(null);
-  const focusedJob = jobs.find((job) => job.id === intent.focusJobId);
+  const observedActive = useRef<string | null>(null);
+  const following = Boolean(
+    intent.focusJobId && !intent.error && !intent.sharedUrl && !sharedPending,
+  );
+  const focusedJob = following ? jobs.find((job) => job.id === intent.focusJobId) : undefined;
 
   useEffect(() => {
+    // A direct link to a completed document is navigation, not a new completion.
+    const wasActive = observedActive.current;
+    observedActive.current = focusedJob && isActiveCapture(focusedJob) ? focusedJob.id : null;
     if (intent.error || intent.sharedUrl || sharedPending) return;
     const target = foregroundCaptureDocumentPath(focusedJob, intent.focusJobId);
     const key = target
@@ -57,6 +69,7 @@ export function CapturarPage(): React.ReactElement {
     if (!key || navigatedCapture.current === key) return;
     const path = target ?? `/transcricoes/${encodeURIComponent(intent.existingTranscriptId!)}`;
     navigatedCapture.current = key;
+    if (target && wasActive === focusedJob?.id) playCaptureComplete();
     navigate(path, {
       replace: true,
       state: focusedJob
@@ -87,7 +100,7 @@ export function CapturarPage(): React.ReactElement {
         setCursor((current) => current ?? page.nextCursor);
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : t('capture.loadError'));
+        if (!cancelled) setError((e instanceof Error && e.message) || t('capture.loadError'));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -167,32 +180,31 @@ export function CapturarPage(): React.ReactElement {
   }, [needsPolling]);
 
   async function loadMore(): Promise<void> {
-    if (!cursor) return;
+    if (!cursor || loadingMore) return;
     setLoadingMore(true);
+    setMoreError(null);
     try {
       const page = await fetchCaptures(cursor);
       setJobs((current) => mergeCaptures(current, page.captures));
       setCursor(page.nextCursor);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('capture.loadError'));
+      setMoreError((e instanceof Error && e.message) || t('capture.loadError'));
     } finally {
       setLoadingMore(false);
     }
   }
 
-  const following = Boolean(intent.focusJobId);
   const history = jobs.filter((job) => job.id !== focusedJob?.id);
   const historyContent = (
     <>
-      {error && jobs.length === 0 ? (
-        <FetchError message={error} onRetry={() => setTick((n) => n + 1)} />
-      ) : loading && jobs.length === 0 ? (
+      {loading && jobs.length === 0 ? (
         <div className="space-y-3" aria-busy>
           <Skeleton className="h-24 w-full rounded-xl" />
           <Skeleton className="h-24 w-full rounded-xl" />
         </div>
-      ) : history.length === 0 ? (
-        <p className="py-10 text-sm leading-relaxed text-[var(--color-app-muted)]">
+      ) : history.length === 0 && !error && !cursor ? (
+        <p className="flex items-center gap-3 py-4 text-sm leading-relaxed text-[var(--color-app-muted)]">
+          <Clock className="size-5 shrink-0" aria-hidden />
           {t('capture.empty')}
         </p>
       ) : (
@@ -203,14 +215,24 @@ export function CapturarPage(): React.ReactElement {
                 job={job}
                 live={liveIds.has(job.id)}
                 onChange={upsert}
-                onUpload={() => composer.current?.openFilePicker()}
+                submitting={submitting}
+                onUpload={(slot) => composer.current?.openFilePicker(slot)}
               />
             </li>
           ))}
         </ul>
       )}
+      {error && <FetchError message={error} onRetry={() => setTick((n) => n + 1)} />}
       {cursor && jobs.length > 0 && (
-        <div className="flex justify-center pt-4">
+        <div className="flex flex-col items-center gap-2 pt-4">
+          {moreError && (
+            <p
+              role="alert"
+              className="text-sm text-[var(--color-app-danger)] [overflow-wrap:anywhere]"
+            >
+              {moreError}
+            </p>
+          )}
           <Button
             type="button"
             variant="secondary"
@@ -218,7 +240,7 @@ export function CapturarPage(): React.ReactElement {
             onClick={() => void loadMore()}
           >
             {loadingMore && <Spinner size={14} />}
-            {t('capture.loadMore')}
+            {t(moreError ? 'capture.retry' : 'capture.loadMore')}
           </Button>
         </div>
       )}
@@ -226,16 +248,30 @@ export function CapturarPage(): React.ReactElement {
   );
 
   return (
-    <PageShell>
+    <PageShell width="reading" className="md:pt-12">
       <PageHeader
-        title={t('capture.title')}
+        className={!following ? 'relative max-lg:gap-0' : undefined}
+        title={
+          !following ? (
+            <span className="block pr-32 sm:pr-40 lg:pr-0">{t('capture.title')}</span>
+          ) : (
+            t('capture.title')
+          )
+        }
         description={
-          focusMissing === intent.focusJobId && intent.focusJobId
-            ? undefined
-            : t(following ? 'capture.following' : 'capture.description')
+          following
+            ? focusedJob && isActiveCapture(focusedJob)
+              ? t('capture.following')
+              : undefined
+            : t('capture.description')
         }
         actions={
-          following && (
+          !following ? (
+            <Engraving
+              scene="flight"
+              className="absolute right-0 top-0 w-28 sm:w-36 lg:static lg:w-[clamp(12rem,22vw,19rem)]"
+            />
+          ) : (
             <Button
               variant="secondary"
               onClick={() => {
@@ -248,15 +284,12 @@ export function CapturarPage(): React.ReactElement {
           )
         }
       />
-      <section
-        aria-label={t('capture.inputLabel')}
-        hidden={following}
-        className="max-w-3xl space-y-3"
-      >
+      <section aria-label={t('capture.inputLabel')} hidden={following} className="space-y-3">
         <CaptureComposer
           ref={composer}
           journeyKey={location.key}
           onJob={onJob}
+          onPendingChange={setSubmitting}
           onExisting={(id) => {
             setSharedPending(false);
             navigate(`/transcricoes/${encodeURIComponent(id)}`, { replace: true });
@@ -269,7 +302,7 @@ export function CapturarPage(): React.ReactElement {
         )}
       </section>
       {following && !focusedJob && (
-        <section aria-label={t('capture.current')} className="max-w-3xl">
+        <section aria-label={t('capture.current')}>
           {focusMissing === intent.focusJobId ? (
             <FetchError
               message={t('design.captureMissing')}
@@ -281,13 +314,14 @@ export function CapturarPage(): React.ReactElement {
         </section>
       )}
       {focusedJob && (
-        <section aria-label={t('capture.current')} className="max-w-3xl">
+        <section aria-label={t('capture.current')}>
           <CaptureJobCard
             job={focusedJob}
             live={liveIds.has(focusedJob.id)}
             focused
             onChange={upsert}
-            onUpload={() => composer.current?.openFilePicker()}
+            submitting={submitting}
+            onUpload={(slot) => composer.current?.openFilePicker(slot)}
           />
           {isActiveCapture(focusedJob) && (
             <p className="mt-4 text-sm leading-relaxed text-[var(--color-app-muted)]">
@@ -297,20 +331,18 @@ export function CapturarPage(): React.ReactElement {
         </section>
       )}
       {following ? (
-        <details className="border-t border-[var(--color-app-border)] pt-4">
-          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-[var(--color-app-subtle)]">
+        <details className="group border-t border-[var(--color-app-border)] pt-4">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-base font-semibold text-[var(--color-app-fg)]">
             {t('capture.recent')}
+            <ChevronDown className="size-4 group-open:rotate-180" isAnimated={false} aria-hidden />
           </summary>
           {historyContent}
         </details>
       ) : (
-        <section
-          aria-labelledby="capture-recent-title"
-          className="border-t border-[var(--color-app-border)] pt-6"
-        >
+        <section aria-labelledby="capture-recent-title" className="pt-1">
           <h2
             id="capture-recent-title"
-            className="mb-2 text-base font-semibold text-[var(--color-app-fg)]"
+            className="border-b border-[var(--color-app-border)] pb-4 font-display text-xl font-semibold tracking-tight text-[var(--color-app-fg)]"
           >
             {t('capture.recent')}
           </h2>

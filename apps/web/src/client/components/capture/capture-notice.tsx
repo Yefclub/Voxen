@@ -55,7 +55,7 @@ export function CaptureNotice({
         aria-hidden
       />
       <div className="min-w-0 flex-1 space-y-2">
-        <p className="break-words text-[var(--color-app-fg)]">{notice.message}</p>
+        <p className="text-[var(--color-app-fg)] [overflow-wrap:anywhere]">{notice.message}</p>
         <div className="flex flex-wrap gap-2">
           {notice.action === 'configure_ai' && (
             <Button asChild size="sm" variant="secondary">
@@ -77,7 +77,7 @@ export function CaptureNotice({
         type="button"
         onClick={onDismiss}
         aria-label={t('capture.dismiss')}
-        className="-mr-1 -mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--color-app-muted)] transition-colors hover:bg-[var(--color-app-surface-hover)] hover:text-[var(--color-app-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)]"
+        className="-mr-2 -mt-2 inline-flex size-11 shrink-0 items-center justify-center rounded-md text-[var(--color-app-muted)] transition-colors hover:bg-[var(--color-app-surface-hover)] hover:text-[var(--color-app-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)]"
       >
         <X className="h-3.5 w-3.5" aria-hidden />
       </button>

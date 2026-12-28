@@ -90,8 +90,10 @@ test.describe('workspace motion and control geometry (spec 233)', () => {
         await page.evaluate((locale) => localStorage.setItem('voxen:locale', locale), locale);
         await page.goto('/chat');
         await expect(page.locator('html')).toHaveAttribute('lang', locale);
+        await expect(page.locator('#desktop-sidebar')).toBeVisible();
         if (await page.locator('#desktop-sidebar-close').count())
           await page.locator('#desktop-sidebar-close').click();
+        await expect(page.locator('#desktop-sidebar')).toHaveAttribute('data-collapsed', 'true');
         await settle(page);
         const geometry = await page.locator('#desktop-sidebar').evaluate((side) => {
           const rail = side.getBoundingClientRect();
@@ -304,10 +306,12 @@ test.describe('workspace motion and control geometry (spec 233)', () => {
         await page.setViewportSize({ width, height: 600 });
         await page.goto('/chat');
         await page.emulateMedia({ reducedMotion: 'reduce' });
+        await expect(page.locator('#desktop-sidebar')).toBeVisible();
         if (await page.locator('#desktop-sidebar-close').count())
           await page.locator('#desktop-sidebar-close').click();
+        await expect(page.locator('#desktop-sidebar')).toHaveAttribute('data-collapsed', 'true');
         const links = page.locator('#desktop-sidebar-navigation a');
-        expect(await links.count()).toBe(role === 'ADMIN' ? 10 : 9);
+        expect(await links.count()).toBe(role === 'ADMIN' ? 9 : 8);
         for (const link of await links.all()) {
           await link.scrollIntoViewIfNeeded();
           const box = (await link.boundingBox())!;

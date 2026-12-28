@@ -15,7 +15,7 @@ describe('contrato de atualização do PWA', () => {
     expect(config).toContain('navigationPreload: true');
     expect(config).toContain('cleanupOutdatedCaches: true');
     expect(config).toContain("importScripts: ['pwa-cache-cleanup.js']");
-    expect(config).toContain("globPatterns: ['**/*.{js,css,ico,png,svg,woff2}']");
+    expect(config).toContain("globPatterns: ['**/*.{js,css,ico,png,svg,gif,webp,woff,woff2}']");
     expect(config).toContain("handler: 'NetworkFirst'");
     expect(config).toContain('cacheName: `voxen-navigation-${BUILD_ID}`');
     expect(config).toContain("request.mode === 'navigate'");

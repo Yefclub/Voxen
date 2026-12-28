@@ -28,7 +28,9 @@ describe('carregamento progressivo de rotas', () => {
     expect(source).toContain('import { Suspense, useLayoutEffect, useRef, useState }');
     expect(source).toContain('<Suspense fallback={<RouteLoading />}>');
     expect(source).toContain('data-route-loading');
-    expect(source).toContain('Carregando tela');
+    expect(source).toContain('aria-busy="true"');
+    expect(source).toContain(`<span className="sr-only">{t('common.loading')}</span>`);
+    expect(readClientSource('App.tsx')).toContain(`{t('common.loading')}`);
   });
 
   test('não antecipa o renderer de Markdown antes de uma rota que o utiliza', () => {

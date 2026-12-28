@@ -73,7 +73,7 @@ export function Sidebar({ className, ...props }: ComponentProps<'aside'>) {
       data-state={collapsed ? 'collapsed' : 'expanded'}
       data-collapsed={collapsed ? 'true' : 'false'}
       className={cn(
-        'desktop-sidebar fixed inset-y-0 left-0 z-30 hidden flex-col overflow-hidden border-r border-[var(--color-app-border)] bg-[var(--color-app-bg-elevated)] md:flex',
+        'desktop-sidebar fixed inset-y-0 left-0 z-30 hidden flex-col overflow-hidden border-r border-[var(--color-app-border)] bg-[var(--color-app-nav)] md:flex',
         className,
       )}
     />

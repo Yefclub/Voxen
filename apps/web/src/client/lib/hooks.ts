@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { apiGet } from './api';
+import { ApiError, apiGet } from './api';
 import { meStore, type MeStore } from './me-store';
 
 // ============================================================================
@@ -25,12 +25,13 @@ export function useFetch<T>(path: string | null): {
   resolvedPath: string | null;
   loading: boolean;
   error: string | null;
+  errorStatus: number | null;
   refresh: () => void;
 } {
   const [data, setData] = useState<T | null>(null);
   const [resolvedPath, setResolvedPath] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; status: number | null } | null>(null);
   const [tick, setTick] = useState(0);
   const loadedPath = useRef<string | null>(null);
   const resumeRefreshInFlight = useRef(false);
@@ -55,6 +56,7 @@ export function useFetch<T>(path: string | null): {
   }, []);
 
   useEffect(() => {
+    setError(null);
     if (path === null) {
       setData(null);
       setResolvedPath(null);
@@ -66,7 +68,6 @@ export function useFetch<T>(path: string | null): {
     // Revalidação é stale-while-revalidate: mantém dados e controles visíveis.
     // A tela de loading só volta quando ainda não existe conteúdo para mostrar.
     setLoading(loadedPath.current !== path);
-    setError(null);
     apiGet<T>(path)
       .then((d) => {
         if (!cancelled) {
@@ -76,7 +77,12 @@ export function useFetch<T>(path: string | null): {
         }
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'Erro.');
+        if (!cancelled) {
+          setError({
+            message: e instanceof Error ? e.message : 'Erro.',
+            status: e instanceof ApiError ? e.status : null,
+          });
+        }
       })
       .finally(() => {
         resumeRefreshInFlight.current = false;
@@ -87,7 +93,14 @@ export function useFetch<T>(path: string | null): {
     };
   }, [path, tick]);
 
-  return { data, resolvedPath, loading, error, refresh };
+  return {
+    data,
+    resolvedPath,
+    loading,
+    error: error?.message ?? null,
+    errorStatus: error?.status ?? null,
+    refresh,
+  };
 }
 
 export function useSse<T>(

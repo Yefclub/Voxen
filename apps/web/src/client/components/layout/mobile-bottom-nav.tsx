@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useContext, useRef, useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -7,21 +7,21 @@ import {
   DialogTrigger,
   DialogClose,
 } from '../ui/dialog';
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import {
-  ListVideo,
+  Library,
   LogOut,
   Download,
   Network,
-  Notebook,
+  FileText,
+  MoreHorizontal,
   User as UserIcon,
 } from '@/components/ui/icons';
 import { cn } from '../../lib/utils';
 import { useI18n, type I18nKey } from '../../lib/i18n';
-import { useMe } from '../../lib/hooks';
-import { apiPost } from '../../lib/api';
+import { ExitRecoveryContext, type CloseForRecovery, useSignOut } from '../../lib/use-sign-out';
 import type { MeUser } from '../../lib/types';
-import { NAV } from './sidebar';
+import { isNavItemActive, NAV } from './sidebar-nav';
 import { isBottomNavTab } from '../../lib/mobile-nav';
 
 interface MobileNavItem {
@@ -31,9 +31,9 @@ interface MobileNavItem {
 }
 
 const ITEMS: MobileNavItem[] = [
-  { to: '/transcricoes', labelKey: 'shell.nav.library', Icon: ListVideo },
+  { to: '/transcricoes', labelKey: 'shell.nav.library', Icon: Library },
   { to: '/capturar', labelKey: 'shell.nav.capture', Icon: Download },
-  { to: '/notas', labelKey: 'shell.nav.notes', Icon: Notebook },
+  { to: '/notas', labelKey: 'shell.nav.notes', Icon: FileText },
   { to: '/grafo', labelKey: 'shell.nav.graph', Icon: Network },
 ];
 
@@ -45,9 +45,14 @@ const ITEMS: MobileNavItem[] = [
 export function MobileBottomNav({ user }: { user: MeUser }): React.ReactElement {
   const location = useLocation();
   const [profileOpen, setProfileOpen] = useState(false);
-  const navigate = useNavigate();
   const { t } = useI18n();
-  const { refresh } = useMe();
+  const onSignOut = useSignOut();
+  const menu = useContext(ExitRecoveryContext);
+  const restoreFocus = useRef<(() => void) | null>(null);
+  const closeForRecovery = useCallback<CloseForRecovery>((focus) => {
+    restoreFocus.current = focus;
+    setProfileOpen(false);
+  }, []);
 
   // Destinations outside the bottom tabs live in the profile menu. The sidebar
   // NAV remains canonical and applies the same role gate here.
@@ -60,12 +65,6 @@ export function MobileBottomNav({ user }: { user: MeUser }): React.ReactElement 
     { scope: 'admin', labelKey: 'shell.navGroup.admin' },
   ] as const;
 
-  async function onSignOut(): Promise<void> {
-    await apiPost('/api/auth/sign-out').catch(() => undefined);
-    await refresh();
-    navigate('/entrar');
-  }
-
   return (
     <nav
       data-mobile-bottom-nav
@@ -75,17 +74,14 @@ export function MobileBottomNav({ user }: { user: MeUser }): React.ReactElement 
     >
       <div className="grid h-16 grid-cols-5 px-1">
         {ITEMS.map(({ to, labelKey, Icon }) => {
-          const active =
-            to === '/'
-              ? location.pathname === '/'
-              : location.pathname === to || location.pathname.startsWith(`${to}/`);
+          const active = isNavItemActive(location.pathname, to);
           return (
             <NavLink
               key={to}
               to={to}
               end={to === '/'}
               className={cn(
-                'flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-medium transition-colors',
+                'flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-medium transition-colors',
                 active
                   ? 'text-[var(--color-accent-primary)]'
                   : 'text-[var(--color-app-muted)] active:text-[var(--color-app-fg)]',
@@ -98,7 +94,7 @@ export function MobileBottomNav({ user }: { user: MeUser }): React.ReactElement 
                   active ? 'bg-[var(--color-accent-primary-soft)]' : 'bg-transparent',
                 )}
               >
-                <Icon className="h-4 w-4" />
+                <Icon className="h-[18px] w-[18px]" />
               </span>
               <span className="max-w-full truncate">{t(labelKey)}</span>
             </NavLink>
@@ -110,19 +106,36 @@ export function MobileBottomNav({ user }: { user: MeUser }): React.ReactElement 
           <DialogTrigger asChild>
             <button
               type="button"
-              className="flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-medium text-[var(--color-app-muted)] transition-colors active:text-[var(--color-app-fg)]"
-              aria-label={t('common.profile')}
+              className="flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-medium text-[var(--color-app-muted)] transition-colors active:text-[var(--color-app-fg)]"
+              aria-label={t('shell.moreLabel')}
             >
               <span
                 aria-hidden="true"
-                className="flex h-8 w-10 items-center justify-center rounded-full"
+                className={cn(
+                  'flex h-8 w-10 items-center justify-center rounded-full',
+                  !ITEMS.some(({ to }) => isNavItemActive(location.pathname, to)) &&
+                    'bg-[var(--color-accent-primary-soft)] text-[var(--color-accent-primary)]',
+                )}
               >
-                <UserIcon className="h-4 w-4" />
+                <MoreHorizontal className="h-[18px] w-[18px]" />
               </span>
-              <span className="max-w-full truncate">{t('common.profile')}</span>
+              <span className="max-w-full truncate">{t('shell.more')}</span>
             </button>
           </DialogTrigger>
-          <DialogContent className="gap-5">
+          <DialogContent
+            className="gap-5"
+            onOpenAutoFocus={() => {
+              if (menu) menu.current = closeForRecovery;
+            }}
+            onCloseAutoFocus={(event) => {
+              if (menu?.current === closeForRecovery) menu.current = null;
+              if (restoreFocus.current) {
+                event.preventDefault();
+                restoreFocus.current();
+                restoreFocus.current = null;
+              }
+            }}
+          >
             <DialogTitle>{user.name}</DialogTitle>
             <DialogDescription>{user.email}</DialogDescription>
             <DialogClose asChild>
@@ -130,7 +143,7 @@ export function MobileBottomNav({ user }: { user: MeUser }): React.ReactElement 
                 to="/conta"
                 className="flex min-h-11 items-center gap-3 rounded-lg px-3 hover:bg-[var(--color-app-surface)]"
               >
-                <UserIcon className="h-4 w-4" />
+                <UserIcon className="h-[18px] w-[18px]" />
                 {t('common.profile')}
               </Link>
             </DialogClose>

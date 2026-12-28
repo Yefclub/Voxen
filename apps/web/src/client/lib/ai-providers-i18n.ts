@@ -3,6 +3,11 @@ export const ptBrAiProviderMessages = {
   'account.ai.title': 'Provedores de IA',
   'account.ai.description':
     'Suas chaves para capturar e interpretar links. A base de conhecimento funciona sem elas.',
+  'account.ai.keysTitle': 'Chaves de API',
+  'account.ai.keysCount': '{count} de {total} com chave',
+  'account.ai.chooseProvider': 'Escolher provedor',
+  'account.ai.replace': 'Trocar chave',
+  'account.ai.discard': 'Desfazer alterações',
   'account.ai.keyLabel': 'Chave de API',
   'account.ai.keyPlaceholder': 'Cole a chave',
   'account.ai.replacePlaceholder': 'Cole uma nova chave para substituir',
@@ -15,8 +20,7 @@ export const ptBrAiProviderMessages = {
   'account.ai.status.unknown': 'Não verificada',
   'account.ai.status.none': 'Sem chave',
   'account.ai.validatedAt': 'Verificada em {date}',
-  'account.ai.unknownWarning':
-    'Não foi possível confirmar a chave agora (rede ou provedor fora do ar). Teste de novo mais tarde.',
+  'account.ai.unknownWarning': 'Não foi possível verificar a chave. Teste de novo mais tarde.',
   'account.ai.invalidWarning': 'O provedor recusou esta chave. Cole uma chave nova.',
   'account.ai.saved': 'Chave salva e validada.',
   'account.ai.savedUnknown': 'Chave salva, mas não foi possível validá-la agora.',
@@ -29,7 +33,7 @@ export const ptBrAiProviderMessages = {
   'account.ai.rateLimited': 'Muitas tentativas. Aguarde alguns segundos.',
   'account.ai.rolesTitle': 'Modelos de cada papel',
   'account.ai.rolesDescription':
-    'Em ordem: o principal primeiro; se ele falhar, os seguintes são tentados. Só aparecem provedores com chave. Preços são estimativas em USD.',
+    'O primeiro modelo é o principal. Se ele falhar, a Voxen tenta os demais em ordem. Os preços são estimativas em dólares.',
   'account.ai.rolesEmpty': 'Salve uma chave acima para escolher modelos.',
   'account.ai.rolesSave': 'Salvar papéis',
   'account.ai.rolesSaved': 'Papéis salvos.',
@@ -43,7 +47,7 @@ export const ptBrAiProviderMessages = {
   'account.ai.moveDown': 'Descer',
   'account.ai.removeEntry': 'Tirar da lista',
   'account.ai.reasoningLabel': 'Raciocínio',
-  'account.ai.reasoningHint': 'Mais esforço custa mais e demora mais.',
+  'account.ai.reasoningHint': 'Mais raciocínio pode aumentar o custo e a espera.',
   'account.ai.reasoning.off': 'Desligado (mínimo do provedor)',
   'account.ai.reasoning.low': 'Baixo',
   'account.ai.reasoning.medium': 'Médio (padrão)',
@@ -61,7 +65,7 @@ export const ptBrAiProviderMessages = {
   'account.ai.geminiFreeTier':
     'No plano gratuito, o Google pode usar o conteúdo enviado para melhorar os produtos dele, e pessoas podem revisá-lo. Chaves com faturamento ativo não são usadas assim.',
   'account.ai.openRouterCapture':
-    'Na primeira ativação, {model} preenche os papéis vazios. A lista mostra as entradas e a saída de cada modelo multimodal. A Voxen envia texto extraído, imagens, quadros de vídeo e trechos de áudio.',
+    'Na primeira ativação, {model} preenche os papéis vazios. A Voxen envia texto extraído, imagens, quadros de vídeo e trechos de áudio.',
   'account.ai.input.text': 'Texto',
   'account.ai.input.image': 'Imagem',
   'account.ai.input.audio': 'Áudio',
@@ -83,6 +87,11 @@ export const enAiProviderMessages: Record<keyof typeof ptBrAiProviderMessages, s
   'account.ai.title': 'AI providers',
   'account.ai.description':
     'Your keys for capturing and interpreting links. The knowledge base works without them.',
+  'account.ai.keysTitle': 'API keys',
+  'account.ai.keysCount': '{count} of {total} configured',
+  'account.ai.chooseProvider': 'Choose provider',
+  'account.ai.replace': 'Replace key',
+  'account.ai.discard': 'Discard changes',
   'account.ai.keyLabel': 'API key',
   'account.ai.keyPlaceholder': 'Paste the key',
   'account.ai.replacePlaceholder': 'Paste a new key to replace it',
@@ -95,8 +104,7 @@ export const enAiProviderMessages: Record<keyof typeof ptBrAiProviderMessages, s
   'account.ai.status.unknown': 'Not verified',
   'account.ai.status.none': 'No key',
   'account.ai.validatedAt': 'Checked {date}',
-  'account.ai.unknownWarning':
-    'The key could not be confirmed right now (network or provider down). Test again later.',
+  'account.ai.unknownWarning': 'The key could not be verified. Try testing it again later.',
   'account.ai.invalidWarning': 'The provider rejected this key. Paste a new one.',
   'account.ai.saved': 'Key saved and validated.',
   'account.ai.savedUnknown': 'Key saved, but it could not be validated right now.',
@@ -109,7 +117,7 @@ export const enAiProviderMessages: Record<keyof typeof ptBrAiProviderMessages, s
   'account.ai.rateLimited': 'Too many attempts. Wait a few seconds.',
   'account.ai.rolesTitle': 'Models for each role',
   'account.ai.rolesDescription':
-    'In order: the primary first; if it fails, the next ones are tried. Only providers with a key are listed. Prices are USD estimates.',
+    'The first model is primary. If it fails, Voxen tries the rest in order. Prices are estimates in USD.',
   'account.ai.rolesEmpty': 'Save a key above to choose models.',
   'account.ai.rolesSave': 'Save roles',
   'account.ai.rolesSaved': 'Roles saved.',
@@ -123,7 +131,7 @@ export const enAiProviderMessages: Record<keyof typeof ptBrAiProviderMessages, s
   'account.ai.moveDown': 'Move down',
   'account.ai.removeEntry': 'Remove from list',
   'account.ai.reasoningLabel': 'Reasoning',
-  'account.ai.reasoningHint': 'More effort costs more and takes longer.',
+  'account.ai.reasoningHint': 'More reasoning can increase cost and response time.',
   'account.ai.reasoning.off': "Off (provider's minimum)",
   'account.ai.reasoning.low': 'Low',
   'account.ai.reasoning.medium': 'Medium (default)',
@@ -141,7 +149,7 @@ export const enAiProviderMessages: Record<keyof typeof ptBrAiProviderMessages, s
   'account.ai.geminiFreeTier':
     'On the free tier, Google may use submitted content to improve its products, and humans may review it. Billing-enabled keys are not used that way.',
   'account.ai.openRouterCapture':
-    'When you first enable OpenRouter, {model} fills empty roles. The list shows each multimodal model’s inputs and output. Voxen sends extracted text, images, sampled video frames and audio chunks.',
+    'When you first enable OpenRouter, {model} fills empty roles. Voxen sends extracted text, images, sampled video frames and audio chunks.',
   'account.ai.input.text': 'Text',
   'account.ai.input.image': 'Image',
   'account.ai.input.audio': 'Audio',

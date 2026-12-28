@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
   LayoutGroup,
@@ -12,6 +12,7 @@ import {
 import { X } from '@/components/ui/icons';
 import type { MeUser } from '../../lib/types';
 import { useI18n } from '../../lib/i18n';
+import { ExitRecoveryContext, type CloseForRecovery } from '../../lib/use-sign-out';
 import {
   drawerPanelOpacity,
   drawerPanelShadow,
@@ -54,7 +55,8 @@ export function MobileNavDrawer({
   const { t } = useI18n();
   const location = useLocation();
   const panelRef = useRef<HTMLElement>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const restoreFocus = useRef<(() => void) | null>(null);
+  const menu = useContext(ExitRecoveryContext);
   const wasOpenRef = useRef(false);
   const presentRef = useRef(progress.get() > 0.001);
   const [present, setPresent] = useState(presentRef.current);
@@ -100,16 +102,29 @@ export function MobileNavDrawer({
 
   useEffect(() => {
     if (present && !wasOpenRef.current) {
-      previousFocusRef.current =
+      const previous =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      restoreFocus.current = () => previous?.focus();
       requestAnimationFrame(() => panelRef.current?.focus());
     }
     if (!present && wasOpenRef.current) {
-      previousFocusRef.current?.focus();
-      previousFocusRef.current = null;
+      restoreFocus.current?.();
+      restoreFocus.current = null;
     }
     wasOpenRef.current = present;
   }, [present]);
+
+  useEffect(() => {
+    if (!present || !menu) return;
+    const close: CloseForRecovery = (focus) => {
+      restoreFocus.current = focus;
+      onClose();
+    };
+    menu.current = close;
+    return () => {
+      if (menu.current === close) menu.current = null;
+    };
+  }, [menu, onClose, present]);
 
   useEffect(() => {
     if (!present) return;
@@ -193,15 +208,13 @@ export function MobileNavDrawer({
             />
           </div>
           <div className="ml-3 flex min-w-0 flex-col leading-none">
-            <span className="font-display text-sm font-semibold tracking-tight">Voxen</span>
-            <span className="mt-1 whitespace-nowrap text-[9px] uppercase tracking-[0.04em] text-[var(--color-app-muted)]">
-              {t('shell.knowledgeBase')}
-            </span>
+            <span className="font-display text-2xl font-semibold tracking-tight">Voxen</span>
+            <span className="sr-only">{t('shell.knowledgeBase')}</span>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="ml-auto flex h-10 w-10 items-center justify-center rounded-xl text-[var(--color-app-muted)] transition-colors hover:bg-[var(--color-app-surface)] hover:text-[var(--color-app-fg)]"
+            className="ml-auto flex h-11 w-11 items-center justify-center rounded-xl text-[var(--color-app-muted)] transition-colors hover:bg-[var(--color-app-surface)] hover:text-[var(--color-app-fg)]"
             aria-label={t('shell.closeMenu')}
             title={t('shell.closeMenu')}
           >
@@ -209,7 +222,11 @@ export function MobileNavDrawer({
           </button>
         </div>
         <LayoutGroup id="mobile-nav">
-          <SidebarModeBody user={user} cueSignal={navCueSignal} />
+          <SidebarModeBody
+            user={user}
+            cueSignal={navCueSignal}
+            onNavigate={present ? onClose : undefined}
+          />
         </LayoutGroup>
         <SidebarReleaseUpdateButton />
         <SidebarChangelogButton />

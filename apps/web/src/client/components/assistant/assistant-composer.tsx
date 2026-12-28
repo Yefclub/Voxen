@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { ChatComposer, ChatComposerInput, ChatSendButton } from '@astryxdesign/core/Chat';
 import { Button } from '../ui/button';
 import { Plus, Settings, Square } from '../ui/icons';
+import { useMediaQuery } from '../../lib/use-media-query';
 import { useI18n } from '../../lib/i18n';
 import { assistantCopy } from '../../lib/assistant-i18n';
 import { CAPTURE_FILE_ACCEPT } from '../../lib/capture-state';
@@ -24,6 +25,7 @@ type Props = {
 export function AssistantComposer(props: Props) {
   const { locale } = useI18n();
   const copy = assistantCopy[locale];
+  const compact = useMediaQuery('(max-width: 479px)');
   const input = useRef<HTMLInputElement>(null);
   const composer = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
@@ -88,7 +90,7 @@ export function AssistantComposer(props: Props) {
         input={
           <ChatComposerInput
             label={copy.message}
-            placeholder={copy.placeholder}
+            placeholder={compact ? copy.shortPlaceholder : copy.placeholder}
             className="assistant-composer-input text-base"
             maxRows={6}
             hasHistory={false}

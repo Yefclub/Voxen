@@ -24,10 +24,10 @@ describe('Voxen visual foundation', () => {
 
     expect(html).toContain('data-theme="dark"');
     expect(html).toContain('document.documentElement.dataset.theme = t');
-    expect(html).toContain('content="#141a18"');
+    expect(html).toContain('content="#101116"');
     expect(theme).toContain("export const DEFAULT_THEME = 'dark'");
-    expect(vite).toContain("theme_color: '#141a18'");
-    expect(vite).toContain("background_color: '#141a18'");
+    expect(vite).toContain("theme_color: '#101116'");
+    expect(vite).toContain("background_color: '#101116'");
   });
 
   test('centraliza ícones animados, dimensões e movimento reduzido sem Lucide direto', async () => {
@@ -101,7 +101,9 @@ describe('Voxen visual foundation', () => {
     expect(drawer).toContain('fica preparada fora da tela');
     expect(drawer).toContain("present ? 'pointer-events-auto' : 'pointer-events-none'");
     expect(drawer).toContain('inert={present ? undefined : true}');
-    expect(drawer).toContain('<SidebarModeBody user={user}');
+    expect(drawer).toMatch(/<SidebarModeBody\s+user=\{user\}/);
+    expect(drawer).toContain('onNavigate={present ? onClose : undefined}');
+    expect(appLayout).toContain('<RecentDocumentsProvider key={data.user.id}>');
   });
 
   test('adota os primitives de página e dados nas telas administrativas', () => {

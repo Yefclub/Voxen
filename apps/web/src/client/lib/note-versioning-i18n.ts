@@ -40,6 +40,10 @@ export const ptBrNoteVersioningMessages = {
     'Seu rascunho foi preservado. O servidor já está na revisão {revision}; carregue a versão atual antes de editar novamente.',
   'notes.conflictError': 'A nota mudou em outra aba ou integração. Seu rascunho foi preservado.',
   'notes.loadLatest': 'Carregar versão atual',
+  'notes.discard': 'Descartar alterações',
+  'notes.discardTitle': 'Descartar alterações desta nota?',
+  'notes.discardDescription':
+    'A nota voltará à última versão salva. O rascunho local será perdido.',
 } as const;
 
 export const enNoteVersioningMessages = {
@@ -85,4 +89,7 @@ export const enNoteVersioningMessages = {
   'notes.conflictError':
     'The note changed in another tab or integration. Your draft was preserved.',
   'notes.loadLatest': 'Load current version',
+  'notes.discard': 'Discard changes',
+  'notes.discardTitle': 'Discard changes to this note?',
+  'notes.discardDescription': 'The last saved version will replace your local draft.',
 } as const;
