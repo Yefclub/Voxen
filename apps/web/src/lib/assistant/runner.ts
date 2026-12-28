@@ -29,6 +29,9 @@ type Dependencies = {
   model?: (role: KeyedResolvedRole) => LanguageModel;
   intent?: IntentClassifier;
 };
+
+class InterruptedStreamError extends Error {}
+
 export async function executeAssistantRun(id: string, dependencies: Dependencies = {}) {
   const run = await claimAssistantRun(id);
   if (!run) return;
@@ -156,6 +159,11 @@ export async function executeAssistantRun(id: string, dependencies: Dependencies
         for await (const part of result.fullStream) {
           if (part.type === 'error') throw part.error;
           if (part.type === 'abort') throw new DOMException('Assistant interrupted', 'AbortError');
+          if (
+            (part.type === 'finish-step' || part.type === 'finish') &&
+            part.finishReason === 'interrupted'
+          )
+            throw new InterruptedStreamError();
           if (part.type === 'tool-call') {
             emitted = true;
             await recordEvent(run, 'tool', { name: part.toolName });
@@ -224,6 +232,7 @@ export async function executeAssistantRun(id: string, dependencies: Dependencies
       error instanceof Error && ['AI_NOT_CONFIGURED', 'CONTEXT_LIMIT'].includes(error.message)
         ? error.message
         : signal.aborted ||
+            error instanceof InterruptedStreamError ||
             (error instanceof DOMException && ['AbortError', 'TimeoutError'].includes(error.name))
           ? 'INTERRUPTED'
           : 'MODEL_FAILED';

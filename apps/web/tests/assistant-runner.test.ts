@@ -151,9 +151,13 @@ suite('assistant execution through the real AI SDK loop', () => {
     expect(await db.assistantEvent.count({ where: { runId: run.id, kind: 'done' } })).toBe(0);
   });
 
-  test.each([false, true])(
-    'a timeout only permits fallback before output (partial %s)',
-    async (partial) => {
+  test.each([
+    ['timeout', false],
+    ['timeout', true],
+    ['interrupted', true],
+  ] as const)(
+    '%s permits fallback only before output (partial %s)',
+    async (termination, partial) => {
       const run = await send();
       await setUserSetting(
         userId,
@@ -173,6 +177,16 @@ suite('assistant execution through the real AI SDK loop', () => {
               if (!partial) return;
               c.enqueue({ type: 'text-start', id: 'p' });
               c.enqueue({ type: 'text-delta', id: 'p', delta: 'Incomplete answer.' });
+              if (termination === 'interrupted') {
+                // Gemini may close a truncated stream without an abort event.
+                c.enqueue({ type: 'text-end', id: 'p' });
+                c.enqueue({
+                  type: 'finish',
+                  finishReason: { unified: 'interrupted', raw: undefined },
+                  usage,
+                });
+                c.close();
+              }
             },
           }),
         }),
@@ -197,10 +211,11 @@ suite('assistant execution through the real AI SDK loop', () => {
       });
       // Shorten the real SDK deadline without advancing Prisma lease timers.
       const stream = ToolLoopAgent.prototype.stream;
-      const call = spyOn(ToolLoopAgent.prototype, 'stream').mockImplementation(function (
+      const call = spyOn(ToolLoopAgent.prototype, 'stream').mockImplementationOnce(function (
         this: ToolLoopAgent,
         options,
       ) {
+        if (termination === 'interrupted') return stream.call(this, options);
         return stream.call(this, { ...options, timeout: { stepMs: 250 } });
       });
       try {
@@ -222,6 +237,12 @@ suite('assistant execution through the real AI SDK loop', () => {
       const state = await getConversation(userId);
       expect(state.activeRun).toBeNull();
       expect(state.messages.at(-1)?.text).toBe(partial ? 'Incomplete answer.' : 'Fallback answer.');
+      if (partial) {
+        expect(state.messages.at(-1)?.details.error).toBe('INTERRUPTED');
+        expect(
+          await db.assistantEvent.count({ where: { userId, runId: run.id, kind: 'done' } }),
+        ).toBe(0);
+      }
     },
   );
 
