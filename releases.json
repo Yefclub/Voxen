@@ -1,5 +1,26 @@
 [
   {
+    "version": "0.16.2-dev.1798463378",
+    "channel": "dev",
+    "type": "feat",
+    "title": "Choose multimodal OpenRouter models for every role",
+    "body": "When you first enable OpenRouter, Muse Ember 1.1 fills empty roles. Existing\nchoices, including Google Gemini, stay in place. **AI providers** now shows\nwhich inputs each multimodal model supports. Chat audio produces plain\ntranscripts. Choose Whisper to request segment timestamps.",
+    "pr": 1163,
+    "author": "Kalyel",
+    "date": "2026-12-28T10:07:42-03:00",
+    "translations": {
+      "en": {
+        "title": "Choose multimodal OpenRouter models for every role",
+        "body": "When you first enable OpenRouter, Muse Ember 1.1 fills empty roles. Existing\nchoices, including Google Gemini, stay in place. **AI providers** now shows\nwhich inputs each multimodal model supports. Chat audio produces plain\ntranscripts. Choose Whisper to request segment timestamps."
+      },
+      "pt-BR": {
+        "title": "Escolha modelos multimodais do OpenRouter para cada papel",
+        "body": "Ao ativar o OpenRouter pela primeira vez, o Muse Ember 1.1 preenche os papéis\nvazios. Suas escolhas atuais, inclusive o Google Gemini, são mantidas.\n**Provedores de IA** mostra as entradas de cada modelo multimodal. A\ntranscrição via chat gera texto simples. Para solicitar marcações de tempo\npor segmento, escolha o Whisper."
+      }
+    },
+    "prUrl": "https://github.com/Yefclub/Voxen/pull/1163"
+  },
+  {
     "version": "0.16.2-dev.1798461350",
     "channel": "dev",
     "type": "perf",

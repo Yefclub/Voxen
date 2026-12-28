@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.16.2-dev.1798463378 — 2026-12-28 · Dev
+
+### ✨ Choose multimodal OpenRouter models for every role
+
+When you first enable OpenRouter, Muse Ember 1.1 fills empty roles. Existing
+choices, including Google Gemini, stay in place. **AI providers** now shows
+which inputs each multimodal model supports. Chat audio produces plain
+transcripts. Choose Whisper to request segment timestamps.
+
 ## v0.16.2-dev.1798461350 — 2026-12-28 · Dev
 
 ### ⚡ Keep captures moving when an AI request stalls
