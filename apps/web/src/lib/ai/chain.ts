@@ -16,6 +16,26 @@ export function withTimeout(signal: AbortSignal | undefined, timeoutMs: number):
   return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
 
+/** Also stop waiting on settings or an SDK implementation that ignores cancellation. */
+export async function withinDeadline<T>(
+  signal: AbortSignal,
+  start: () => Promise<T>,
+  provider?: ResolvedRole['provider'],
+): Promise<T> {
+  const expired = () => new AiError('TIMEOUT', 'The model deadline expired.', { provider });
+  if (signal.aborted) throw expired();
+  let abort!: () => void;
+  const interrupted = new Promise<never>((_, reject) => {
+    abort = () => reject(expired());
+    signal.addEventListener('abort', abort, { once: true });
+  });
+  try {
+    return await Promise.race([interrupted, start()]);
+  } finally {
+    signal.removeEventListener('abort', abort);
+  }
+}
+
 /** Share an opaque diagnostic id across retries, never the source or provider keys. */
 export async function runChain<T>(
   chain: readonly ResolvedRole[],

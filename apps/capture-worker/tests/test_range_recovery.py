@@ -9,6 +9,7 @@ from capture_worker.errors import CaptureError
 
 URL = "https://x.com/example/status/123"
 REJECTED = b"ERROR: unable to download video data: HTTP Error 416: Range Not Satisfiable"
+DOWNLOAD_ERROR = b"ERROR: \r[download] Got error: HTTP Error 416: Range Not Satisfiable"
 
 
 @pytest.mark.parametrize(
@@ -56,6 +57,10 @@ def test_rejected_media_range_uses_fresh_progressive_stream(
     ("stderr", "attempts", "code"),
     [
         (REJECTED, 2, "UNSUPPORTED"),
+        (DOWNLOAD_ERROR + b"\r\n", 2, "UNSUPPORTED"),
+        (b"WARNING: HTTP Error 403\n" + DOWNLOAD_ERROR, 2, "UNSUPPORTED"),
+        (DOWNLOAD_ERROR + b"\nERROR: unrelated failure", 1, "UNKNOWN"),
+        (b"ERROR: unrelated failure\r[download] Got error: HTTP Error 416", 1, "UNKNOWN"),
         (b"WARNING: HTTP Error 416\nERROR: HTTP Error 403: Forbidden", 1, "IP_BLOCKED"),
         (b"ERROR: Tunnel connection failed: 407 Request rejected by proxy", 1, "BLOCKED_ADDRESS"),
     ],

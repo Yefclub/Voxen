@@ -92,3 +92,64 @@ test('expiration of the whole chain stops fallback', async () => {
     spy.mockRestore();
   }
 });
+
+test('a stalled settings lookup cannot hold a structured request past cancellation', async () => {
+  const controller = new AbortController();
+  const client = createAiClient({
+    getRoles: () =>
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('stalled')), 300)),
+    getReasoning: async () => ({ fast: 'medium', standard: 'medium', vision: 'medium' }),
+  });
+  const response = client.generateStructured({
+    userId: 'test-user',
+    role: 'standard',
+    instructions: 'test',
+    untrusted: [],
+    schema: z.object({ title: z.string() }),
+    maxOutputTokens: 100,
+    signal: controller.signal,
+  });
+  controller.abort('caller cancelled');
+  await expect(response).rejects.toMatchObject({ code: 'TIMEOUT' });
+}, 1000);
+
+test('a model ignoring abort releases its slot for fallback when the entry expires', async () => {
+  const entry = new AbortController();
+  let stalledCallSettled = false;
+  const normal = AbortSignal.timeout.bind(AbortSignal);
+  const spy = spyOn(AbortSignal, 'timeout').mockImplementation((ms) =>
+    ms === 20_000 && !entry.signal.aborted ? entry.signal : normal(ms),
+  );
+  const model = new MockLanguageModelV4({
+    doGenerate: async () => {
+      if (!entry.signal.aborted) {
+        entry.abort(new DOMException('deadline', 'TimeoutError'));
+        return new Promise<never>((_, reject) =>
+          setTimeout(() => {
+            stalledCallSettled = true;
+            reject(new Error('stalled'));
+          }, 300),
+        );
+      }
+      return {
+        content: [{ type: 'text', text: '{"title":"Fallback"}' }],
+        finishReason: { unified: 'stop', raw: undefined },
+        usage: {
+          inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined },
+          outputTokens: { total: 1, text: 1, reasoning: undefined },
+        },
+        warnings: [],
+      };
+    },
+  });
+  try {
+    await expect(request(model, 'vision')).resolves.toMatchObject({
+      modelRef: 'google:gemini-3.8-flash',
+      output: { title: 'Fallback' },
+    });
+    expect(stalledCallSettled).toBeFalse();
+    expect(model.doGenerateCalls).toHaveLength(2);
+  } finally {
+    spy.mockRestore();
+  }
+}, 1000);

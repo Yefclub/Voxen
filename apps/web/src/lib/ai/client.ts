@@ -1,13 +1,6 @@
-// ============================================================================
-// Provider-agnostic AI client (spec 220, fallback chains by spec 221)
-// ============================================================================
-// Resolves the user's ordered chain of models for a role, then calls each
-// entry through an explicit AI SDK provider object with a fixed base URL until
-// one answers. Never pass a plain string model id to AI SDK functions: that
-// routes through the AI gateway. Capture calls attach no tools; captured
-// content is wrapped as untrusted data. Spec 228 reuses only model resolution
-// and explicit provider construction in a separate assistant executor.
-// ============================================================================
+// Explicit providers with fixed base URLs only. A string model id routes through
+// the AI gateway. Capture uses untrusted data and no tools (specs 220 and 221).
+// The assistant reuses model resolution and provider construction (spec 228).
 
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
@@ -49,7 +42,14 @@ import {
   type RoleReasoning,
 } from './credentials';
 import { startAiAttempt } from './attempt';
-import { addCost, runChain, withTimeout, type Attempt, type ChainContext } from './chain';
+import {
+  addCost,
+  runChain,
+  withTimeout,
+  withinDeadline,
+  type Attempt,
+  type ChainContext,
+} from './chain';
 import { AiError, AiNotConfiguredError } from './errors';
 import { toAiError } from './error-mapping';
 import { isWavChunk, transcribeWithLocal } from './local-stt';
@@ -305,23 +305,25 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
         attempt,
       });
       try {
-        const result = await generateText({
-          model,
-          instructions: `${input.instructions}\n\n${UNTRUSTED_CONTENT_NOTICE}`,
-          messages,
-          output: Output.object({ schema: input.schema }),
-          // Reasoning tokens count as output (and are billed as output, which
-          // `usage.outputTokens` already includes), so they get an allowance.
-          maxOutputTokens: effectiveMaxOutputTokens(
-            resolved.catalog,
-            input.maxOutputTokens,
-            effort,
-            resolved.provider,
-          ),
-          maxRetries: 0,
-          abortSignal: signal,
-          ...callOptions(provider, resolved.catalog, effort),
-        });
+        const result = await withinDeadline(signal, () =>
+          generateText({
+            model,
+            instructions: `${input.instructions}\n\n${UNTRUSTED_CONTENT_NOTICE}`,
+            messages,
+            output: Output.object({ schema: input.schema }),
+            // Reasoning tokens count as output (and are billed as output, which
+            // `usage.outputTokens` already includes), so they get an allowance.
+            maxOutputTokens: effectiveMaxOutputTokens(
+              resolved.catalog,
+              input.maxOutputTokens,
+              effort,
+              resolved.provider,
+            ),
+            maxRetries: 0,
+            abortSignal: signal,
+            ...callOptions(provider, resolved.catalog, effort),
+          }),
+        );
         const output = result.output;
         addUsage(result.usage);
         signal.throwIfAborted();
@@ -369,10 +371,9 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
   ): Promise<GenerateStructuredResult<T>> {
     const entryMs = input.role === 'vision' ? VISION_CALL_TIMEOUT_MS : MODEL_CALL_TIMEOUT_MS;
     const budget = withTimeout(input.signal, 2 * entryMs);
-    const [chain, reasoning] = await Promise.all([
-      resolveRoleChain(input.userId, input.role),
-      getReasoning(input.userId),
-    ]);
+    const [chain, reasoning] = await withinDeadline(budget, () =>
+      Promise.all([resolveRoleChain(input.userId, input.role), getReasoning(input.userId)]),
+    );
     // The effort of the role asked for, even when it borrows another role's chain.
     const effort = reasoning[input.role];
     const { value, costUsd, modelRef } = await runChain(chain, budget, (resolved, context) =>
@@ -381,7 +382,6 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
     return { output: value.output, modelRef, usage: value.usage, costUsd };
   }
 
-  /** STT transport switch. */
   function transcribeChunk(
     resolved: ResolvedRole,
     chunk: AudioChunk,
@@ -423,8 +423,11 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
       });
       let piece: ChunkTranscript;
       try {
-        signal.throwIfAborted();
-        piece = await transcribeChunk(resolved, chunk, input.language, signal);
+        piece = await withinDeadline(
+          signal,
+          () => transcribeChunk(resolved, chunk, input.language, signal),
+          resolved.provider,
+        );
         finish();
       } catch (error) {
         // Chunks already transcribed by this entry were billed.
