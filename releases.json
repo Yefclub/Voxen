@@ -1,5 +1,26 @@
 [
   {
+    "version": "0.16.2-dev.1798489209",
+    "channel": "dev",
+    "type": "feat",
+    "title": "Find, capture and read with fewer distractions",
+    "body": "Search from the sidebar with Ctrl+K or Command+K, or reopen a document from\nthis session. The library remembers your list or grid preference and keeps\nyour search when you return from a document. You can draft a question from\na recent capture in Chat and enable a capture completion sound in your profile.\nNotes keep drafts ready to retry. AI settings retain your edits across providers.\n\nBlue highlights actions in both themes. The new sign-in illustration can be\npaused and respects reduced motion.",
+    "pr": 1165,
+    "author": "Kalyel",
+    "date": "2026-12-28T17:19:54-03:00",
+    "translations": {
+      "en": {
+        "title": "Find, capture and read with fewer distractions",
+        "body": "Search from the sidebar with Ctrl+K or Command+K, or reopen a document from\nthis session. The library remembers your list or grid preference and keeps\nyour search when you return from a document. You can draft a question from\na recent capture in Chat and enable a capture completion sound in your profile.\nNotes keep drafts ready to retry. AI settings retain your edits across providers.\n\nBlue highlights actions in both themes. The new sign-in illustration can be\npaused and respects reduced motion."
+      },
+      "pt-BR": {
+        "title": "Encontre, capture e leia com menos distrações",
+        "body": "Use Ctrl+K ou Command+K para buscar pela barra lateral ou reabra um documento\ndesta sessão. A biblioteca lembra se você prefere lista ou grade e mantém a\nbusca ao voltar de um documento. Em Conversar, escolha uma captura recente para\npreparar uma pergunta. Você pode ativar um som de conclusão no perfil. As notas\npreservam o rascunho se o salvamento falhar. Nas configurações de IA, você pode\ntrocar de provedor sem perder as alterações.\n\nO azul destaca as ações nos dois temas. A nova ilustração de entrada pode ser\npausada e respeita a preferência por movimento reduzido."
+      }
+    },
+    "prUrl": "https://github.com/Yefclub/Voxen/pull/1165"
+  },
+  {
     "version": "0.16.2-dev.1798463378",
     "channel": "dev",
     "type": "feat",
