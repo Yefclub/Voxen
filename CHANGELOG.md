@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.16.2-dev.1798489209 — 2026-12-28 · Dev
+
+### ✨ Find, capture and read with fewer distractions
+
+Search from the sidebar with Ctrl+K or Command+K, or reopen a document from
+this session. The library remembers your list or grid preference and keeps
+your search when you return from a document. You can draft a question from
+a recent capture in Chat and enable a capture completion sound in your profile.
+Notes keep drafts ready to retry. AI settings retain your edits across providers.
+
+Blue highlights actions in both themes. The new sign-in illustration can be
+paused and respects reduced motion.
+
 ## v0.16.2-dev.1798463378 — 2026-12-28 · Dev
 
 ### ✨ Choose multimodal OpenRouter models for every role
