@@ -490,10 +490,8 @@ transcriptsRoutes.get('/:id', async (c) => {
     return c.json({ error: 'Transcrição não encontrada.' }, 404);
   }
 
-  // Stored transcript cost only (spec 215): no model execution remains to
-  // append CostEvent rows, so there is nothing else to sum.
-  const baseCost = transcript.costUsd ? parseFloat(transcript.costUsd.toString()) : 0;
-  const totalCostUsd = baseCost.toFixed(6);
+  // A missing charge makes the capture total unknown, even if other steps were free.
+  const totalCostUsd = transcript.costUsd?.toFixed(6) ?? null;
 
   let resolved: { markdown: string; canonicalMarkdown: string | null };
   try {

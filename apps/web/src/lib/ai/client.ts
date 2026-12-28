@@ -280,7 +280,13 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
     // Long-context price tiers apply per request, so each attempt is priced
     // on its own before the costs are summed.
     const addUsage = (value: TokenUsage | undefined) => {
-      if (value?.inputTokens === undefined || value.outputTokens === undefined) {
+      // The OpenRouter SDK synthesizes a 0/0 pair for an omitted usage block.
+      // A structured response to a nonempty prompt cannot consume zero tokens.
+      if (
+        value?.inputTokens === undefined ||
+        value.outputTokens === undefined ||
+        (value.inputTokens === 0 && value.outputTokens === 0)
+      ) {
         usage.known = false;
         return;
       }
@@ -289,14 +295,14 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
       usage.costUsd = addCost(usage.costUsd, estimateTextCostUsd(resolved.catalog, value));
     };
     const spent = () => (usage.known ? usage.costUsd : null);
+    const failed = (error: AiError) => {
+      if (!usage.known && usage.costUsd !== null) error.knownCostUsd = usage.costUsd;
+      return { ok: false as const, error, costUsd: spent() };
+    };
 
     for (let attempt = 1; attempt <= 2; attempt += 1) {
       if (signal.aborted)
-        return {
-          ok: false,
-          error: new AiError('TIMEOUT', 'Model deadline expired.', { provider }),
-          costUsd: spent(),
-        };
+        return failed(new AiError('TIMEOUT', 'Model deadline expired.', { provider }));
       const finish = startAiAttempt(resolved, {
         ...context,
         role: input.role,
@@ -345,7 +351,7 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
           });
           finish(failure, 'schema');
           if (attempt < 2) continue;
-          return { ok: false, error: failure, costUsd: spent() };
+          return failed(failure);
         }
         const failure = signal.aborted
           ? new AiError('TIMEOUT', 'Model call interrupted.', { provider })
@@ -356,14 +362,10 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
             ? 'cancelled'
             : undefined,
         );
-        return { ok: false, error: failure, costUsd: spent() };
+        return failed(failure);
       }
     }
-    return {
-      ok: false,
-      error: new AiError('LLM_FAILED', 'The model call failed.', { provider }),
-      costUsd: spent(),
-    };
+    return failed(new AiError('LLM_FAILED', 'The model call failed.', { provider }));
   }
 
   async function generateStructured<T>(

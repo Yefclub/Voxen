@@ -212,3 +212,32 @@ describe('OpenRouter multimodal catalog', () => {
     );
   });
 });
+
+test.each([[false], [true]])('missing OpenRouter usage stays unknown (retry %s)', async (retry) => {
+  const { client, requests } = setup(MUSE, (index) => {
+    const invalid = retry && index === 1;
+    return Response.json({
+      choices: [
+        {
+          index: 0,
+          message: { role: 'assistant', content: invalid ? 'invalid' : '{"title":"OK"}' },
+          finish_reason: 'stop',
+        },
+      ],
+      ...(invalid
+        ? { usage: { prompt_tokens: 1000, completion_tokens: 500, total_tokens: 1500 } }
+        : {}),
+    });
+  });
+  const result = await client.generateStructured({
+    userId: USER,
+    role: 'standard',
+    instructions: 'Return a title.',
+    untrusted: [{ text: 'sample' }],
+    schema: z.object({ title: z.string() }),
+    maxOutputTokens: 100,
+  });
+  expect(requests).toHaveLength(retry ? 2 : 1);
+  expect(result.costUsd).toBeNull();
+  expect(result.usage).toEqual({ inputTokens: undefined, outputTokens: undefined });
+});

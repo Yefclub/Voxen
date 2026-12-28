@@ -457,6 +457,8 @@ export function estimateTextCostUsd(
 ): number | null {
   if (model.pricing.kind !== 'tokens') return null;
   if (usage.inputTokens === undefined || usage.outputTokens === undefined) return null;
+  // The SDK can supply zeroes when the provider omits usage, including on streams.
+  if (usage.inputTokens === 0 && usage.outputTokens === 0) return null;
   const long = model.pricing.longContext;
   const rates =
     long && usage.inputTokens > long.thresholdTokens
