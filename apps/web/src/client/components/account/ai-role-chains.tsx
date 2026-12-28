@@ -1,4 +1,8 @@
 import { ChevronDown, ChevronUp, Plus, X } from '@/components/ui/icons';
+import type {
+  CatalogModel as AiCatalogModel,
+  ProviderCatalog as AiProviderCatalog,
+} from '../../../lib/ai/catalog';
 import type { TranslateFn } from '../../lib/i18n';
 import { Badge } from '../ui/badge';
 import { IconButton } from '../ui/icon-button';
@@ -10,28 +14,13 @@ export type AiProviderId = 'openai' | 'anthropic' | 'openrouter' | 'xai' | 'goog
 export type ChainProviderId = AiProviderId | 'local';
 export type AiRoleId = 'fast' | 'standard' | 'vision' | 'stt';
 
-export interface AiCatalogModel {
-  id: string;
-  label: string;
-  roles: AiRoleId[];
-  vision: boolean;
-  contextWindow: number | null;
-  pricing:
-    | { kind: 'tokens'; inputPerMTok: number; outputPerMTok: number }
-    | { kind: 'minutes'; perMinute: number };
-}
-
-export interface AiProviderCatalog {
-  provider: AiProviderId;
-  label: string;
-  models: AiCatalogModel[];
-}
+export type { AiCatalogModel, AiProviderCatalog };
 
 export type ChainEntry = { provider: ChainProviderId; model: string };
 export type LocalStt = { available: boolean; model: string };
 export type Chains = Partial<Record<AiRoleId, ChainEntry[]>>;
 export type ReasoningEffort = 'off' | 'low' | 'medium' | 'high';
-/** Speech-to-text has no reasoning, so only text roles carry an effort. */
+/** Only text roles have a user-configurable reasoning effort. */
 export type Reasoning = Record<Exclude<AiRoleId, 'stt'>, ReasoningEffort>;
 
 const EFFORTS: readonly ReasoningEffort[] = ['off', 'low', 'medium', 'high'];
@@ -59,7 +48,20 @@ function formatUsd(value: number, locale: string): string {
   }).format(value);
 }
 
-function priceHint(model: AiCatalogModel, t: TranslateFn, locale: string): string {
+function capabilities(model: AiCatalogModel, t: TranslateFn): string | null {
+  if (model.inputModalities) {
+    const inputs = model.inputModalities.map((input) => t(`account.ai.input.${input}`));
+    return inputs.join(' · ') + ' → ' + t('account.ai.input.text');
+  }
+  if (model.openRouterTranscription === 'verbose_json') return t('account.ai.timedAudio');
+  if (model.openRouterTranscription === 'json') return t('account.ai.untimedAudio');
+  return null;
+}
+
+function priceHint(model: AiCatalogModel, role: AiRoleId, t: TranslateFn, locale: string): string {
+  if (role === 'stt' && model.openRouterTranscription === 'chat') {
+    return t('account.ai.chatAudio');
+  }
   return model.pricing.kind === 'tokens'
     ? t('account.ai.priceTokens', {
         input: formatUsd(model.pricing.inputPerMTok, locale),
@@ -94,14 +96,24 @@ export function RoleChainsEditor({
   t,
   locale,
 }: RoleChainsEditorProps): React.ReactElement {
-  function describe(entry: ChainEntry): { label: string; hint: string | null } {
+  function describe(
+    entry: ChainEntry,
+    role: AiRoleId,
+  ): { label: string; hint: string | null; inputs?: string | null } {
     if (entry.provider === 'local') {
       return { label: t('account.ai.local.label'), hint: t('account.ai.local.free') };
     }
     const provider = catalog.find((item) => item.provider === entry.provider);
     const model = provider?.models.find((item) => item.id === entry.model);
     return provider && model
-      ? { label: `${model.label} · ${provider.label}`, hint: priceHint(model, t, locale) }
+      ? {
+          label: `${model.label} · ${provider.label}`,
+          hint: priceHint(model, role, t, locale),
+          inputs:
+            role === 'stt' && model.openRouterTranscription === 'chat'
+              ? null
+              : capabilities(model, t),
+        }
       : { label: `${entry.provider}:${entry.model}`, hint: null };
   }
 
@@ -130,11 +142,16 @@ export function RoleChainsEditor({
               .map((model) => ({
                 value: `${provider.provider}::${model.id}`,
                 label: `${model.label} · ${provider.label}`,
+                inputs: capabilities(model, t),
               })),
           );
         // Offered only while the sidecar answers; adding it is always the user's choice.
         if (role === 'stt' && local.available) {
-          options.push({ value: `local::${local.model}`, label: t('account.ai.local.label') });
+          options.push({
+            value: `local::${local.model}`,
+            label: t('account.ai.local.label'),
+            inputs: null,
+          });
         }
         const available = options.filter((option) => !used.has(option.value));
         const full = chain.length >= MAX_CHAIN_LENGTH;
@@ -155,14 +172,14 @@ export function RoleChainsEditor({
             ) : (
               <ol className="space-y-1.5">
                 {chain.map((entry, index) => {
-                  const shown = describe(entry);
+                  const shown = describe(entry, role);
                   const unavailable = entry.provider === 'local' && !local.available;
                   return (
                     <li
                       key={entryKey(entry)}
-                      className="flex items-center gap-1 rounded-md bg-[var(--color-app-surface)] py-1.5 pl-2.5 pr-1"
+                      className="flex flex-wrap items-center justify-end gap-1 rounded-md bg-[var(--color-app-surface)] py-1.5 pl-2.5 pr-1"
                     >
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 flex-1 max-[420px]:min-w-full">
                         <p className="text-[10px] font-medium uppercase tracking-wide text-[var(--color-app-muted)]">
                           {index === 0
                             ? t('account.ai.chainPrimary')
@@ -176,13 +193,18 @@ export function RoleChainsEditor({
                             </Badge>
                           )}
                         </p>
+                        {shown.inputs && (
+                          <p className="text-[11px] text-[var(--color-app-muted)]">
+                            {shown.inputs}
+                          </p>
+                        )}
                         {shown.hint && (
                           <p className="text-[11px] text-[var(--color-app-muted)]">{shown.hint}</p>
                         )}
                       </div>
                       <IconButton
                         label={t('account.ai.moveUp')}
-                        className="h-7 w-7"
+                        className="h-7 w-7 max-[420px]:size-10"
                         disabled={disabled || index === 0}
                         onClick={() => move(role, index, -1)}
                       >
@@ -190,7 +212,7 @@ export function RoleChainsEditor({
                       </IconButton>
                       <IconButton
                         label={t('account.ai.moveDown')}
-                        className="h-7 w-7"
+                        className="h-7 w-7 max-[420px]:size-10"
                         disabled={disabled || index === chain.length - 1}
                         onClick={() => move(role, index, 1)}
                       >
@@ -198,7 +220,7 @@ export function RoleChainsEditor({
                       </IconButton>
                       <IconButton
                         label={t('account.ai.removeEntry')}
-                        className="h-7 w-7"
+                        className="h-7 w-7 max-[420px]:size-10"
                         disabled={disabled}
                         onClick={() =>
                           update(
@@ -232,10 +254,15 @@ export function RoleChainsEditor({
                   />
                 </span>
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent className="max-h-[var(--radix-select-content-available-height)] w-[max(20rem,var(--radix-select-trigger-width))] max-w-[calc(100vw-1.5rem)]">
                 {available.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
+                  <SelectItem key={option.value} value={option.value} textValue={option.label}>
                     {option.label}
+                    {option.inputs && (
+                      <span className="block text-[11px] text-[var(--color-app-muted)]">
+                        {option.inputs}
+                      </span>
+                    )}
                   </SelectItem>
                 ))}
               </SelectContent>

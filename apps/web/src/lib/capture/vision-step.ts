@@ -9,7 +9,13 @@ import { MAX_FRAMES, MAX_IMAGES, readImage, saveArtifact, storeImages } from './
 import { VisionSchema } from './interpret';
 import { ensureLease, progress, withTimeout } from './lease';
 import { formatTimestamp } from './markdown';
-import { billFailure, recordCaptureWarning, stopIfLeaseLost, type StepContext } from './ports';
+import {
+  billCapture,
+  billFailure,
+  recordCaptureWarning,
+  stopIfLeaseLost,
+  type StepContext,
+} from './ports';
 import { CaptureError } from './errors';
 import { usableText } from './steps';
 import type { CaptureArtifact, CaptureImageRef } from './types';
@@ -112,7 +118,7 @@ export async function visionStep(
       signal: ctx.signal,
       jobId: job.id,
     });
-    ctx.cost.usd += vision.costUsd ?? 0;
+    billCapture(ctx, vision.costUsd, 'artifact');
     const imageDescriptions: NonNullable<CaptureArtifact['imageDescriptions']> = [];
     const frameDescriptions: NonNullable<CaptureArtifact['frameDescriptions']> = [];
     const seen = new Set<number>();

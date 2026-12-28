@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import app from '../src/index';
 import { db } from '../src/lib/db';
 
@@ -92,6 +92,25 @@ describeIfDb('transcript correction history API', () => {
     if (owner?.id) await db.user.delete({ where: { id: owner.id } }).catch(() => undefined);
     if (foreign?.id) await db.user.delete({ where: { id: foreign.id } }).catch(() => undefined);
     await db.$disconnect();
+  });
+
+  test('document detail distinguishes unknown charges from zero and paid captures', async () => {
+    const storage = await import('../src/lib/storage');
+    const read = spyOn(storage, 'storageReadText').mockResolvedValue('Canonical content');
+    try {
+      for (const [costUsd, totalCostUsd] of [
+        [null, null],
+        [0, '0.000000'],
+        [0.1234, '0.123400'],
+      ] as const) {
+        await db.transcript.update({ where: { id: transcriptId }, data: { costUsd } });
+        const response = await request(`/api/transcripts/${transcriptId}`, owner.cookie);
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject({ transcript: { totalCostUsd } });
+      }
+    } finally {
+      read.mockRestore();
+    }
   });
 
   test('paginates every immutable revision with an owner-scoped cursor', async () => {

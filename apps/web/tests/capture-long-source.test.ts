@@ -122,6 +122,28 @@ suite('complete long-source capture analysis', () => {
     expect(failed.transcriptId).toBeNull();
   });
 
+  it('retains partial charges of a successful section if the next section fails', async () => {
+    const { deps } = dependencies();
+    const generate = deps.ai.generateStructured;
+    let calls = 0;
+    deps.ai.generateStructured = async (input) => {
+      if (++calls === 2) {
+        const failure = new AiError('LLM_FAILED', 'Temporary failure', { retryable: true });
+        failure.costUsd = 0.0007;
+        throw failure;
+      }
+      return { ...(await generate(input)), costUsd: null, knownCostUsd: 0.000245 };
+    };
+    const job = await queue();
+    const retry = await run(job.id, deps);
+    expect(retry.status).toBe('QUEUED');
+    expect(retry.captureMeta).toMatchObject({ failedCostUsd: 0.000945, failedCostUnknown: true });
+    await db.job.update({ where: { id: job.id }, data: { notBefore: new Date(0) } });
+    const done = await run(job.id, dependencies().deps);
+    expect(done.status).toBe('DONE');
+    expect(done.captureCostUsd).toBeNull();
+  });
+
   it('carries completed section and failed-call costs into a retry', async () => {
     const first = dependencies();
     const generate = first.deps.ai.generateStructured;

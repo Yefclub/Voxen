@@ -20,6 +20,8 @@ export class AiError extends Error {
   readonly transport?: 'dns' | 'network';
   /** Billed cost of every chain attempt behind this failure (spec 221). */
   costUsd: number | null = null;
+  /** Confirmed subtotal for retry accounting when the full cost is unknown. */
+  knownCostUsd?: number;
 
   constructor(
     code: AiErrorCode,

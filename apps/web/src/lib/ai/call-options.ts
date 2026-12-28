@@ -55,12 +55,13 @@ const OFF_STILL_REASONS = new Set<AiProvider>(['google', 'anthropic']);
 
 /** Requested output plus the allowance for the level actually sent, capped by the model's maximum. */
 export function effectiveMaxOutputTokens(
-  model: Pick<CatalogModel, 'reasoning' | 'maxOutputTokens'>,
+  model: Pick<CatalogModel, 'reasoning' | 'maxOutputTokens' | 'minimumReasoning'>,
   requested: number,
   effort: ReasoningEffort,
   provider?: AiProvider,
 ): number {
-  const sent = effort === 'off' && provider && OFF_STILL_REASONS.has(provider) ? 'low' : effort;
+  const mandatory = model.minimumReasoning || (provider && OFF_STILL_REASONS.has(provider));
+  const sent = effort === 'off' && mandatory ? 'low' : effort;
   const wanted = requested + (model.reasoning ? REASONING_OUTPUT_ALLOWANCE[sent] : 0);
   return model.maxOutputTokens === null ? wanted : Math.min(wanted, model.maxOutputTokens);
 }
@@ -76,12 +77,12 @@ export function geminiThinkingLevel(model: string): 'minimal' | 'low' {
 
 export function callOptions(
   provider: AiProvider,
-  model: Pick<CatalogModel, 'id' | 'reasoning'>,
+  model: Pick<CatalogModel, 'id' | 'reasoning' | 'minimumReasoning'>,
   effort: ReasoningEffort,
 ): ProviderCallOptions {
   const on = model.reasoning;
-  // OpenAI, xAI and OpenRouter take `none` as their minimum effort.
-  const level = effort === 'off' ? 'none' : effort;
+  // Some OpenRouter endpoints require at least minimal or low effort.
+  const level = effort === 'off' ? (model.minimumReasoning ?? 'none') : effort;
   switch (provider) {
     case 'openai':
       return {

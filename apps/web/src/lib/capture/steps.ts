@@ -64,9 +64,3 @@ export function decodeAudio(
     startSec: chunk.startSec,
   }));
 }
-
-/** Cost of billed attempts carried by a failed AI chain (spec 221). */
-export function failedAttemptCost(error: unknown): number {
-  const value = (error as { costUsd?: unknown } | null)?.costUsd;
-  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
-}

@@ -130,10 +130,10 @@ describe('output allowance and cost', () => {
     expect(effectiveMaxOutputTokens(luna, 2_000, 'off', 'openai')).toBe(2_000);
   });
 
-  test('every text model declares reasoning and a max output; STT models declare neither', () => {
+  test('every text model declares reasoning and a max output; dedicated STT models declare neither', () => {
     for (const catalog of Object.values(AI_CATALOG)) {
       for (const model of catalog.models) {
-        const stt = model.roles.includes('stt');
+        const stt = model.roles.length === 1 && model.roles[0] === 'stt';
         expect(model.maxOutputTokens === null).toBe(stt);
         if (stt) expect(model.reasoning).toBe(false);
       }

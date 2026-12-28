@@ -152,6 +152,8 @@ Open `http://localhost:3000`. The first account becomes the administrator and
 enters onboarding. No model-provider account or key is required: setup only
 asks for instance language and timezone. To capture links, each user adds
 their own provider key under **Account → AI providers** (`/conta/ia`).
+Enabling [OpenRouter](docs/en/DEPLOY.md#openrouter-models-and-transcription)
+fills empty roles with Meta Muse Ember 1.1 and preserves existing model chains.
 
 `make dev` creates or completes `.env` when necessary and starts PostgreSQL,
 Redis, the web app, and the capture worker. Canonical Markdown and media use the shared

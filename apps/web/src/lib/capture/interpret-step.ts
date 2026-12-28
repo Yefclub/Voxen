@@ -10,7 +10,7 @@ import {
   type InterpretationOutput,
 } from './interpret';
 import { ensureLease, mapUnknownError, progress } from './lease';
-import { billFailure, type StepContext } from './ports';
+import { billCapture, billFailure, type StepContext } from './ports';
 import { usableText } from './steps';
 import type { CaptureArtifact, CaptureInterpretation } from './types';
 
@@ -73,11 +73,9 @@ export async function interpretStep(
       signal: budget,
       jobId: job.id,
     });
-    const usd = result.costUsd ?? 0;
-    ctx.cost.usd += usd;
     // A later section may fail: completed interpretation calls are paid again
     // on retry, unlike STT/vision results that are retained in the artifact.
-    ctx.cost.failedUsd += usd;
+    billCapture(ctx, result.costUsd, 'attempt', result.knownCostUsd);
     await ensureLease(job, ctx.controller);
     budget.throwIfAborted();
     return {

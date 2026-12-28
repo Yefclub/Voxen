@@ -321,3 +321,41 @@ describe('stored chains', () => {
     expect(parseModelRoles('not json')).toEqual({});
   });
 });
+
+test('preserves known schema retry charges when later usage is missing and fallback fails', async () => {
+  let count = 0;
+  const google = new MockLanguageModelV4({
+    doGenerate: async () => ({
+      content: [{ type: 'text', text: 'bad json' }],
+      finishReason: { unified: 'stop', raw: undefined },
+      usage:
+        ++count === 1
+          ? usage(1000, 500)
+          : {
+              inputTokens: {
+                total: undefined,
+                noCache: undefined,
+                cacheRead: undefined,
+                cacheWrite: undefined,
+              },
+              outputTokens: { total: undefined, text: undefined, reasoning: undefined },
+            },
+      warnings: [],
+    }),
+  });
+  const ai = aiWith(
+    {
+      standard: [
+        { provider: 'google', model: 'gemini-3.5-flash-lite' },
+        { provider: 'openrouter', model: 'meta/muse-ember-1.1' },
+      ],
+    },
+    { google, openrouter: failing(503) },
+  );
+  await expect(generate(ai)).rejects.toMatchObject({
+    status: 503,
+    costUsd: null,
+    knownCostUsd: textCost('google', 'gemini-3.5-flash-lite'),
+  });
+  expect(count).toBe(2);
+});

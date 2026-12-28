@@ -1,12 +1,13 @@
 // Speech-to-text transport for the AI client (spec 220/221): OpenAI, xAI and
-// Gemini via the AI SDK transcription API, OpenRouter via its transcription
-// endpoint.
+// Gemini via the AI SDK transcription API, OpenRouter via dedicated STT
+// or multimodal chat audio (spec 235).
 
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
 import { createXai } from '@ai-sdk/xai';
 import { APICallError, transcribe, type JSONValue, type TranscriptionModel } from 'ai';
 import { z } from 'zod';
+import { estimateSttCostUsd, type CatalogModel } from './catalog';
 import {
   PROVIDER_BASE_URLS,
   type AudioChunk,
@@ -14,6 +15,7 @@ import {
   type TranscriptSegment,
 } from './client';
 import { AiError } from './errors';
+import { chatAudioBody, parseChatTranscript, readAudioResponse } from './openrouter-audio';
 
 export function roundSec(value: number): number {
   return Math.round(value * 1000) / 1000;
@@ -28,8 +30,64 @@ export interface ChunkTranscript {
   segments: TranscriptSegment[];
   language: string | null;
   durationSec: number | null;
+  /** Actual reported cost, or null when no reliable audio rate is available. */
+  costUsd?: number | null;
   /** Token usage, when the provider reports it (Gemini). */
   usage: { inputTokens: number; outputTokens: number } | null;
+}
+
+type CompletedChunk = { startSec: number; piece: ChunkTranscript };
+
+/** A rejected chat completion can be billed, as can every preceding chunk.
+ * Keep a partial subtotal only for failure accounting, never as the total. */
+export function transcriptionCost(
+  model: CatalogModel,
+  completed: readonly CompletedChunk[],
+  failure?: AiError,
+): number | null {
+  const charges = completed.map(({ piece }) =>
+    piece.costUsd === undefined
+      ? estimateSttCostUsd(model, piece.durationSec, piece.usage)
+      : piece.costUsd,
+  );
+  if (failure && model.openRouterTranscription === 'chat') charges.push(failure.costUsd);
+  let known = 0;
+  for (const charge of charges) {
+    if (charge !== null) known = Math.round((known + charge) * 1e8) / 1e8;
+  }
+  if (!charges.includes(null)) return known;
+  if (failure) failure.knownCostUsd = known;
+  return null;
+}
+
+/** Publication prefers segments over text. Use plain text for the whole
+ * recording if any spoken chunk lacks timings, so no speech disappears. */
+export function mergeTranscripts(completed: readonly CompletedChunk[], languageHint?: string) {
+  const texts: string[] = [];
+  const segments: TranscriptSegment[] = [];
+  let completeTimings = true;
+  let language = languageHint ?? null;
+  for (const { startSec, piece } of completed) {
+    const text =
+      piece.text.trim() ||
+      piece.segments
+        .map((segment) => segment.text)
+        .join(' ')
+        .trim();
+    if (text) {
+      texts.push(text);
+      if (!piece.segments.length) completeTimings = false;
+    }
+    language ??= piece.language;
+    for (const segment of piece.segments) {
+      segments.push({
+        startSec: roundSec(startSec + segment.startSec),
+        endSec: roundSec(startSec + segment.endSec),
+        text: segment.text,
+      });
+    }
+  }
+  return { text: texts.join('\n'), segments: completeTimings ? segments : [], language };
 }
 
 export function providerTranscriptionModel(
@@ -149,18 +207,26 @@ export async function transcribeWithOpenRouter(
   signal: AbortSignal,
   fetchImpl: typeof fetch,
 ): Promise<ChunkTranscript> {
-  const url = `${PROVIDER_BASE_URLS.openrouter}/audio/transcriptions`;
-  const body = {
-    model: resolved.model,
-    input_audio: {
-      data: Buffer.from(chunk.data).toString('base64'),
-      format: openRouterAudioFormat(chunk.mime),
-    },
-    ...(language ? { language } : {}),
-    response_format: 'verbose_json',
-    timestamp_granularities: ['segment'],
-    provider: { data_collection: 'deny' },
-  };
+  signal.throwIfAborted();
+  const format = resolved.catalog.openRouterTranscription;
+  if (!format)
+    throw new AiError('LLM_FAILED', 'Unsupported transcription model.', { provider: 'openrouter' });
+  const chat = format === 'chat';
+  const url =
+    PROVIDER_BASE_URLS.openrouter + (chat ? '/chat/completions' : '/audio/transcriptions');
+  const body = chat
+    ? chatAudioBody(resolved, chunk, language)
+    : {
+        model: resolved.model,
+        input_audio: {
+          data: Buffer.from(chunk.data).toString('base64'),
+          format: openRouterAudioFormat(chunk.mime),
+        },
+        ...(language ? { language } : {}),
+        response_format: format,
+        ...(format === 'verbose_json' && { timestamp_granularities: ['segment'] }),
+        provider: { data_collection: 'deny' },
+      };
   const response = await fetchImpl(url, {
     method: 'POST',
     headers: {
@@ -173,7 +239,7 @@ export async function transcribeWithOpenRouter(
     signal,
   });
   if (!response.ok) {
-    const responseBody = await response.text().catch(() => '');
+    const responseBody = await readAudioResponse(response).catch(() => '');
     throw new APICallError({
       message: `OpenRouter transcription failed with HTTP ${response.status}`,
       url,
@@ -183,6 +249,7 @@ export async function transcribeWithOpenRouter(
       isRetryable: response.status >= 500,
     });
   }
+  if (chat) return parseChatTranscript(await readAudioResponse(response));
   const parsed = OpenRouterSttResponse.safeParse(await response.json().catch(() => null));
   if (!parsed.success) {
     throw new AiError('LLM_FAILED', 'Unexpected transcription response.', {
@@ -200,7 +267,7 @@ export async function transcribeWithOpenRouter(
     parsed.data.duration ?? parsed.data.usage?.seconds ?? segments.at(-1)?.endSec ?? null;
   return {
     text: parsed.data.text,
-    segments: segments.length > 0 ? segments : wholeChunkSegment(parsed.data.text, durationSec),
+    segments,
     language: parsed.data.language ?? null,
     durationSec,
     usage: null,

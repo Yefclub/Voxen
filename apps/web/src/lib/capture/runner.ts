@@ -35,7 +35,7 @@ import {
   withTimeout,
   type ClaimedCaptureJob,
 } from './lease';
-import { type CaptureCost, type CaptureDeps, type StepContext } from './ports';
+import { billCapture, type CaptureCost, type CaptureDeps, type StepContext } from './ports';
 import { publishCapturedDocument } from './publish';
 import { pickMethod, uploadBlob, usableText } from './steps';
 import { speechStep } from './stt-step';
@@ -61,7 +61,7 @@ const EXTRACT_TIMEOUT_MS = 15 * 60_000;
 type RunOutcome = {
   status: 'DONE' | 'COMPLETED_WITH_WARNINGS';
   transcriptId: string;
-  costUsd: number;
+  costUsd: number | null;
   warnings: CaptureWarning[];
 };
 
@@ -101,7 +101,8 @@ async function extractStep(
   if (stored) {
     await applySourceDeadline(job, stored, setDeadline);
     // STT and vision done by an earlier attempt are reused, and still billed.
-    ctx.cost.usd += (stored.stt?.costUsd ?? 0) + (stored.visionCostUsd ?? 0);
+    if (stored.stt) billCapture(ctx, stored.stt.costUsd, 'artifact');
+    if (stored.visionModel) billCapture(ctx, stored.visionCostUsd ?? null, 'artifact');
     return { artifact: stored, audioFromFile: null };
   }
   const upload = (
@@ -189,8 +190,9 @@ async function prepareCapture(
 async function publishPrepared(
   job: ClaimedCaptureJob,
   { artifact, interpretation, modelRef, warnings }: Awaited<ReturnType<typeof prepareCapture>>,
-  total: number,
+  usd: number | null,
 ): Promise<RunOutcome> {
+  const total = usd === null ? null : Math.round(usd * 1e6) / 1e6;
   const published = await publishCapturedDocument({
     jobId: job.id,
     userId: job.userId,
@@ -200,7 +202,7 @@ async function publishPrepared(
     interpretation,
     method: pickMethod(artifact),
     model: modelRef,
-    costUsd: Math.round(total * 1e6) / 1e6,
+    costUsd: total,
   });
   return {
     status: warnings.length > 0 ? 'COMPLETED_WITH_WARNINGS' : 'DONE',
@@ -224,13 +226,14 @@ async function finishFailure(
   job: ClaimedCaptureJob,
   error: CaptureError,
   now: Date,
-  failedCostUsd: number,
+  cost: CaptureCost,
 ): Promise<void> {
   const retry = error.retryable && job.attempt < CAPTURE_MAX_ATTEMPTS;
   const code: CaptureErrorCode = error.code;
   const captureMeta = {
     ...job.captureMeta,
-    failedCostUsd: Math.round(failedCostUsd * 1e8) / 1e8,
+    failedCostUsd: Math.round(cost.failedUsd * 1e8) / 1e8,
+    ...(cost.failedCostUnknown && { failedCostUnknown: true }),
   } as Prisma.InputJsonValue;
   const updated = await db.job.updateMany({
     where: fence(job),
@@ -275,7 +278,12 @@ export async function runCaptureJob(job: ClaimedCaptureJob, deps: CaptureDeps): 
   const stopHeartbeat = startHeartbeat(job, controller);
   const now = deps.now ?? (() => new Date());
   const carried = carriedFailedCost(job);
-  const cost: CaptureCost = { usd: carried, failedUsd: carried };
+  const failedCostUnknown = job.captureMeta.failedCostUnknown === true;
+  const cost: CaptureCost = {
+    usd: failedCostUnknown ? null : carried,
+    failedUsd: carried,
+    failedCostUnknown,
+  };
   const expired = new DOMException('Capture processing deadline', 'TimeoutError');
   let timer: ReturnType<typeof setTimeout> | undefined;
   function setDeadline(budgetMs: number) {
@@ -305,7 +313,7 @@ export async function runCaptureJob(job: ClaimedCaptureJob, deps: CaptureDeps): 
         heartbeatAt: null,
         leaseExpiresAt: null,
         finishedAt,
-        captureCostUsd: Math.round(outcome.costUsd * 1e6) / 1e6,
+        captureCostUsd: outcome.costUsd,
         captureMeta: { ...job.captureMeta, warnings: outcome.warnings } as Prisma.InputJsonValue,
         progressStage: outcome.status === 'DONE' ? 'done' : 'completed_with_warnings',
         progressPercent: 100,
@@ -343,7 +351,7 @@ export async function runCaptureJob(job: ClaimedCaptureJob, deps: CaptureDeps): 
         error: error instanceof Error ? error.message.slice(0, 300) : 'unknown',
       });
     }
-    await finishFailure(job, mapped, now(), cost.failedUsd).catch(() => {});
+    await finishFailure(job, mapped, now(), cost).catch(() => {});
   } finally {
     clearTimeout(timer);
     stopHeartbeat();

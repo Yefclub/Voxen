@@ -25,7 +25,6 @@ import {
 } from './call-options';
 import type { UntrustedPart } from './call-options';
 import {
-  estimateSttCostUsd,
   estimateTextCostUsd,
   findCatalogModel,
   type AiProvider,
@@ -56,7 +55,8 @@ import { isWavChunk, transcribeWithLocal } from './local-stt';
 import { localSttEndpoint } from './local-stt-availability';
 import {
   providerTranscriptionModel,
-  roundSec,
+  mergeTranscripts,
+  transcriptionCost,
   transcribeWithOpenRouter,
   transcribeWithSdk,
   type ChunkTranscript,
@@ -130,6 +130,8 @@ export interface GenerateStructuredResult<T> {
   usage: TokenUsage;
   /** Summed over every attempt of every entry tried; null when unknown. */
   costUsd: number | null;
+  /** Known charges only, for retry accounting when the total is unavailable. */
+  knownCostUsd?: number;
 }
 
 export interface AudioChunk {
@@ -280,7 +282,13 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
     // Long-context price tiers apply per request, so each attempt is priced
     // on its own before the costs are summed.
     const addUsage = (value: TokenUsage | undefined) => {
-      if (value?.inputTokens === undefined || value.outputTokens === undefined) {
+      // The OpenRouter SDK synthesizes a 0/0 pair for an omitted usage block.
+      // A structured response to a nonempty prompt cannot consume zero tokens.
+      if (
+        value?.inputTokens === undefined ||
+        value.outputTokens === undefined ||
+        (value.inputTokens === 0 && value.outputTokens === 0)
+      ) {
         usage.known = false;
         return;
       }
@@ -289,14 +297,14 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
       usage.costUsd = addCost(usage.costUsd, estimateTextCostUsd(resolved.catalog, value));
     };
     const spent = () => (usage.known ? usage.costUsd : null);
+    const failed = (error: AiError) => {
+      if (!usage.known && usage.costUsd !== null) error.knownCostUsd = usage.costUsd;
+      return { ok: false as const, error, costUsd: spent() };
+    };
 
     for (let attempt = 1; attempt <= 2; attempt += 1) {
       if (signal.aborted)
-        return {
-          ok: false,
-          error: new AiError('TIMEOUT', 'Model deadline expired.', { provider }),
-          costUsd: spent(),
-        };
+        return failed(new AiError('TIMEOUT', 'Model deadline expired.', { provider }));
       const finish = startAiAttempt(resolved, {
         ...context,
         role: input.role,
@@ -335,6 +343,7 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
           ok: true,
           value: { output: output as T, usage: totals },
           costUsd: spent(),
+          knownCostUsd: usage.costUsd ?? 0,
         };
       } catch (error) {
         if (NoObjectGeneratedError.isInstance(error) || NoOutputGeneratedError.isInstance(error)) {
@@ -345,7 +354,7 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
           });
           finish(failure, 'schema');
           if (attempt < 2) continue;
-          return { ok: false, error: failure, costUsd: spent() };
+          return failed(failure);
         }
         const failure = signal.aborted
           ? new AiError('TIMEOUT', 'Model call interrupted.', { provider })
@@ -356,14 +365,10 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
             ? 'cancelled'
             : undefined,
         );
-        return { ok: false, error: failure, costUsd: spent() };
+        return failed(failure);
       }
     }
-    return {
-      ok: false,
-      error: new AiError('LLM_FAILED', 'The model call failed.', { provider }),
-      costUsd: spent(),
-    };
+    return failed(new AiError('LLM_FAILED', 'The model call failed.', { provider }));
   }
 
   async function generateStructured<T>(
@@ -376,10 +381,10 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
     );
     // The effort of the role asked for, even when it borrows another role's chain.
     const effort = reasoning[input.role];
-    const { value, costUsd, modelRef } = await runChain(chain, budget, (resolved, context) =>
+    const { value, ...accounting } = await runChain(chain, budget, (resolved, context) =>
       generateWithEntry(resolved, input, effort, context, withTimeout(budget, entryMs)),
     );
-    return { output: value.output, modelRef, usage: value.usage, costUsd };
+    return { ...value, ...accounting };
   }
 
   function transcribeChunk(
@@ -404,10 +409,7 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
     input: TranscribeAudioInput,
     context: ChainContext,
   ): Promise<Attempt<Omit<TranscribeAudioResult, 'costUsd' | 'model'>>> {
-    const segments: TranscriptSegment[] = [];
-    const texts: string[] = [];
-    let language: string | null = input.language ?? null;
-    let costUsd: number | null = 0;
+    const completed: Array<{ startSec: number; piece: ChunkTranscript }> = [];
 
     // One budget for the whole audio of this entry; the caller's signal still wins.
     const signal = withTimeout(input.signal, STT_TIMEOUT_MS);
@@ -430,27 +432,15 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
         );
         finish();
       } catch (error) {
-        // Chunks already transcribed by this entry were billed.
         const failure = toAiError(error, resolved);
         finish(failure);
+        const costUsd = transcriptionCost(resolved.catalog, completed, failure);
         return { ok: false, error: failure, costUsd };
       }
-      const text = piece.text.trim();
-      if (text) texts.push(text);
-      language ??= piece.language;
-      for (const segment of piece.segments) {
-        segments.push({
-          startSec: roundSec(chunk.startSec + segment.startSec),
-          endSec: roundSec(chunk.startSec + segment.endSec),
-          text: segment.text,
-        });
-      }
-      costUsd = addCost(
-        costUsd,
-        estimateSttCostUsd(resolved.catalog, piece.durationSec, piece.usage),
-      );
+      completed.push({ startSec: chunk.startSec, piece });
     }
-    return { ok: true, value: { text: texts.join('\n'), segments, language }, costUsd };
+    const costUsd = transcriptionCost(resolved.catalog, completed);
+    return { ok: true, value: mergeTranscripts(completed, input.language), costUsd };
   }
 
   async function transcribeAudio(input: TranscribeAudioInput): Promise<TranscribeAudioResult> {
