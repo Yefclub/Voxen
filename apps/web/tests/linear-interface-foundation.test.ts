@@ -101,7 +101,9 @@ describe('Voxen visual foundation', () => {
     expect(drawer).toContain('fica preparada fora da tela');
     expect(drawer).toContain("present ? 'pointer-events-auto' : 'pointer-events-none'");
     expect(drawer).toContain('inert={present ? undefined : true}');
-    expect(drawer).toContain('<SidebarModeBody user={user}');
+    expect(drawer).toMatch(/<SidebarModeBody\s+user=\{user\}/);
+    expect(drawer).toContain('onNavigate={present ? onClose : undefined}');
+    expect(appLayout).toContain('<RecentDocumentsProvider key={data.user.id}>');
   });
 
   test('adota os primitives de página e dados nas telas administrativas', () => {

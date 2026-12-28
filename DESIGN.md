@@ -2,30 +2,34 @@
 name: Voxen
 description: A documentary workspace for capturing, reading, and connecting knowledge.
 colors:
-  app-nav: "#181a21"
-  app-nav-light: "#eceef6"
+  app-action: "#365ecd"
+  app-action-light: "#3156c9"
+  app-action-ink: "#ffffff"
+  app-action-ink-light: "#ffffff"
+  app-nav: "#0d0e12"
+  app-nav-light: "#eff0f4"
   app-bg: "#101116"
   app-bg-light: "#f7f8fc"
-  app-bg-elevated: "#191b23"
+  app-bg-elevated: "#191b21"
   app-bg-elevated-light: "#ffffff"
-  app-surface: "#20222d"
+  app-surface: "#21232b"
   app-surface-light: "#eef0f7"
-  app-surface-hover: "#2b2e3c"
+  app-surface-hover: "#2c2f38"
   app-surface-hover-light: "#e4e7f1"
-  app-border: "#333643"
-  app-border-light: "#d9ddea"
-  app-border-strong: "#747a8e"
+  app-border: "#30323b"
+  app-border-light: "#dcdfe7"
+  app-border-strong: "#717687"
   app-border-strong-light: "#737990"
   app-fg: "#f4f5fa"
   app-fg-light: "#191b28"
-  app-muted: "#adb2c5"
-  app-muted-light: "#535971"
-  app-subtle: "#d0d4e2"
+  app-muted: "#a3a9ba"
+  app-muted-light: "#565d70"
+  app-subtle: "#c7cbd8"
   app-subtle-light: "#3d435c"
-  accent-primary: "#aab4ff"
-  accent-primary-light: "#4b40b5"
-  accent-primary-soft: "#a5afff21"
-  accent-primary-soft-light: "#5145bc14"
+  accent-primary: "#9bb6ff"
+  accent-primary-light: "#274fc2"
+  accent-primary-soft: "#809eff21"
+  accent-primary-soft-light: "#335ada14"
   accent-violet: "#c2aaff"
   accent-violet-light: "#674399"
   accent-violet-soft: "#c2aaff1a"
@@ -70,40 +74,40 @@ colors:
   transparent: "transparent"
 typography:
   display:
-    fontFamily: "'Bricolage Grotesque', 'Inter', sans-serif"
-    fontSize: "clamp(2.5rem, 4.4vw, 4.25rem)"
-    fontWeight: 600
-    lineHeight: 1.05
+    fontFamily: "'Newsreader', Georgia, serif"
+    fontSize: "clamp(2.25rem, 3.8vw, 3.75rem)"
+    fontWeight: 500
+    lineHeight: 1.08
     letterSpacing: "-0.035em"
   headline:
-    fontFamily: "'Bricolage Grotesque', 'Inter', sans-serif"
-    fontSize: "29px"
-    fontWeight: 600
-    lineHeight: 1.25
-    letterSpacing: "-0.035em"
+    fontFamily: "'Newsreader', Georgia, serif"
+    fontSize: "34px"
+    fontWeight: 500
+    lineHeight: 1.1
+    letterSpacing: "-0.04em"
   headline-sm:
-    fontFamily: "'Bricolage Grotesque', 'Inter', sans-serif"
-    fontSize: "36px"
-    fontWeight: 600
-    lineHeight: 1.25
-    letterSpacing: "-0.035em"
+    fontFamily: "'Newsreader', Georgia, serif"
+    fontSize: "44px"
+    fontWeight: 500
+    lineHeight: 1.1
+    letterSpacing: "-0.04em"
   document-title:
-    fontFamily: "'Bricolage Grotesque', 'Inter', sans-serif"
-    fontSize: "28px"
-    fontWeight: 600
-    lineHeight: 1.16
+    fontFamily: "'Newsreader', Georgia, serif"
+    fontSize: "32px"
+    fontWeight: 500
+    lineHeight: 1.12
     letterSpacing: "-0.03em"
   document-title-sm:
-    fontFamily: "'Bricolage Grotesque', 'Inter', sans-serif"
-    fontSize: "36px"
-    fontWeight: 600
-    lineHeight: 1.16
+    fontFamily: "'Newsreader', Georgia, serif"
+    fontSize: "40px"
+    fontWeight: 500
+    lineHeight: 1.12
     letterSpacing: "-0.03em"
   document-title-lg:
-    fontFamily: "'Bricolage Grotesque', 'Inter', sans-serif"
-    fontSize: "40px"
-    fontWeight: 600
-    lineHeight: 1.16
+    fontFamily: "'Newsreader', Georgia, serif"
+    fontSize: "46px"
+    fontWeight: 500
+    lineHeight: 1.12
     letterSpacing: "-0.03em"
   title:
     fontFamily: "'Bricolage Grotesque', 'Inter', sans-serif"
@@ -188,26 +192,26 @@ components:
   button-default-hover-light:
     backgroundColor: "{colors.app-inverted-hover-light}"
   button-primary:
-    backgroundColor: "{colors.accent-primary}"
-    textColor: "{colors.app-bg}"
+    backgroundColor: "{colors.app-action}"
+    textColor: "{colors.app-action-ink}"
     typography: "{typography.label-strong}"
     rounded: "{rounded.lg}"
     padding: "0.5rem 1rem"
   button-primary-light:
-    backgroundColor: "{colors.accent-primary-light}"
-    textColor: "{colors.app-bg-light}"
+    backgroundColor: "{colors.app-action-light}"
+    textColor: "{colors.app-action-ink-light}"
     typography: "{typography.label-strong}"
     rounded: "{rounded.lg}"
     padding: "0.5rem 1rem"
   button-violet:
-    backgroundColor: "{colors.accent-primary}"
-    textColor: "{colors.app-bg}"
+    backgroundColor: "{colors.app-action}"
+    textColor: "{colors.app-action-ink}"
     typography: "{typography.label-strong}"
     rounded: "{rounded.lg}"
     padding: "0.5rem 1rem"
   button-violet-light:
-    backgroundColor: "{colors.accent-primary-light}"
-    textColor: "{colors.app-bg-light}"
+    backgroundColor: "{colors.app-action-light}"
+    textColor: "{colors.app-action-ink-light}"
     typography: "{typography.label-strong}"
     rounded: "{rounded.lg}"
     padding: "0.5rem 1rem"
@@ -361,15 +365,15 @@ components:
 
 **Creative North Star: "Documentary contact sheet"**
 
-Voxen places saved material on graphite and cool white surfaces. Indigo marks available actions. Thin rules separate titles, sources and reading tools. Documentary contact-sheet discipline gives records a clear title, quiet metadata, and room to be read. The Voxen name and transparent emerald folded-form symbol anchor the identity; Light and Dark express the same system.
+Voxen places saved material on graphite and cool white surfaces. Cobalt marks the primary action. Thin rules separate titles, sources and reading tools. Documentary contact-sheet discipline gives records a clear title, quiet metadata, and room to be read. The Voxen name and transparent emerald folded-form symbol anchor the identity; Light and Dark express the same system.
 
-The interface is precise and restrained. Flat surfaces and tonal layers organize work; softly shadowed overlays carry temporary context. Bricolage Grotesque supplies the display voice, Inter handles the interface and reading, and JetBrains Mono marks code and data. Mobile keeps the same hierarchy while moving contextual work into sheets.
+The interface is precise and restrained. Flat surfaces and tonal layers organize work; softly shadowed overlays carry temporary context. Newsreader sets page titles, Bricolage Grotesque sets section headings, Inter handles the interface and reading, and JetBrains Mono marks code and data. Mobile keeps the same hierarchy while moving contextual work into sheets.
 
 **Key Characteristics:**
 
 - One Voxen identity in Light and Dark.
 - Documentary rows, aligned headings, and thin separators.
-- Restrained indigo interaction with distinct status and knowledge colors.
+- Restrained blue interaction with distinct status and knowledge colors.
 - Self-hosted display, interface, and code typography.
 - Flat content surfaces, soft overlay depth, and mobile sheets.
 
@@ -379,12 +383,13 @@ Frontmatter is normative. Unsuffixed appearance-dependent color and component en
 
 ## Colors
 
-Graphite and cool white keep the page neutral. Indigo and periwinkle distinguish interaction in Light and Dark. Green is reserved for the folded mark, success and categorical data.
+Graphite and cool white keep the page neutral. Cobalt and periwinkle distinguish interaction in Light and Dark. Green is reserved for the folded mark, success and categorical data.
 
 ### Primary
 
-- **Indigo interaction** (`accent-primary`, `accent-primary-light`): explicit primary actions, selected navigation icons, focus, caret, and native control accents.
-- **Indigo wash** (`accent-primary-soft` and its Light sibling): selected navigation backgrounds, text selection, search highlights, and input focus halos. Preserve its authored alpha value in each appearance.
+- **Blue interaction** (`accent-primary`, `accent-primary-light`): selected navigation icons, focus, caret, and native control accents.
+- **Cobalt action** uses `app-action` and `app-action-ink` with paired Light overrides for white lettering on a solid fill.
+- **Blue wash** (`accent-primary-soft` and its Light sibling): selected navigation backgrounds, text selection, search highlights, and input focus halos. Preserve its authored alpha value in each appearance.
 - The emerald aliases follow the success pair. The legacy button variant named `violet` follows the primary interaction pair.
 
 ### Secondary
@@ -411,15 +416,15 @@ Graphite and cool white keep the page neutral. Indigo and periwinkle distinguish
 
 **The One Identity Rule.** Change appearance through the semantic property overrides; keep the logo, type, hierarchy, and component vocabulary consistent across Light and Dark.
 
-**The Semantic Color Rule.** Indigo identifies interaction; status, source, syntax, and graph colors retain their own meanings. Do not turn the knowledge palette into decorative interface accents.
+**The Semantic Color Rule.** Blue identifies interaction. status, source, syntax, and graph colors retain their own meanings. Do not turn the knowledge palette into decorative interface accents.
 
 ## Typography
 
-**Display Font:** Bricolage Grotesque, with Inter and sans-serif fallbacks.
+**Editorial headings** use [Newsreader](https://github.com/productiontype/Newsreader) with Georgia and serif fallbacks. The local Latin weight axis comes from Fontsource 6.0.2 with its [OFL license](apps/web/public/fonts/newsreader-OFL.txt). Section headings use Bricolage Grotesque with Inter and sans-serif fallbacks.
 **Body Font:** Inter, with the interface stack recorded in frontmatter.
 **Label/Mono Font:** Inter for labels; JetBrains Mono for code, source identifiers, timestamps, and data.
 
-All three faces are self-hosted under `/fonts/`, with swap loading. The shipped weight ranges are Inter (400–700), Bricolage Grotesque (500–700), and JetBrains Mono (400–500). The interface enables `cv11`, `ss01`, and `ss03`; its base tracking is neutral. The display voice is compact and expressive while reading remains calm and familiar.
+All four faces are self-hosted under `/fonts/`, with swap loading. The shipped weight ranges are Newsreader (200–800), Inter (400–700), Bricolage Grotesque (500–700), and JetBrains Mono (400–500). The interface enables `cv11`, `ss01`, and `ss03`; its base tracking is neutral. The display voice is compact and expressive while reading remains calm and familiar.
 
 ### Hierarchy
 
@@ -449,7 +454,7 @@ The owner-approved replacement symbol is [voxen-symbol.png](apps/web/public/bran
 
 Phones use a portrait manifest preference and native orientation locking where available to installed apps. On coarse-pointer screens with a shorter physical dimension below 600 CSS pixels, landscape displays a modal instruction; page state and input remain mounted. Physical orientation detection avoids confusing software-keyboard viewport changes with rotation. Desktop and tablet browsers remain usable in landscape.
 
-Use the existing small, medium, large, and extra-large viewport breakpoints from the sidecar. Responsive behavior also follows available component width: local graphs change at a container width (680px), global graph inspectors at (720px), and the note toolbar at its container threshold (42rem). Reader tools move beside prose only when the extra-large layout has space (280px tool column). The notes list similarly gains an adjacent tree (220px) at that breakpoint. Public authentication uses a single form column on small screens and reveals its story beside the form at the large breakpoint.
+Use the existing small, medium, large, and extra-large viewport breakpoints from the sidecar. Responsive behavior also follows available component width: local graphs change at a container width (680px), global graph inspectors at (720px), and the note toolbar at its container threshold (42rem). Reader tools move beside prose only when the extra-large layout has space (280px tool column). The notes list similarly gains an adjacent tree (220px) at that breakpoint. The public sign-in and registration pages place an alpine print beside the form from 960px. Smaller windows show a panoramic crop above the form. The mobile keyboard hides the scene to keep the fields in reach.
 
 Dialogs become bottom sheets below the medium breakpoint. Keep their full-width mobile footprint, internal scrolling, viewport-height ceiling, safe-area padding, and keyboard offset. Use `--visual-viewport-height` and `--visual-viewport-bottom` rather than assuming a fixed screen height; the bottom navigation hides while the mobile keyboard is open. Do not use horizontal clipping as a substitute for preserving readable content and reachable controls. Tables and code may scroll within their own region.
 
@@ -466,9 +471,9 @@ Content is flat at rest. Thin rules and tonal differences separate lists, cards,
 
 ### Named Rules
 
-**The Flat Content Rule.** Use rules and tonal layering for persistent content; reserve soft shadow depth for floating or temporary context.
+**The Flat Content Rule.** Use rules and tonal layering for persistent content; use gentle depth for the main writing field and floating controls.
 
-Motion supports state and orientation: short color changes for controls, a small press response for buttons, an optional already-visible page reveal, and short navigation transitions. The sidecar records the actual easing and durations. PageShell revelation is opt-in and respects reduced motion; it must not hide content while waiting for animation. Under reduced motion, remove decorative entrances, page reveal, press transforms, and collapsible/text-shimmer motion through the existing reduced-motion paths. View transitions shorten to their minimum duration. Legacy ungated effects are drift, not permission to add perpetual motion.
+Motion supports state and orientation: short color changes for controls, a small press response for buttons, an optional already-visible page reveal, and short navigation transitions. The sidecar records the actual easing and durations. PageShell revelation is opt-in and respects reduced motion; it must not hide content while waiting for animation. Under reduced motion, remove decorative entrances, page reveal, press transforms, and collapsible/text-shimmer motion through the existing reduced-motion paths. View transitions shorten to their minimum duration. The public entry scene has an explicit pause button. The paper boat drifts with the waves and four swifts cross the sky. Pause stops the CSS timelines and swaps the 96-frame GIF for a still vector. Reduced motion selects the still from the first frame. Form controls work before any artwork arrives.
 
 ## Shapes
 
@@ -500,8 +505,8 @@ internal padding. Related actions wrap according to their container's available
 width. Icon-only controls retain their fixed square geometry.
 
 - **Shape and size:** standard labels use `label`, the `lg` radius, and the frontmatter padding. Default and large sizes have a minimum height (2.75rem), small uses (2.25rem), extra-large (3rem), and icon-only uses a square (2.5rem). Coarse-pointer sizing preserves the touch minimum. Large and extra-large sizes use wider horizontal padding (1.25rem / 1.75rem); extra-large uses `xl` rounding and base-sized text.
-- **Default / primary:** inverted high contrast / indigo with the page-ground foreground. Default hover uses the inverted-hover token; primary hover brightens its existing fill (1.1). The `violet` API variant is an alias of primary.
-- **Secondary / outline:** surface-filled or transparent, with a strong rule. Hover uses the next authored surface layer.
+- **Default / primary:** inverted high contrast / cobalt with white lettering. Default hover uses the inverted-hover token. Primary hover brightens its fill (1.05). The `violet` API variant is an alias of primary.
+- **Secondary / outline:** surface-filled or transparent, with a thin rule. Hover uses the next authored surface layer.
 - **Ghost / disclosure:** quiet foreground and transparent ground, gaining a surface on hover. Disclosure is square, retains its scale on press, and uses an inset focus ring.
 - **Destructive / link:** danger foreground with the authored rose category tint / foreground text that underlines and changes to the interaction color on hover.
 - **States:** visible focus uses the theme focus color with a ring (2px) and page-ground offset (2px), except disclosure. Press scale (0.98), short transitions, disabled opacity (0.5), and reduced-motion overrides come from the shared component. Icon-only controls require accessible labels.
@@ -524,9 +529,9 @@ Clear boundaries with a quiet raised ground. [Input](apps/web/src/client/compone
 
 ### Navigation
 
-Stable destinations with quiet grouping. The [sidebar](apps/web/src/client/components/layout/sidebar.tsx) uses small Inter labels and thin spatial grouping; active items gain an indigo wash, foreground text, and an indigo icon. Desktop destinations use supporting ink, gain a surface on hover, and retain an inset focus ring; the phone drawer keeps muted inactive labels. The sidecar's navigation sample shows the desktop groups, current-page state, and footer in expanded and collapsed snapshots without requiring a router.
+The sidebar places capture and search above five workspace links. Up to three recently opened documents appear below them, held only in memory for that signed-in account. The settings disclosure groups the profile, MCP access, model providers and authorized administration links. Collapsing the sidebar keeps these destinations accessible through labeled icons. The [sidebar](apps/web/src/client/components/layout/sidebar.tsx) uses small Inter labels and thin spatial grouping; active items gain a blue wash, foreground text, and a blue icon. Desktop destinations use supporting ink, gain a surface on hover, and retain an inset focus ring; the phone drawer keeps muted inactive labels. The sidecar's navigation sample shows the desktop groups, current-page state, and footer in expanded and collapsed snapshots without requiring a router.
 
-On desktop, appearance and account controls belong to the sidebar footer: a full-width account control with a readable, truncatable name when expanded, and a centered 44px avatar control when collapsed. The [topbar](apps/web/src/client/components/layout/topbar.tsx) remains phone-only, preserving its section context, appearance and contextual account controls. Mobile [bottom navigation](apps/web/src/client/components/layout/mobile-bottom-nav.tsx) keeps four task destinations and the More menu reachable, with an indigo icon wash for the active destination. Contextual destinations stay in the drawer/profile sheet. Focus, back, and close controls remain available without requiring a gesture.
+On desktop, appearance and account controls belong to the sidebar footer: a full-width account control with a readable, truncatable name when expanded, and a centered 44px avatar control when collapsed. The [topbar](apps/web/src/client/components/layout/topbar.tsx) remains phone-only, preserving its section context, appearance and contextual account controls. Mobile [bottom navigation](apps/web/src/client/components/layout/mobile-bottom-nav.tsx) keeps four task destinations and the More menu reachable, with a blue icon wash for the active destination. Contextual destinations stay in the drawer/profile sheet. Focus, back, and close controls remain available without requiring a gesture.
 
 ### Dialogs and Sheets
 
@@ -536,7 +541,7 @@ Both cap mobile height against the current visual viewport (90dvh ceiling). Dial
 
 ### Switch
 
-A small painted control with a separate touch region. [Switch](apps/web/src/client/components/ui/switch.tsx) has a track (44px wide, 24px high), a thumb (20px square), and full rounding. The strong rule colors its unchecked track and border; checked state uses indigo. The thumb uses the raised ground and translates between its authored offsets (2px / 20px).
+A small painted control with a separate touch region. [Switch](apps/web/src/client/components/ui/switch.tsx) has a track (44px wide, 24px high), a thumb (20px square), and full rounding. The strong rule colors its unchecked track and border; checked state uses blue. The thumb uses the raised ground and translates between its authored offsets (2px / 20px).
 
 The transparent pseudo-element extends the track vertically (10px above and below), creating a hit region (44px square). Do not enlarge the painted track to meet the generic coarse-pointer minimum. Preserve the switch role, checked/disabled state, visible focus, and enough surrounding space for that hit region. Track color changes use a short transition; the thumb uses the shared ease-out timing.
 
@@ -544,7 +549,9 @@ The 3D renderer uses a local WOFF export of Inter at weight 500 for graph labels
 
 ### Library and Capture
 
-List view leads with titles and sources. Grid view gives covers more space and retains the same links. Save the layout locally and keep query, filters and page in the return path. Use the real thumbnail first. Local folded covers distinguish media sources when there is no image. Only the grid enlarges artwork on hover, within a fixed frame.
+Ctrl+K or Command+K focuses search within the library. From other desktop views, use the same shortcut outside an editor or dialog to open quick search. Arrow keys move between matches and Enter opens the chosen document. List view leads with titles and sources. Grid view gives covers more space and retains the same links. Save the layout locally and keep query, filters and page in the return path. Use the real thumbnail first. When there is no image, local SVG landscapes vary by title and media source. Only the grid enlarges artwork on hover, within a fixed frame.
+
+Local WebP engravings mark the library, capture and chat. Reserve their 3:1 footprint while loading. The archive, flight, voyage and alpine images are original generated artwork for Voxen. The swifts use a custom animated drawing with a matching static SVG. The boat and reflections are drawn in [AlpineScene](apps/web/src/client/components/layout/alpine-scene.tsx). The fixed print inks belong to the artwork. Interactive elements follow the shared theme tokens.
 
 In capture, keep submission, the active job and a recovery action close together. History follows the current task. A completion sound is optional, off by default and restricted to a foreground completion. Progress, errors and the link to the finished document remain available without sound.
 
@@ -560,7 +567,7 @@ The [graph palette](apps/web/src/client/lib/graph-model.ts), [2D renderer](apps/
 
 The chat retains its navigation destination and accessible page heading without repeating a visible title. One 46rem column aligns the assistant's left prose boundary, user bubbles' right boundary and composer, including scrollbar space. Body text uses 16px/26px; an opening response heading uses 24px/32px and section headings 20px/28px. Voxen keeps its own fonts and appearances while adopting the owner-selected Grok writing behavior and ChatGPT reading hierarchy.
 
-The native Astryx composer starts as a 60px capsule with a 30px radius. Short drafts remain inline. Wrap or newline moves the same mounted editor above the action row; the expanded 28px corner shape remains until the draft is cleared. Six visible 24px lines cap the editor, followed by internal scrolling; available visual-viewport height can reduce that cap above a phone keyboard. Attachment, preferences and send/stop controls retain 44px targets. The plus has no separate painted background; preferences sit beside send within the composer. Drafts and focus survive the first answer and docking. Suggestions hide during nonblank drafts or an open phone keyboard.
+An empty conversation offers two editable prompts and shortcuts to ask about up to two recent documents. Choosing a suggestion never sends it. Only the signed-in empty conversation loads recent items. The native Astryx composer starts as a compact single line with a 26px radius. Short drafts remain inline. Wrap or newline moves the same mounted editor above the action row; the expanded 28px corner shape remains until the draft is cleared. Six visible 24px lines cap the editor, followed by internal scrolling; available visual-viewport height can reduce that cap above a phone keyboard. Attachment, preferences and send/stop controls retain 44px targets. The plus has no separate painted background; preferences sit beside send within the composer. Drafts and focus survive the first answer and docking. Suggestions hide during nonblank drafts or an open phone keyboard.
 
 Assistant prose remains open on the ground; user messages use tonal bubbles. Quiet actions below answers provide complete-text copy, checkpoint controls and source/usage disclosures. User-message actions appear on hover or focus for fine pointers and remain visible for touch. Copy outcomes announce without replacing drafts. Source links open separately and retain the conversation. One expandable activity line exposes received tool activity and model information without inventing success; reduced motion makes its rotation static. Streamed Markdown stays incremental. Reading older content preserves scroll position and offers an explicit return to the latest response. Phone preferences and checkpoint edits retain sheets.
 
@@ -581,5 +588,5 @@ Assistant prose remains open on the ground; user messages use tonal bubbles. Qui
 - **Don't** turn every content row into a card, add nested decorative containers, or shadow persistent content.
 - **Don't** shrink desktop dialogs onto mobile or rely on gestures as the only way to navigate or dismiss context.
 - **Don't** enlarge the Switch's painted track to satisfy its separate touch hit region.
-- **Don't** use monospace as decoration, add invented illustrations, or add kickers above headings.
+- **Don't** use monospace as decoration, invent document previews, or add kickers above headings.
 - **Don't** promote local hard-coded focus colors, appearance-specific text overrides, or ungated decorative motion into shared rules.

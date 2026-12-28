@@ -6,6 +6,7 @@ import { Button } from '../components/ui/button';
 import { FetchError } from '../components/ui/fetch-error';
 import { Skeleton } from '../components/ui/skeleton';
 import { Spinner } from '../components/ui/spinner';
+import { Engraving } from '../components/layout/engraving';
 import { PageHeader, PageShell } from '../components/ui/page-shell';
 import {
   CaptureComposer,
@@ -247,9 +248,16 @@ export function CapturarPage(): React.ReactElement {
   );
 
   return (
-    <PageShell width="reading">
+    <PageShell width="reading" className="md:pt-12">
       <PageHeader
-        title={t('capture.title')}
+        className={!following ? 'relative max-lg:gap-0' : undefined}
+        title={
+          !following ? (
+            <span className="block pr-32 sm:pr-40 lg:pr-0">{t('capture.title')}</span>
+          ) : (
+            t('capture.title')
+          )
+        }
         description={
           following
             ? focusedJob && isActiveCapture(focusedJob)
@@ -258,7 +266,12 @@ export function CapturarPage(): React.ReactElement {
             : t('capture.description')
         }
         actions={
-          following && (
+          !following ? (
+            <Engraving
+              scene="flight"
+              className="absolute right-0 top-0 w-28 sm:w-36 lg:static lg:w-[clamp(12rem,22vw,19rem)]"
+            />
+          ) : (
             <Button
               variant="secondary"
               onClick={() => {

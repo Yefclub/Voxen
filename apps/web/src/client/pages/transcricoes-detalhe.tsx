@@ -3,7 +3,7 @@ import { useMediaQuery } from '../lib/use-media-query';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '../components/ui/dialog';
 import { CaptureWarnings } from '../components/capture/capture-warnings';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Archive,
@@ -23,7 +23,7 @@ import {
 import { toast } from '@/lib/toast';
 import { Button } from '../components/ui/button';
 import { Disclosure } from '../components/ui/disclosure';
-import { libraryReturnTo, useReaderState } from '../lib/reader-navigation';
+import { libraryReturnTo, readerAnchor, useReaderState } from '../lib/reader-navigation';
 import { Badge } from '../components/ui/badge';
 import { FetchError } from '../components/ui/fetch-error';
 import { Skeleton } from '../components/ui/skeleton';
@@ -31,6 +31,7 @@ import { useFetch } from '../lib/hooks';
 import { apiPost, ApiError } from '../lib/api';
 import { formatDateTime, formatDuration, formatUsd } from '../lib/format';
 import { PageShell } from '../components/ui/page-shell';
+import { useUpdateRecentDocuments } from '../components/layout/recent-documents';
 import { TranscriptViewer } from '../components/ui/transcript-viewer';
 import { Markdown } from '../components/ui/markdown';
 import { ConfirmDialog } from '../components/ui/confirm-dialog';
@@ -138,14 +139,22 @@ interface FoldersResponse {
 
 export function TranscricaoDetalhePage(): React.ReactElement {
   const { id } = useParams<{ id: string }>();
+  // Recent links switch documents without leaving the route. Never carry a
+  // previous document's fetch result, 404 or annotation draft into its neighbor.
+  return <DocumentReader key={id} id={id} />;
+}
+
+function DocumentReader({ id }: { id: string | undefined }): React.ReactElement {
   const navigate = useNavigate();
+  const location = useLocation();
   const readerState = useReaderState();
   const libraryPath = libraryReturnTo(readerState?.libraryReturnTo);
   const wideTools = useMediaQuery('(min-width: 1280px)');
   const reducedMotion = useReducedMotion();
   const [toolsOpen, setToolsOpen] = useState(false);
   const { locale, t: translate } = useI18n();
-  const { data, loading, error, refresh } = useFetch<ResponseBody>(
+  const updateRecent = useUpdateRecentDocuments();
+  const { data, loading, error, errorStatus, refresh } = useFetch<ResponseBody>(
     id ? `/api/transcripts/${id}?includeTrash=1` : null,
   );
   const {
@@ -170,6 +179,27 @@ export function TranscricaoDetalhePage(): React.ReactElement {
   const [reprocessing, setReprocessing] = useState(false);
   const [reprocessJob, setReprocessJob] = useState<CaptureJob | null>(null);
   const reprocessStatus = reprocessJob?.status;
+
+  const documentReady = !loading && !error && data?.transcript.id === id;
+  useEffect(() => {
+    if (!id || loading || data?.transcript.id !== id) return;
+    updateRecent?.({
+      id,
+      title: data.transcript.status === 'ACTIVE' ? data.transcript.title : null,
+    });
+  }, [data, id, loading, updateRecent]);
+
+  useEffect(() => {
+    if (id && errorStatus === 404) updateRecent?.({ id, title: null });
+  }, [errorStatus, id, updateRecent]);
+
+  useEffect(() => {
+    if (!documentReady) return;
+    if (location.hash !== '#document-content' && location.hash !== '#document-connections') return;
+    const target = document.getElementById(location.hash.slice(1));
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'start' });
+  }, [location.hash, location.key, documentReady]);
 
   useEffect(() => {
     setReprocessJob(null);
@@ -285,6 +315,7 @@ export function TranscricaoDetalhePage(): React.ReactElement {
         toast.error(body.error ?? translate('library.lifecycleError'));
         return;
       }
+      if (status !== 'ACTIVE') updateRecent?.({ id, title: null });
       if (status === 'TRASH') {
         toast.success(translate('library.movedToTrash'));
         navigate(libraryPath);
@@ -316,6 +347,7 @@ export function TranscricaoDetalhePage(): React.ReactElement {
         toast.error(body.error ?? translate('library.deleteError'));
         return;
       }
+      updateRecent?.({ id, title: null });
       toast.success(translate('library.deleted'));
       navigate('/transcricoes?status=trash');
     } catch (e) {
@@ -630,7 +662,7 @@ export function TranscricaoDetalhePage(): React.ReactElement {
         </Button>
 
         <header className="space-y-2">
-          <h1 className="max-w-[38ch] break-words font-display text-[28px] font-semibold leading-[1.16] tracking-[-0.03em] text-balance [overflow-wrap:anywhere] sm:text-[36px] lg:text-[40px]">
+          <h1 className="max-w-[38ch] break-words font-editorial text-[32px] font-medium leading-[1.12] tracking-[-0.03em] text-balance [overflow-wrap:anywhere] sm:text-[40px] lg:text-[46px]">
             {t.title}
           </h1>
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[var(--color-app-muted)]">
@@ -680,11 +712,15 @@ export function TranscricaoDetalhePage(): React.ReactElement {
           className="flex flex-wrap items-center gap-1 border-b border-[var(--color-app-border)] pb-3 sm:gap-2"
         >
           <Button asChild variant="ghost" className="px-2.5 text-[var(--color-accent-primary)]">
-            <a href="#document-content">{translate('design.readContent')}</a>
+            <Link {...readerAnchor(location, '#document-content')}>
+              {translate('design.readContent')}
+            </Link>
           </Button>
           {canUseContextualActions && (
             <Button asChild variant="ghost" className="px-2.5">
-              <a href="#document-connections">{translate('design.relationships')}</a>
+              <Link {...readerAnchor(location, '#document-connections')}>
+                {translate('design.relationships')}
+              </Link>
             </Button>
           )}
           {!wideTools && (

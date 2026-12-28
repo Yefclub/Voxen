@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ExternalLink, FileText, Loader2, Network, Search } from '@/components/ui/icons';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { KnowledgeGraphCanvas } from '../graph/knowledge-graph-canvas';
 import { useFetch } from '../../lib/hooks';
 import { useI18n } from '../../lib/i18n';
+import { readerAnchor } from '../../lib/reader-navigation';
 import { useTheme } from '../../lib/theme-provider';
 import {
   buildSigmaGraphModel,
@@ -57,6 +58,8 @@ export function TranscriptKnowledgeGraph({
 }): React.ReactElement {
   const { t } = useI18n();
   const { theme } = useTheme();
+  const location = useLocation();
+  const navigate = useNavigate();
   const [scope, setScope] = useState<TranscriptGraphScope>('content');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const { data, loading, error, refresh } = useFetch<TranscriptGraphResponse>(
@@ -83,8 +86,8 @@ export function TranscriptKnowledgeGraph({
     );
   }, [data, selectedEdges, selectedId]);
   function openEvidence(anchor: string): void {
-    if (window.location.hash === anchor) window.dispatchEvent(new HashChangeEvent('hashchange'));
-    else window.location.hash = anchor;
+    const { to, ...options } = readerAnchor(location, anchor);
+    void navigate(to, options);
   }
   return (
     <section

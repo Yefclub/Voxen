@@ -2,8 +2,11 @@ export const assistantCopy = {
   'pt-BR': {
     title: 'Conversar',
     subtitle: 'Uma conversa contínua com a sua base.',
-    empty: 'O que você quer encontrar?',
-    hint: 'Pergunte sobre o que você salvou ou compare ideias entre fontes.',
+    empty: 'O que vamos explorar?',
+    hint: 'Faça uma pergunta ou compare ideias da sua biblioteca.',
+    fromLibrary: 'Pergunte sobre uma captura recente',
+    aboutSource: (title: string) =>
+      `Busque “${title}” na minha biblioteca e resuma os pontos principais com referências.`,
     recentSuggestion: 'Revisar últimas capturas',
     recentPrompt:
       'Quais ideias importantes aparecem nas minhas últimas capturas? Consulte as fontes.',
@@ -115,8 +118,11 @@ export const assistantCopy = {
   en: {
     title: 'Chat',
     subtitle: 'One continuous conversation with your knowledge base.',
-    empty: 'What would you like to find?',
-    hint: 'Ask about what you saved or compare ideas across sources.',
+    empty: 'What shall we explore?',
+    hint: 'Ask a question or compare ideas from your library.',
+    fromLibrary: 'Ask about a recent capture',
+    aboutSource: (title: string) =>
+      `Find “${title}” in my library and summarize its key points with references.`,
     recentSuggestion: 'Review recent captures',
     recentPrompt: 'What important ideas appear in my recent captures? Consult the sources.',
     connectSuggestion: 'Connect ideas',

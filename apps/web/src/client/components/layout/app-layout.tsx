@@ -2,6 +2,7 @@ import { Suspense, useLayoutEffect, useRef, useState } from 'react';
 import { Navigate, useLocation, useOutlet } from 'react-router-dom';
 import { useMotionValue } from 'motion/react';
 import { Sidebar } from './sidebar';
+import { RecentDocumentsProvider } from './recent-documents';
 import { SidebarInset, SidebarProvider } from '../ui/sidebar';
 import { MobileNavDrawer } from './mobile-nav-drawer';
 import { MobileBottomNav } from './mobile-bottom-nav';
@@ -13,6 +14,7 @@ import { useVersionMonitor } from '../../lib/use-version-monitor';
 import { UpdateModal } from '../update-modal';
 import { useIsDesktop } from '../../lib/use-media-query';
 import { useEdgeSwipe } from '../../lib/use-edge-swipe';
+import { ExitRecoveryContext, type CloseForRecovery } from '../../lib/use-sign-out';
 import {
   showsMobileBack,
   hasOwnMobileChrome,
@@ -28,6 +30,7 @@ export function AppLayout(): React.ReactElement {
   const { data, loading, error, refresh } = useMe();
   const location = useLocation();
   const mainRef = useRef<HTMLElement>(null);
+  const closeForRecovery = useRef<CloseForRecovery | null>(null);
   // Navegação mobile (<md): o Topbar flutuante não hospeda navegação — quem
   // faz isso é a bottom-nav (abas + menu do Perfil com os destinos únicos) +
   // botão de voltar flutuante + swipe da borda pra abrir o drawer (bônus).
@@ -128,38 +131,42 @@ export function AppLayout(): React.ReactElement {
   return (
     <TooltipProvider delayDuration={350}>
       <UpdateModal monitor={versionMonitor} />
-      <SidebarProvider
-        data-interface-mode="focus"
-        className="flex h-[var(--visual-viewport-height,100dvh)] overflow-hidden bg-[var(--color-app-bg)] md:bg-[var(--color-app-bg-elevated)]"
-      >
-        <button
-          type="button"
-          onClick={() => mainRef.current?.focus()}
-          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-[var(--color-accent-primary)] focus:px-4 focus:py-3 focus:text-[var(--color-app-bg)]"
+      <RecentDocumentsProvider key={data.user.id}>
+        <SidebarProvider
+          data-interface-mode="focus"
+          className="flex h-[var(--visual-viewport-height,100dvh)] overflow-hidden bg-[var(--color-app-bg)] md:bg-[var(--color-app-bg-elevated)]"
         >
-          {t('shell.skip')}
-        </button>
-        <Sidebar user={data.user} />
-        <MobileNavDrawer
-          user={data.user}
-          open={mobileNavOpen}
-          progress={mobileNavProgress}
-          onClose={() => setMobileNavOpen(false)}
-          onPresenceChange={setMobileNavPresent}
-        />
-        <SidebarInset data-app-surface inert={mobileNavPresent ? true : undefined}>
-          <Topbar
-            user={data.user}
-            showBack={showBack}
-            showMobileMenu={!showBack && !isDesktop && isFullBleed}
-            onOpenMobileNav={() => setMobileNavOpen(true)}
-          />
-          <main data-app-main tabIndex={-1} ref={mainRef} className={mainClass}>
-            <AnimatedOutlet />
-          </main>
-          {!hideBottomNav && <MobileBottomNav user={data.user} />}
-        </SidebarInset>
-      </SidebarProvider>
+          <button
+            type="button"
+            onClick={() => mainRef.current?.focus()}
+            className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-[var(--color-accent-primary)] focus:px-4 focus:py-3 focus:text-[var(--color-app-bg)]"
+          >
+            {t('shell.skip')}
+          </button>
+          <Sidebar user={data.user} />
+          <ExitRecoveryContext.Provider value={closeForRecovery}>
+            <MobileNavDrawer
+              user={data.user}
+              open={mobileNavOpen}
+              progress={mobileNavProgress}
+              onClose={() => setMobileNavOpen(false)}
+              onPresenceChange={setMobileNavPresent}
+            />
+            <SidebarInset data-app-surface inert={mobileNavPresent ? true : undefined}>
+              <Topbar
+                user={data.user}
+                showBack={showBack}
+                showMobileMenu={!showBack && !isDesktop && isFullBleed}
+                onOpenMobileNav={() => setMobileNavOpen(true)}
+              />
+              <main data-app-main tabIndex={-1} ref={mainRef} className={mainClass}>
+                <AnimatedOutlet />
+              </main>
+              {!hideBottomNav && <MobileBottomNav user={data.user} />}
+            </SidebarInset>
+          </ExitRecoveryContext.Provider>
+        </SidebarProvider>
+      </RecentDocumentsProvider>
     </TooltipProvider>
   );
 }

@@ -19,6 +19,15 @@ async function signInNoteUser(page: Page): Promise<string> {
   return email;
 }
 
+async function createNote(page: Page, title: string): Promise<string> {
+  const response = await page.request.post('/api/notes', {
+    data: { kind: 'NOTE', title, content: 'Original body' },
+  });
+  expect(response.status()).toBe(201);
+  const { note } = (await response.json()) as { note: { id: string } };
+  return note.id;
+}
+
 test('preserves a stale draft and restores an immutable note revision', async ({
   page,
 }, testInfo) => {
@@ -103,17 +112,8 @@ test('keeps a draft on a delayed save error when switching notes and saves befor
   });
   try {
     await page.setViewportSize({ width: 1440, height: 900 });
-    const create = async (title: string): Promise<string> => {
-      const response = await page.request.post('/api/notes', {
-        data: { kind: 'NOTE', title, content: 'Original body' },
-      });
-      expect(response.status()).toBe(201);
-      const { note } = (await response.json()) as { note: { id: string } };
-      return note.id;
-    };
-
-    const first = await create('First draft');
-    const second = await create('Next document');
+    const first = await createNote(page, 'First draft');
+    const second = await createNote(page, 'Next document');
     let attempts = 0;
     await page.route(`**/api/notes/${first}`, async (route) => {
       if (route.request().method() === 'PATCH' && ++attempts === 1) {
@@ -158,6 +158,130 @@ test('keeps a draft on a delayed save error when switching notes and saves befor
     expect(note.content).toContain('Unsaved body at navigation');
   } finally {
     failFirst();
+    await db.user.delete({ where: { email } });
+  }
+});
+
+test('discard restores the last confirmed text before a delayed refresh', async ({ page }) => {
+  test.skip(process.env.VOXEN_E2E !== '1', 'Run against an isolated Voxen test database.');
+  const email = await signInNoteUser(page);
+  let release = (): void => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  try {
+    const id = await createNote(page, 'Original title');
+    await page.goto(`/notas/${id}`);
+    await page.getByRole('button', { name: 'Editar', exact: true }).click();
+    const title = page.locator('[data-note-editor-toolbar] input');
+    const editor = page.locator('.cm-content[contenteditable=true]');
+    await title.fill('Confirmed title');
+    await title.press('Tab');
+    await expect(page.getByText('Rev. 2', { exact: true })).toBeVisible();
+
+    let reject = true;
+    let reads = 0;
+    await page.route(`**/api/notes/${id}`, async (route) => {
+      if (route.request().method() === 'GET') {
+        reads++;
+        await gate;
+      } else if (route.request().method() === 'PATCH' && reject) {
+        await route.fulfill({ status: 503, json: { error: 'Temporarily unavailable' } });
+        return;
+      }
+      await route.continue();
+    });
+
+    const discard = async (savedTitle: string): Promise<void> => {
+      await editor.fill('Rejected local body');
+      await title.fill('Rejected local title');
+      await title.press('Tab');
+      await expect(page.getByText('Falha ao salvar.', { exact: true })).toBeVisible();
+      const discardButton = { name: 'Descartar alterações', exact: true };
+      await page.getByRole('button', discardButton).click();
+      await page.getByRole('dialog').getByRole('button', discardButton).click();
+      await expect(page.getByRole('dialog')).not.toBeVisible();
+      await expect(title).toHaveValue(savedTitle);
+      await expect(editor).toHaveText('Original body');
+    };
+    await discard('Confirmed title');
+    await expect.poll(() => reads).toBeGreaterThan(0);
+    reject = false;
+    await title.fill('Fresh edit');
+    await title.press('Tab');
+    await expect(page.getByText('Rev. 3', { exact: true })).toBeVisible();
+    const response = await page.request.get(`/api/notes/${id}`);
+    expect((await response.json()).note).toMatchObject({
+      title: 'Fresh edit',
+      content: 'Original body',
+    });
+
+    await page.getByRole('button', { name: 'Histórico' }).click();
+    const history = page.getByRole('dialog');
+    await history.getByRole('button', { name: /Rev\. 1/ }).click();
+    await history.getByRole('button', { name: 'Restaurar revisão' }).click();
+    await expect(page.getByText('Rev. 4', { exact: true })).toBeVisible();
+    reject = true;
+    await discard('Original title');
+    await expect(page.getByText('Rev. 4', { exact: true })).toBeVisible();
+  } finally {
+    release();
+    await db.user.delete({ where: { email } });
+  }
+});
+
+test('mobile sign-out and drawer navigation return focus to recovery when saving fails', async ({
+  page,
+}) => {
+  test.skip(process.env.VOXEN_E2E !== '1', 'Run against an isolated Voxen test database.');
+  const email = await signInNoteUser(page);
+  let fail = (): void => {};
+  const gate = new Promise<void>((resolve) => {
+    fail = resolve;
+  });
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const id = await createNote(page, 'Mobile draft');
+    let signOutRequests = 0;
+    await page.route('**/api/auth/sign-out', async (route) => {
+      signOutRequests++;
+      await route.fulfill({ status: 503 });
+    });
+    await page.route(`**/api/notes/${id}`, async (route) => {
+      if (route.request().method() === 'PATCH') {
+        await gate;
+        await route.fulfill({ status: 503, json: { error: 'Temporarily unavailable' } });
+        return;
+      }
+      await route.continue();
+    });
+    await page.goto(`/notas/${id}`);
+    await page.getByRole('button', { name: 'Editar', exact: true }).click();
+    const title = page.locator('[data-note-editor-toolbar] input');
+    await title.fill('Mobile unsaved title');
+    await page.getByRole('button', { name: 'Mais opções e perfil' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Sair', exact: true }).click();
+    fail();
+    const retry = page.getByRole('button', { name: 'Tentar novamente', exact: true });
+    await expect(dialog).not.toBeVisible();
+    await expect(retry).toBeFocused();
+    await expect(title).toHaveValue('Mobile unsaved title');
+    expect(signOutRequests).toBe(0);
+
+    await page.locator('[data-app-main]').evaluate((main) => {
+      const start = new Touch({ identifier: 1, target: main, clientX: 8, clientY: 140 });
+      const end = new Touch({ identifier: 1, target: main, clientX: 260, clientY: 140 });
+      main.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [start] }));
+      main.dispatchEvent(new TouchEvent('touchend', { bubbles: true, changedTouches: [end] }));
+    });
+    await dialog.getByRole('link', { name: 'Biblioteca', exact: true }).click();
+    await expect(dialog).not.toBeVisible();
+    await expect(retry).toBeFocused();
+    await expect(page).toHaveURL(`/notas/${id}`);
+    await expect(title).toHaveValue('Mobile unsaved title');
+  } finally {
+    fail();
     await db.user.delete({ where: { email } });
   }
 });

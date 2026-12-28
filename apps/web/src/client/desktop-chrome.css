@@ -22,7 +22,7 @@
   }
   .desktop-nav-header {
     flex-shrink: 0;
-    padding: 12px 12px 20px;
+    padding: 16px 12px 14px;
     transition: padding 200ms var(--ease-out);
   }
   .desktop-brand-row,
@@ -61,6 +61,8 @@
     padding: 0;
   }
   .desktop-nav-content {
+    display: flex;
+    flex-direction: column;
     flex: 1;
     min-height: 0;
     overflow-y: auto;
@@ -68,23 +70,37 @@
     scrollbar-width: thin;
     transition: padding 200ms var(--ease-out);
   }
-  .desktop-nav-section + .desktop-nav-section {
-    margin-top: 20px;
-    padding-top: 18px;
-    border-top: 1px solid var(--color-app-border);
+  .desktop-nav-content > * {
+    flex-shrink: 0;
   }
-  .desktop-nav-label {
-    margin-bottom: 7px;
-    padding-inline: 12px;
-    color: var(--color-app-muted);
-    font-size: 12px;
-    font-weight: 600;
-    max-height: 20px;
-    overflow: hidden;
-    transition:
-      max-height 200ms var(--ease-out),
-      margin-bottom 200ms var(--ease-out),
-      opacity 150ms var(--ease-out);
+  .desktop-destinations {
+    grid-template-columns: minmax(0, 1fr);
+    display: grid;
+    gap: 2px;
+  }
+  .desktop-settings {
+    margin-top: auto;
+    padding-top: 16px;
+  }
+  [data-collapsed='false'] #desktop-settings-list {
+    margin: 4px 0 0 21px;
+    padding-left: 4px;
+    border-left: 1px solid var(--color-app-border);
+  }
+  .desktop-key {
+    margin-right: 10px;
+    padding: 2px 6px;
+    border-radius: 5px;
+    border: 1px solid var(--color-app-border);
+    background: var(--color-app-bg-elevated);
+    color: var(--color-app-subtle);
+    font: 500 11px/16px var(--font-sans);
+  }
+  .desktop-search-trigger {
+    margin-top: 8px;
+    text-align: left;
+    background: var(--color-app-bg);
+    box-shadow: inset 0 0 0 1px var(--color-app-border);
   }
   .desktop-nav-item {
     display: flex;
@@ -92,8 +108,9 @@
     min-height: 44px;
     gap: 0;
     padding: 0;
-    border-radius: var(--radius-lg);
-    color: var(--color-app-subtle);
+    position: relative;
+    border-radius: 10px;
+    color: var(--color-app-muted);
     font-size: 14px;
     font-weight: 500;
     white-space: nowrap;
@@ -101,6 +118,9 @@
     transition:
       background-color 160ms var(--ease-out),
       color 160ms var(--ease-out);
+  }
+  .desktop-destinations:first-child .desktop-nav-item:not([aria-current]) {
+    color: var(--color-app-subtle);
   }
   .desktop-nav-item:hover {
     background: var(--color-app-surface);
@@ -114,6 +134,14 @@
     background: var(--color-accent-primary-soft);
     font-weight: 600;
     color: var(--color-accent-primary);
+  }
+  .desktop-nav-item[aria-current='page']::before {
+    content: '';
+    position: absolute;
+    inset: 12px auto 12px 0;
+    width: 3px;
+    border-radius: 0 4px 4px 0;
+    background-color: currentColor;
   }
   .desktop-nav-item[aria-current='page'] svg {
     color: var(--color-accent-primary);
@@ -186,22 +214,19 @@
   [data-collapsed='true'] .desktop-brand-row {
     gap: 0;
   }
-  [data-collapsed='true'] .desktop-nav-section + .desktop-nav-section {
+  [data-collapsed='true'] .desktop-settings {
     margin-top: 10px;
     padding-top: 10px;
-  }
-  [data-collapsed='true'] .desktop-nav-label {
-    max-height: 0;
-    margin-bottom: 0;
-    opacity: 0;
+    border-top: 1px solid var(--color-app-border);
   }
   [data-collapsed='true'] .desktop-nav-text {
     opacity: 0;
   }
   [data-collapsed='true'] .desktop-nav-header {
-    padding: 12px 9px 20px 10px;
+    padding: 12px 9px 12px 10px;
   }
   [data-collapsed='true'] .desktop-nav-content {
+    scrollbar-width: none;
     padding-inline: 10px 9px;
   }
   [data-collapsed='true'] .desktop-nav-footer {
@@ -266,7 +291,6 @@
     .desktop-sidebar,
     .desktop-sidebar-inset,
     .desktop-brand-link,
-    .desktop-nav-label,
     .desktop-nav-header,
     .desktop-nav-content,
     .desktop-nav-footer,

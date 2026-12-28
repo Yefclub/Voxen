@@ -37,7 +37,7 @@ export function LibraryLayoutControl({
     <div
       role="group"
       aria-label={t('library.layout')}
-      className="inline-flex rounded-lg bg-[var(--color-app-surface)] p-0.5"
+      className="ml-auto inline-flex rounded-lg bg-[var(--color-app-surface)] p-0.5"
     >
       {(['list', 'grid'] as const).map((id) => {
         const label = t(id === 'list' ? 'library.listView' : 'library.gridView');

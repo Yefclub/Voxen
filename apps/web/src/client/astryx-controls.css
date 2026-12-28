@@ -74,6 +74,7 @@
   }
 
   .library-search-control {
+    border-color: var(--color-app-border);
     background: var(--color-app-bg-elevated);
   }
 

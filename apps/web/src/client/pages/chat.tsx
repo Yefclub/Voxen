@@ -276,9 +276,14 @@ export function ChatPage(): React.ReactElement {
                         />
                       }
                     >
-                      <h2 className="sr-only">
-                        {message.role === 'user' ? copy.user : copy.assistant}
-                      </h2>
+                      {message.role === 'user' ? (
+                        <h2 className="sr-only">{copy.user}</h2>
+                      ) : (
+                        <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-semibold tracking-tight">
+                          <img src="/voxen-96.png" alt="" width="24" height="24" />
+                          {copy.assistant}
+                        </h2>
+                      )}
                       {message.text &&
                         (message.role === 'user' ? (
                           <p className="whitespace-pre-wrap break-words text-base leading-relaxed">
@@ -420,13 +425,16 @@ export function ChatPage(): React.ReactElement {
               />
             </div>
           </div>
-          {empty && !text.trim() && !attachment && (
-            <AssistantSuggestions
-              onChoose={(prompt) => {
-                setText(prompt);
-                dock.current?.querySelector<HTMLElement>('[contenteditable="true"]')?.focus();
-              }}
-            />
+          {empty && (
+            <div className="assistant-starting-points">
+              <AssistantSuggestions
+                visible={!text.trim() && !attachment}
+                onChoose={(prompt) => {
+                  setText(prompt);
+                  dock.current?.querySelector<HTMLElement>('[contenteditable="true"]')?.focus();
+                }}
+              />
+            </div>
           )}
         </section>
       </div>

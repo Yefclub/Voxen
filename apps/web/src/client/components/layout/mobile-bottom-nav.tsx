@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useContext, useRef, useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -19,7 +19,7 @@ import {
 } from '@/components/ui/icons';
 import { cn } from '../../lib/utils';
 import { useI18n, type I18nKey } from '../../lib/i18n';
-import { useSignOut } from '../../lib/use-sign-out';
+import { ExitRecoveryContext, type CloseForRecovery, useSignOut } from '../../lib/use-sign-out';
 import type { MeUser } from '../../lib/types';
 import { isNavItemActive, NAV } from './sidebar-nav';
 import { isBottomNavTab } from '../../lib/mobile-nav';
@@ -47,6 +47,12 @@ export function MobileBottomNav({ user }: { user: MeUser }): React.ReactElement 
   const [profileOpen, setProfileOpen] = useState(false);
   const { t } = useI18n();
   const onSignOut = useSignOut();
+  const menu = useContext(ExitRecoveryContext);
+  const restoreFocus = useRef<(() => void) | null>(null);
+  const closeForRecovery = useCallback<CloseForRecovery>((focus) => {
+    restoreFocus.current = focus;
+    setProfileOpen(false);
+  }, []);
 
   // Destinations outside the bottom tabs live in the profile menu. The sidebar
   // NAV remains canonical and applies the same role gate here.
@@ -116,7 +122,20 @@ export function MobileBottomNav({ user }: { user: MeUser }): React.ReactElement 
               <span className="max-w-full truncate">{t('shell.more')}</span>
             </button>
           </DialogTrigger>
-          <DialogContent className="gap-5">
+          <DialogContent
+            className="gap-5"
+            onOpenAutoFocus={() => {
+              if (menu) menu.current = closeForRecovery;
+            }}
+            onCloseAutoFocus={(event) => {
+              if (menu?.current === closeForRecovery) menu.current = null;
+              if (restoreFocus.current) {
+                event.preventDefault();
+                restoreFocus.current();
+                restoreFocus.current = null;
+              }
+            }}
+          >
             <DialogTitle>{user.name}</DialogTitle>
             <DialogDescription>{user.email}</DialogDescription>
             <DialogClose asChild>

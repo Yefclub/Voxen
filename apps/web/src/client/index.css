@@ -13,6 +13,13 @@
   src: url('/fonts/inter.woff2') format('woff2');
 }
 @font-face {
+  font-family: 'Newsreader';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('/fonts/newsreader.woff2') format('woff2');
+}
+@font-face {
   font-family: 'Bricolage Grotesque';
   font-style: normal;
   font-weight: 500 700;
@@ -32,21 +39,24 @@
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-display: 'Bricolage Grotesque', 'Inter', sans-serif;
   --font-heading: var(--font-display);
+  --font-editorial: 'Newsreader', Georgia, serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
   --color-app-bg: #101116;
-  --color-app-bg-elevated: #191b23;
-  --color-app-surface: #20222d;
-  --color-app-surface-hover: #2b2e3c;
-  --color-app-border: #333643;
-  --color-app-border-strong: #747a8e;
+  --color-app-action: #365ecd;
+  --color-app-action-ink: #ffffff;
+  --color-app-bg-elevated: #191b21;
+  --color-app-surface: #21232b;
+  --color-app-surface-hover: #2c2f38;
+  --color-app-border: #30323b;
+  --color-app-border-strong: #717687;
   --color-app-fg: #f4f5fa;
-  --color-app-muted: #adb2c5;
-  --color-app-subtle: #d0d4e2;
+  --color-app-muted: #a3a9ba;
+  --color-app-subtle: #c7cbd8;
   --color-app-success-fg: #80ddb0;
   --color-app-warning-fg: #ebca83;
   --color-app-danger: #ffa1aa;
-  --color-accent-primary: #aab4ff;
-  --color-accent-primary-soft: #a5afff21;
+  --color-accent-primary: #9bb6ff;
+  --color-accent-primary-soft: #809eff21;
   --color-accent-emerald: #80ddb0;
   --color-accent-emerald-soft: #80ddb01a;
   --color-accent-violet: #c2aaff;
@@ -66,7 +76,9 @@
 }
 
 :root {
-  --color-app-nav: #181a21;
+  --color-app-nav: #0d0e12;
+  --app-control-depth: inset 0 1px 0 rgb(255 255 255 / 14%), 0 1px 3px rgb(0 0 0 / 18%);
+  --app-field-depth: 0 2px 6px rgb(0 0 0 / 10%), 0 12px 40px rgb(0 0 0 / 12%);
   --theme-html-bg: var(--color-app-bg);
   --theme-selection: var(--color-accent-primary-soft);
   --theme-focus: var(--color-accent-primary);
@@ -76,21 +88,25 @@
 
 [data-theme='light'] {
   color-scheme: light;
-  --color-app-nav: #eceef6;
+  --color-app-action: #3156c9;
+  --color-app-action-ink: #ffffff;
+  --app-control-depth: inset 0 1px 0 rgb(255 255 255 / 24%), 0 1px 3px rgb(20 42 107 / 14%);
+  --app-field-depth: 0 1px 4px rgb(20 42 107 / 5%), 0 10px 26px rgb(20 42 107 / 5%);
+  --color-app-nav: #eff0f4;
   --color-app-bg: #f7f8fc;
   --color-app-bg-elevated: #ffffff;
   --color-app-surface: #eef0f7;
   --color-app-surface-hover: #e4e7f1;
-  --color-app-border: #d9ddea;
+  --color-app-border: #dcdfe7;
   --color-app-border-strong: #737990;
   --color-app-fg: #191b28;
-  --color-app-muted: #535971;
+  --color-app-muted: #565d70;
   --color-app-subtle: #3d435c;
   --color-app-success-fg: #076b50;
   --color-app-warning-fg: #774908;
   --color-app-danger: #ac253e;
-  --color-accent-primary: #4b40b5;
-  --color-accent-primary-soft: #5145bc14;
+  --color-accent-primary: #274fc2;
+  --color-accent-primary-soft: #335ada14;
   --color-accent-emerald: #076b50;
   --color-accent-emerald-soft: #076b5010;
   --color-accent-violet: #674399;

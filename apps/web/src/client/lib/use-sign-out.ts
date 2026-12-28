@@ -8,6 +8,10 @@ import { toast } from './toast';
 export type SignOutGuard = () => Promise<boolean>;
 export const SignOutGuardContext = createContext<RefObject<SignOutGuard | null> | null>(null);
 
+// A mobile menu owns focus until its dialog or drawer has actually closed.
+export type CloseForRecovery = (restoreFocus: () => void) => void;
+export const ExitRecoveryContext = createContext<RefObject<CloseForRecovery | null> | null>(null);
+
 export function useSignOut(): () => Promise<void> {
   const navigate = useNavigate();
   const guard = useContext(SignOutGuardContext);

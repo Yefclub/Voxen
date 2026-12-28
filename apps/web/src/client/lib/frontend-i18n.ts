@@ -1,4 +1,7 @@
 export const ptBrFrontendMessages = {
+  'design.pauseScene': 'Pausar animação',
+  'design.playScene': 'Reproduzir animação',
+  'shell.settings': 'Configurações',
   'shell.skip': 'Ir para o conteúdo',
   'shell.more': 'Mais',
   'shell.moreLabel': 'Mais opções e perfil',
@@ -45,6 +48,9 @@ export const ptBrFrontendMessages = {
     'Esta captura não está disponível. Abra outra captura ou comece uma nova.',
 };
 export const enFrontendMessages: Record<keyof typeof ptBrFrontendMessages, string> = {
+  'design.pauseScene': 'Pause animation',
+  'design.playScene': 'Play animation',
+  'shell.settings': 'Settings',
   'shell.skip': 'Skip to content',
   'shell.more': 'More',
   'shell.moreLabel': 'More options and profile',

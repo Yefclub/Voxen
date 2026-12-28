@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, NotebookPen, FolderPlus, Plus, RefreshCw } from '@/components/ui/icons';
+import { ArrowLeft, FolderPlus, Plus, RefreshCw } from '@/components/ui/icons';
 import { toast } from '@/lib/toast';
 import { Button } from '../components/ui/button';
 import { Card, CardContent } from '../components/ui/card';
 import { FetchError } from '../components/ui/fetch-error';
 import { Markdown } from '../components/ui/markdown';
 import { MarkdownEditor } from '../components/notes/markdown-editor';
+import { Folio } from '../components/layout/folio';
 import { NoteEditorActions } from '../components/notes/note-editor-actions';
 import { NotesTree } from '../components/notes/notes-tree';
 import { Spinner } from '../components/ui/spinner';
@@ -32,6 +33,8 @@ interface NoteFull {
 interface GetResp {
   note: NoteFull;
 }
+
+type SavedNote = Pick<NoteFull, 'title' | 'content' | 'revision'>;
 
 interface RevisionConflict {
   currentRevision: number;
@@ -170,7 +173,7 @@ function NotesLibrary({
         </div>
       ) : notesCount === 0 ? (
         <section className="mx-auto flex min-h-[40dvh] max-w-sm flex-col items-center justify-center text-center">
-          <NotebookPen className="mb-4 size-8 text-[var(--color-accent-primary)]" />
+          <Folio />
           <h2 className="font-display text-2xl font-semibold tracking-tight">
             {t('notes.emptyTree')}
           </h2>
@@ -208,6 +211,7 @@ function NoteEditor({
   const [revision, setRevision] = useState(1);
   const [conflict, setConflict] = useState<RevisionConflict | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [editorVersion, setEditorVersion] = useState(0);
   const [previewMode, setPreviewMode] = useState(true);
   const location = useLocation();
   const navigate = useNavigate();
@@ -220,25 +224,30 @@ function NoteEditor({
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlight = useRef<Promise<boolean> | null>(null);
   const editSequence = useRef(0);
-  const revisionRef = useRef(1);
+  const confirmed = useRef<SavedNote>({ title: '', content: '', revision: 1 });
   const draftRef = useRef({ title: '', content: '' });
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
   draftRef.current = { title, content };
 
+  const applySaved = useCallback((note: SavedNote): void => {
+    confirmed.current = note;
+    draftRef.current = { title: note.title, content: note.content };
+    dirtyRef.current = false;
+    setTitle(note.title);
+    setContent(note.content);
+    setRevision(note.revision);
+    setConflict(null);
+    setSaveFailed(false);
+    setDirty(false);
+  }, []);
+
   useEffect(() => {
-    // Só re-hidrata do servidor quando NÃO há edição pendente — senão um refetch
-    // sobrescreveria texto não salvo do usuário.
-    if (data?.note && !dirtyRef.current) {
-      setTitle(data.note.title);
-      setContent(data.note.content);
-      setRevision(data.note.revision);
-      revisionRef.current = data.note.revision;
-      setConflict(null);
-      setSaveFailed(false);
-      setDirty(false);
+    // An earlier GET must not undo a completed save, restore or a new edit.
+    if (data?.note && !dirtyRef.current && data.note.revision >= confirmed.current.revision) {
+      applySaved(data.note);
     }
-  }, [data?.note]);
+  }, [applySaved, data?.note]);
 
   // Blur, automation, navigation and logout share one writer. A later edit
   // must be saved against the revision returned by the previous write.
@@ -254,7 +263,7 @@ function NoteEditor({
       try {
         while (dirtyRef.current) {
           const savedSequence = editSequence.current;
-          const expectedRevision = revisionRef.current;
+          const expectedRevision = confirmed.current.revision;
           const res = await fetch(`/api/notes/${noteId}`, {
             method: 'PATCH',
             credentials: 'include',
@@ -272,7 +281,7 @@ function NoteEditor({
           }
           if (!res.ok) throw new Error(t('notes.saveError'));
           const body = (await res.json()) as { note: NoteFull };
-          revisionRef.current = body.note.revision;
+          confirmed.current = body.note;
           setRevision(body.note.revision);
           if (editSequence.current === savedSequence) {
             dirtyRef.current = false;
@@ -313,12 +322,12 @@ function NoteEditor({
   }, []);
 
   const reloadCurrent = useCallback((): void => {
-    dirtyRef.current = false;
-    setDirty(false);
-    setConflict(null);
-    setSaveFailed(false);
+    // Restore the last acknowledged text before revalidation. Start a fresh
+    // CodeMirror history so a pending input transaction cannot replay the draft.
+    applySaved(confirmed.current);
+    setEditorVersion((value) => value + 1);
     refresh();
-  }, [refresh]);
+  }, [applySaved, refresh]);
 
   if (!loading && error && !dirty) {
     return (
@@ -395,7 +404,7 @@ function NoteEditor({
                 {t('notes.conflictDescription', { revision: conflict.currentRevision })}
               </p>
             </div>
-            <Button size="sm" variant="outline" onClick={reloadCurrent}>
+            <Button size="sm" variant="outline" data-note-recovery onClick={reloadCurrent}>
               <RefreshCw className="h-3.5 w-3.5" />
               {t('notes.loadLatest')}
             </Button>
@@ -416,6 +425,7 @@ function NoteEditor({
           ) : (
             <div className="min-h-[55dvh] h-full">
               <MarkdownEditor
+                key={editorVersion}
                 value={content}
                 onChange={(v) => {
                   setContent(v);
@@ -436,13 +446,8 @@ function NoteEditor({
         dirty={dirty}
         onConflict={setConflict}
         onRestored={(restored) => {
-          setTitle(restored.title);
-          setContent(restored.content);
-          setRevision(restored.revision);
-          revisionRef.current = restored.revision;
-          dirtyRef.current = false;
-          setSaveFailed(false);
-          setDirty(false);
+          applySaved(restored);
+          setEditorVersion((value) => value + 1);
           onSaved();
         }}
       />

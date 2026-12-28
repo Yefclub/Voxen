@@ -1,16 +1,16 @@
 import { useId } from 'react';
 import './folio.css';
 
-/** The covers and leaves share a spine. The small version keeps only the main folds. */
-export function Folio({ compact = false }: { compact?: boolean }): React.ReactElement {
+/** The covers and leaves share a spine. */
+export function Folio(): React.ReactElement {
   const id = useId();
-  const leaves = compact ? [0, 0.5, 1] : Array.from({ length: 12 }, (_, i) => i / 11);
+  const leaves = Array.from({ length: 12 }, (_, i) => i / 11);
   return (
     <svg
       viewBox="0 0 400 208"
       aria-hidden="true"
       focusable="false"
-      className={compact ? 'mx-auto mb-5 w-20' : 'voxen-folio mx-auto mb-10 w-4/5 max-w-[26rem]'}
+      className="voxen-folio mx-auto mb-5 w-40"
     >
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="1" y2="0.35">
@@ -36,7 +36,7 @@ export function Folio({ compact = false }: { compact?: boolean }): React.ReactEl
                 fill={`url(#${id})`}
                 fillOpacity={0.16 + t * 0.33}
                 stroke="var(--color-accent-primary)"
-                strokeWidth={compact ? 5 : 1.1}
+                strokeWidth={2}
                 strokeOpacity={0.24 + t * 0.67}
                 strokeLinejoin="round"
               />

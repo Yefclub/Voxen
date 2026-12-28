@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, type Location } from 'react-router-dom';
 import { Check, Copy, ExternalLink, NotebookPen } from '@/components/ui/icons';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './tooltip';
 import { Button } from './button';
 import { useI18n } from '../../lib/i18n';
+import { readerAnchor } from '../../lib/reader-navigation';
 import { resolveTranscriptCitationRange } from '../../lib/transcript-citation-anchor';
 
 /**
@@ -69,10 +71,10 @@ export function TranscriptViewer({
 }): React.ReactElement {
   const { t } = useI18n();
   const segments = useMemo(() => parseSegments(markdown), [markdown]);
-  const [anchor, setAnchor] = useState(() => window.location.hash);
+  const location = useLocation();
   const citationRange = useMemo(
-    () => resolveTranscriptCitationRange(segments, anchor),
-    [anchor, segments],
+    () => resolveTranscriptCitationRange(segments, location.hash),
+    [location.hash, segments],
   );
   const anchorMarkers = useMemo(
     () => groupTranscriptAnchorsByLine(segments, anchors),
@@ -91,19 +93,12 @@ export function TranscriptViewer({
   }, []);
 
   useEffect(() => {
-    const updateAnchor = () => setAnchor(window.location.hash);
-    window.addEventListener('hashchange', updateAnchor);
-    updateAnchor();
-    return () => window.removeEventListener('hashchange', updateAnchor);
-  }, []);
-
-  useEffect(() => {
     if (citationRange !== null) {
       document
         .getElementById(`citation-l-${citationRange.startLine}`)
         ?.scrollIntoView({ block: 'center' });
     }
-  }, [citationRange]);
+  }, [citationRange, location.key]);
 
   async function copy(): Promise<void> {
     if (copyTimer.current) clearTimeout(copyTimer.current);
@@ -196,6 +191,7 @@ export function TranscriptViewer({
           {segments.map((seg, i) => (
             <SegmentSpan
               key={i}
+              location={location}
               seg={seg}
               highlighted={
                 citationRange !== null &&
@@ -214,12 +210,14 @@ export function TranscriptViewer({
 }
 
 function SegmentSpan({
+  location,
   seg,
   highlighted,
   anchors,
   openLabel,
   staleLabel,
 }: {
+  location: Location;
   seg: Segment;
   highlighted: boolean;
   anchors: TranscriptViewerAnchor[];
@@ -277,9 +275,9 @@ function SegmentSpan({
         const current = noteAnchor.status === 'VALID';
         const label = `${openLabel}: ${noteAnchor.selectedQuote}${current ? '' : ` (${staleLabel})`}`;
         return (
-          <a
+          <Link
             key={noteAnchor.id}
-            href={transcriptAnchorHash(noteAnchor)}
+            {...readerAnchor(location, transcriptAnchorHash(noteAnchor))}
             aria-label={label}
             title={label}
             className={`mx-1 inline-flex size-7 items-center justify-center rounded-full align-middle transition-colors [@media(pointer:coarse)]:size-11 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)] ${
@@ -289,7 +287,7 @@ function SegmentSpan({
             }`}
           >
             <NotebookPen className="h-4 w-4" />
-          </a>
+          </Link>
         );
       })}{' '}
     </>

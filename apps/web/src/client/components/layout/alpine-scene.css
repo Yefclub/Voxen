@@ -1,0 +1,142 @@
+@layer components {
+  .alpine-scene {
+    position: relative;
+    isolation: isolate;
+    container-type: size;
+    overflow: hidden;
+    color: var(--color-app-action-ink);
+    background: #06265c;
+    border-radius: 22px;
+    user-select: none;
+  }
+  .alpine-print {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 59% 54%;
+  }
+  .alpine-title {
+    position: absolute;
+    top: 16%;
+    left: 50%;
+    translate: -50% -50%;
+    width: min(88%, 17ch);
+    text-align: center;
+    font-size: min(8cqw, 7cqh, 4.4rem);
+    font-weight: 450;
+    letter-spacing: -0.033em;
+    line-height: 1.04;
+    text-wrap: balance;
+  }
+  .alpine-swifts {
+    position: absolute;
+    top: 28%;
+    left: 20%;
+    width: min(21%, 15cqh);
+    animation: alpine-flight 24s linear -8s infinite;
+  }
+  .alpine-boat {
+    position: absolute;
+    left: 28%;
+    width: min(28%, 21cqh);
+    top: 82%;
+    translate: 0 -65%;
+    animation: alpine-drift 26s ease-in-out infinite alternate;
+  }
+  .alpine-fold {
+    transform-origin: 50% 68%;
+    animation: alpine-swell 4.6s ease-in-out infinite alternate;
+  }
+  .alpine-reflection {
+    animation: alpine-ripple 2.3s ease-in-out infinite alternate;
+  }
+  .alpine-glints {
+    position: absolute;
+    top: 77%;
+    left: 67%;
+    width: 6%;
+    height: 2px;
+    border-radius: 50%;
+    color: #ffedc7;
+    background: currentColor;
+    box-shadow:
+      2cqw 3cqh,
+      -3cqw 4cqh,
+      -1cqw 7cqh,
+      1cqw 11cqh,
+      -2cqw 15cqh;
+    animation: alpine-ripple 3.1s ease-in-out -1s infinite alternate;
+  }
+  .alpine-scene[data-still='true'] * {
+    animation-play-state: paused;
+  }
+  @keyframes alpine-flight {
+    from {
+      transform: translate(-46cqw, 4cqh);
+    }
+    to {
+      transform: translate(83cqw, -6cqh);
+    }
+  }
+  @keyframes alpine-drift {
+    to {
+      transform: translateX(14cqw);
+    }
+  }
+  @keyframes alpine-swell {
+    from {
+      transform: translateY(1.5px) rotate(-2deg);
+    }
+    to {
+      transform: translateY(-2px) rotate(2.5deg);
+    }
+  }
+  @keyframes alpine-ripple {
+    from {
+      opacity: 0.24;
+      transform: translate(-1cqw, 0);
+    }
+    to {
+      opacity: 0.86;
+      transform: translate(1cqw, 2px);
+    }
+  }
+  /* Keep the hull on water when a short, wide window crops the artwork. */
+  @container (aspect-ratio > 6/5) {
+    .alpine-boat {
+      top: 89%;
+    }
+    .alpine-glints {
+      top: 87%;
+    }
+  }
+  @media (width < 960px) {
+    .alpine-scene {
+      width: min(100%, 32rem);
+      height: clamp(128px, 22svh, 242px);
+      min-height: min(43vw, 208px);
+      margin-inline: auto;
+      border-radius: var(--radius-xl);
+    }
+    .alpine-print {
+      object-position: 56% 62%;
+    }
+    .alpine-title,
+    .alpine-glints {
+      display: none;
+    }
+    .alpine-swifts {
+      width: 20%;
+      top: 9%;
+    }
+    .alpine-boat {
+      width: 21%;
+      top: 91%;
+    }
+    [data-keyboard='open'] .alpine-scene {
+      display: none;
+    }
+  }
+}

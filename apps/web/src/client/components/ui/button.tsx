@@ -19,13 +19,13 @@ const buttonVariants = cva(
         default:
           'bg-[var(--color-app-inverted)] text-[var(--color-app-inverted-fg)] hover:bg-[var(--color-app-inverted-hover)]',
         primary:
-          'bg-[var(--color-accent-primary)] text-[var(--color-app-bg)] font-semibold hover:brightness-110',
+          'bg-[var(--color-app-action)] text-[var(--color-app-action-ink)] shadow-[var(--app-control-depth)] font-semibold hover:brightness-105',
         violet:
-          'bg-[var(--color-accent-primary)] text-[var(--color-app-bg)] font-semibold hover:brightness-110',
+          'bg-[var(--color-app-action)] text-[var(--color-app-action-ink)] shadow-[var(--app-control-depth)] font-semibold hover:brightness-105',
         secondary:
-          'bg-[var(--color-app-surface)] text-[var(--color-app-fg)] border border-[var(--color-app-border-strong)] hover:bg-[var(--color-app-surface-hover)]',
+          'bg-[var(--color-app-surface)] text-[var(--color-app-fg)] border border-[var(--color-app-border)] hover:bg-[var(--color-app-surface-hover)]',
         outline:
-          'border border-[var(--color-app-border-strong)] bg-transparent text-[var(--color-app-fg)] hover:bg-[var(--color-app-surface)]',
+          'border border-[var(--color-app-border)] bg-transparent text-[var(--color-app-fg)] hover:bg-[var(--color-app-surface)]',
         ghost:
           'bg-transparent text-[var(--color-app-subtle)] hover:bg-[var(--color-app-surface)] hover:text-[var(--color-app-fg)]',
         disclosure:

@@ -7,6 +7,15 @@ green surfaces obscure context, actions and feedback. The first task is finding
 and reading saved material, with capture always close. This amends the visual
 treatment in specs 225, 226 and 233 while preserving the Voxen identity.
 
+## Design references
+
+- [Linear](https://linear.app/now/behind-the-latest-design-refresh) demonstrates how quiet navigation and predictable view controls improve scanning.
+- [NotebookLM](https://blog.google/innovation-and-ai/models-and-research/google-labs/notebooklm-new-features-december-2024/) places sources within reach of conversation. Here, recent items lead to editable questions, and verified references stay with the answer.
+- [mymind](https://mymind.com/how-to-get-the-most-out-of-spaces) makes saved material recognizable visually. Voxen retains real thumbnails, offers an optional grid and preserves the library query across reading.
+- [Readwise Reader](https://docs.readwise.io/reader/guides/workflows/longform-reading) informed the dedicated reading column and secondary tools.
+- [Notion](https://www.notion.com/help/navigate-with-the-sidebar) and [Linear Search](https://linear.app/docs/search) informed the jump back to recent documents and search from the sidebar.
+- [web.dev](https://web.dev/articles/animations-guide) informed the use of transforms and opacity for the illustrated login scene.
+
 ## Requirements
 
 ### Ubiquitous
@@ -27,6 +36,17 @@ treatment in specs 225, 226 and 233 while preserving the Voxen identity.
 
 ### Event-driven
 
+- When signing in or creating an account, the form shall work independently of
+  the illustrated scene. Include a control to pause all decorative motion and
+  a still alternative for people who prefer reduced motion.
+- When someone enters a desktop workspace, the sidebar shall offer search and
+  capture alongside core destinations. Ctrl/Cmd+K shall respect editors and
+  dialogs. Offer the last three opened documents, scoped to the current user
+  in memory. Account and administration links belong in a settings group.
+
+- When an authenticated user opens an empty conversation, up to two recent
+  sources can start an editable question. Loading them must not gate typing.
+  No question is sent until the user submits it.
 - When someone searches, submits or saves, the originating control shall give
   local feedback within 400 ms without claiming remote work is complete.
 - When someone adds their first item, the library shall lead to capture. When
@@ -60,6 +80,8 @@ treatment in specs 225, 226 and 233 while preserving the Voxen identity.
 
 ## Acceptance
 
+- [x] Exercise sign-in, return to the requested route, pause, resume and static artwork.
+- [x] Verify search, keyboard navigation, recent items and account isolation.
 - [x] Render representative desktop and phone journeys with isolated fixtures.
 - [x] Exercise the library, capture, provider settings, reading and navigation,
       including empty states, retries, both appearances and reduced motion.

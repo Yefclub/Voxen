@@ -23,6 +23,7 @@ for (const theme of ['dark', 'light'] as const) {
       .split('}')[0]!;
     const token = (key: string) =>
       block.match(new RegExp('--color-' + key + ': (#[a-f0-9]{6});'))![1]!;
+    expect(contrast(token('app-action'), token('app-action-ink'))).toBeGreaterThanOrEqual(4.5);
     const ground = token('app-bg');
     expect(themeColor(theme)).toBe(ground);
     expect(resolveGraphPalette(theme)).toMatchObject({ canvas: ground });

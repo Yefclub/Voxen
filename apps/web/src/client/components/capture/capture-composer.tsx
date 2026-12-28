@@ -223,7 +223,7 @@ export const CaptureComposer = forwardRef<CaptureComposerHandle, CaptureComposer
 
     return (
       <div
-        className="relative space-y-4 rounded-2xl border border-[var(--color-app-border)] bg-[var(--color-app-bg-elevated)] p-4 sm:p-6"
+        className="relative flex flex-col gap-5 rounded-2xl border border-[var(--color-app-border)] bg-[var(--color-app-bg-elevated)] p-4 shadow-[var(--app-field-depth)] sm:p-7"
         onDragEnter={(event) => {
           if (!hasFiles(event)) return;
           event.preventDefault();
@@ -304,13 +304,13 @@ export const CaptureComposer = forwardRef<CaptureComposerHandle, CaptureComposer
         <Button
           type="button"
           variant="ghost"
-          className="w-full justify-start border border-dashed border-[var(--color-app-border-strong)] px-3 py-3 text-left sm:px-4 sm:py-4"
+          className="w-full justify-start border border-dashed border-[var(--color-app-border)] bg-[var(--color-app-bg)] px-3 py-4 text-left sm:px-5 sm:py-6"
           disabled={busy !== null}
           aria-label={t('capture.pickFile')}
           aria-describedby={fileHintId}
           onClick={() => openFilePicker(null)}
         >
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-[var(--color-accent-primary-soft)] text-[var(--color-accent-primary)]">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-[var(--color-accent-primary-soft)] text-[var(--color-accent-primary)]">
             <Upload className="size-5" aria-hidden />
           </span>
           <span className="min-w-0 text-left">

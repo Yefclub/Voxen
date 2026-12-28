@@ -1,9 +1,10 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Loader2, NotebookPen, Plus } from '@/components/ui/icons';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Skeleton } from '../ui/skeleton';
-import type { TranscriptAnchorSelection } from '../ui/transcript-viewer';
+import { transcriptAnchorHash, type TranscriptAnchorSelection } from '../ui/transcript-viewer';
+import { readerAnchor } from '../../lib/reader-navigation';
 import { formatDateTime } from '../../lib/format';
 import type { Locale, TranslateFn } from '../../lib/i18n';
 
@@ -70,6 +71,7 @@ export function LinkedNotesCard({
   onCreate: () => void;
   t: TranslateFn;
 }): React.ReactElement {
+  const location = useLocation();
   const anchorReady =
     anchor === null ||
     (anchor.selectedQuote.trim().length > 0 &&
@@ -244,17 +246,13 @@ export function LinkedNotesCard({
                               : 'library.annotationStale',
                           )}
                         </Badge>
-                        <a
+                        <Link
                           onClick={onOpenAnchor}
-                          href={
-                            noteAnchor.startLine
-                              ? `#l=${noteAnchor.startLine}-${noteAnchor.endLine ?? noteAnchor.startLine}`
-                              : `#t=${noteAnchor.startSec ?? 0}-${noteAnchor.endSec ?? noteAnchor.startSec ?? 0}`
-                          }
+                          {...readerAnchor(location, transcriptAnchorHash(noteAnchor))}
                           className="inline-flex min-h-11 items-center text-xs text-[var(--color-accent-primary)] hover:underline"
                         >
                           {t('library.annotationOpen')}
-                        </a>
+                        </Link>
                       </div>
                     </div>
                   ))}

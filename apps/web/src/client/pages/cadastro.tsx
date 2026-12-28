@@ -86,7 +86,7 @@ export function CadastroPage(): React.ReactElement {
   return (
     <AuthFrame>
       <div className="space-y-2.5">
-        <h1 className="font-display text-[32px] font-semibold leading-tight tracking-[-0.025em] sm:text-[36px]">
+        <h1 className="font-editorial text-[clamp(2.125rem,5vw,2.875rem)] font-medium leading-[1.06] tracking-[-0.04em] text-balance">
           {isFirstUser ? t('signup.titleFirst') : t('signup.titleDefault')}
         </h1>
         <p className="text-[15px] text-[var(--color-app-muted)] leading-relaxed">
@@ -113,7 +113,7 @@ export function CadastroPage(): React.ReactElement {
               autoComplete="name"
               required
               minLength={2}
-              className="w-full bg-transparent text-sm px-4 py-3.5 rounded-xl focus:outline-none placeholder:text-[var(--color-app-muted)]"
+              className="w-full bg-transparent text-base px-4 py-3 rounded-xl focus:outline-none placeholder:text-[var(--color-app-muted)]"
             />
           </AuthInputFrame>
         </div>
@@ -130,7 +130,7 @@ export function CadastroPage(): React.ReactElement {
               placeholder={t('auth.emailPlaceholder')}
               autoComplete="email"
               required
-              className="w-full bg-transparent text-sm px-4 py-3.5 rounded-xl focus:outline-none placeholder:text-[var(--color-app-muted)]"
+              className="w-full bg-transparent text-base px-4 py-3 rounded-xl focus:outline-none placeholder:text-[var(--color-app-muted)]"
             />
           </AuthInputFrame>
         </div>
@@ -149,7 +149,7 @@ export function CadastroPage(): React.ReactElement {
                 autoComplete="new-password"
                 minLength={12}
                 required
-                className="w-full bg-transparent text-sm px-4 pr-11 py-3.5 rounded-xl focus:outline-none placeholder:text-[var(--color-app-muted)]"
+                className="w-full bg-transparent text-base px-4 pr-11 py-3 rounded-xl focus:outline-none placeholder:text-[var(--color-app-muted)]"
               />
               <button
                 type="button"
@@ -179,7 +179,7 @@ export function CadastroPage(): React.ReactElement {
                 minLength={12}
                 required
                 className={cn(
-                  'w-full bg-transparent text-sm px-4 pr-11 py-3.5 rounded-xl focus:outline-none placeholder:text-[var(--color-app-muted)]',
+                  'w-full bg-transparent text-base px-4 pr-11 py-3 rounded-xl focus:outline-none placeholder:text-[var(--color-app-muted)]',
                   confirm.length > 0 && confirm !== password && 'text-[var(--color-app-danger)]',
                 )}
               />
@@ -192,7 +192,12 @@ export function CadastroPage(): React.ReactElement {
           </AuthInputFrame>
         </div>
 
-        <Button variant="primary" type="submit" disabled={loading} className="h-12 w-full">
+        <Button
+          variant="primary"
+          type="submit"
+          disabled={loading}
+          className="h-12 w-full rounded-xl text-[15px] motion-safe:[&_svg]:transition-transform motion-safe:hover:[&_svg]:translate-x-1"
+        >
           {loading ? (
             <Spinner />
           ) : isFirstUser ? (
@@ -204,7 +209,7 @@ export function CadastroPage(): React.ReactElement {
         </Button>
       </form>
 
-      <p className="text-center text-sm text-[var(--color-app-muted)] pt-2 border-t border-[var(--color-app-border)]/60">
+      <p className="text-center text-sm text-[var(--color-app-muted)] pt-1">
         {t('signup.hasAccount')}{' '}
         <Link
           to="/entrar"

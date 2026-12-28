@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, type Location } from 'react-router-dom';
 
 /** Only accept the library route and its query string from navigation state. */
 export function libraryReturnTo(value: unknown): string {
@@ -12,16 +11,16 @@ export function useReaderState(): {
   libraryReturnTo?: unknown;
   capture?: { warnings?: unknown };
 } | null {
-  const location = useLocation();
-  // Native hash links create a history entry without React Router state.
-  // Keep the document's search origin and capture warnings across those jumps.
-  const [entry, setEntry] = useState(location);
-  useEffect(() => {
-    if (!location.hash || location.state || location.pathname !== entry.pathname) {
-      setEntry(location);
-    }
-  }, [entry.pathname, location]);
-  if (location.state || !location.hash || entry.pathname !== location.pathname)
-    return location.state;
-  return entry.state;
+  return useLocation().state;
+}
+
+/** Section and passage jumps stay on the same document. A native hash change
+ * loses the history index required to block Back while a note is saving. */
+export function readerAnchor({ pathname, search, state }: Location, hash: string) {
+  return {
+    to: { pathname, search, hash },
+    state,
+    replace: true,
+    preventScrollReset: true,
+  };
 }

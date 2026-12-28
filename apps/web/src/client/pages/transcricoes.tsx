@@ -38,6 +38,7 @@ import {
   libraryWeekBounds,
   type LibraryPeriod,
 } from '../lib/library-organization';
+import { Engraving } from '../components/layout/engraving';
 import { PageHeader, PageShell } from '../components/ui/page-shell';
 import {
   LibraryLayoutControl,
@@ -393,16 +394,16 @@ export function TranscricoesPage(): React.ReactElement {
       <PageHeader
         className="flex-row items-center justify-between sm:items-center"
         title={t('library.title')}
-        actions={
-          <>
-            {!pending && !error && !filtered && total > 0 && (
-              <span className="mr-2 hidden text-sm text-[var(--color-app-muted)] tabular-nums sm:inline">
-                {total === 1 ? t('library.savedOne') : t('library.savedMany', { count: total })}
-              </span>
-            )}
-            <LibraryLayoutControl layout={layout} onChange={setLayout} />
-          </>
+        description={
+          <span className="block min-h-5 text-sm tabular-nums">
+            {!pending && !error && !filtered && total > 0
+              ? total === 1
+                ? t('library.savedOne')
+                : t('library.savedMany', { count: total })
+              : null}
+          </span>
         }
+        actions={<Engraving scene="archive" className="w-[clamp(7.25rem,32vw,18.75rem)]" />}
       />
 
       <ConfirmDialog
@@ -416,7 +417,7 @@ export function TranscricoesPage(): React.ReactElement {
         onConfirm={clearAllFolders}
       />
 
-      <div className="flex items-start gap-2 sm:gap-3 [&>section]:min-w-0 [&>section]:flex-1">
+      <div className="flex flex-wrap items-center gap-2 sm:gap-3 [&>section]:min-w-0 [&>section]:basis-full min-[540px]:[&>section]:flex-1">
         <LibrarySearch
           value={q}
           changing={pending}
@@ -634,6 +635,7 @@ export function TranscricoesPage(): React.ReactElement {
             )}
           </section>
         </LibraryFilterPanel>
+        <LibraryLayoutControl layout={layout} onChange={setLayout} />
       </div>
 
       {chips.length > 0 && (
@@ -715,8 +717,12 @@ export function TranscricoesPage(): React.ReactElement {
         <div className="space-y-5">
           {captureWeeks.map((week) => (
             <section key={week.key} className="space-y-1.5">
-              <h2 className="flex items-center gap-3 py-1 font-sans text-sm font-semibold tracking-normal text-[var(--color-app-subtle)] after:h-px after:flex-1 after:bg-[var(--color-app-border)]">
-                {t('library.capturedWeek', { date: formatCaptureWeek(week.start, locale) })}
+              <h2 className="flex items-center gap-3 py-1 font-sans text-[13px] font-medium tracking-normal text-[var(--color-app-muted)] after:h-px after:flex-1 after:bg-[var(--color-app-border)]">
+                {week.start.toISOString() === libraryWeekBounds('this-week')?.from
+                  ? t('library.thisWeek')
+                  : week.start.toISOString() === libraryWeekBounds('previous-week')?.from
+                    ? t('library.previousWeek')
+                    : t('library.capturedWeek', { date: formatCaptureWeek(week.start, locale) })}
               </h2>
               <div
                 className={
@@ -974,7 +980,7 @@ function TranscriptRow({
         className={
           grid
             ? 'relative aspect-video w-full overflow-hidden rounded-xl bg-[var(--color-app-surface)]'
-            : 'relative h-[4.5rem] w-[4.5rem] shrink-0 overflow-hidden rounded-lg bg-[var(--color-app-surface)] sm:h-[84px] sm:w-[144px]'
+            : 'relative h-[4.5rem] w-[4.5rem] shrink-0 overflow-hidden rounded-lg bg-[var(--color-app-surface)] sm:h-[78px] sm:w-[134px]'
         }
       >
         <img
@@ -998,12 +1004,12 @@ function TranscriptRow({
         />
       </div>
 
-      <div className="min-w-0 max-w-full flex-1 space-y-1.5">
+      <div className="flex min-w-0 max-w-full flex-1 flex-col gap-2">
         <h3 className="line-clamp-3 text-base font-semibold tracking-[-0.02em] leading-snug sm:line-clamp-2 sm:text-lg text-[var(--color-app-fg)] [overflow-wrap:anywhere]">
           {highlightInText(t.title, highlightQuery)}
         </h3>
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--color-app-muted)]">
-          <span className="inline-flex items-center gap-1 shrink-0">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--color-app-muted)]">
+          <span className="inline-flex items-center gap-1.5 shrink-0 font-medium text-[var(--color-app-subtle)]">
             {t.source === 'WEB' && <Globe className="h-3.5 w-3.5" />}
             {displaySource(t.source, translate)}
           </span>

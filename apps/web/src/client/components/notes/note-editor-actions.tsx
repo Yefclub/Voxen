@@ -99,6 +99,7 @@ export function NoteEditorActions({
             className="px-2.5"
             size="sm"
             variant={dirty ? 'primary' : 'outline'}
+            data-note-recovery={saveFailed || undefined}
             onClick={onSave}
             disabled={!dirty || saving || conflict}
           >

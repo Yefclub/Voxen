@@ -15,7 +15,7 @@ Operate and Read extension of the established document reader, graph evidence an
 ## Direction contract
 
 THESIS: Turn an explicit organization request into source-backed relationships without turning the document into a processing dashboard.
-OWN-WORLD: Inherit cool-white/ink Light/Dark, indigo actions, Bricolage headings, Inter prose, continuous rows and thin rules; use shared Astryx-backed controls.
+OWN-WORLD: Inherit cool-white/ink Light/Dark, blue actions, Bricolage headings, Inter prose, continuous rows and thin rules; use shared Astryx-backed controls.
 STORY: Choose manual or new-capture organization with clear model/cost disclosure, read compact announced progress, inspect its history and distinguish captured, corrected and published evidence. Cancellation preserves valid completed work.
 FIRST VIEWPORT: Preserve the document title, summary and original. Place organization beside the existing graph section with one trailing action; history and usage expand below the progress line. AI preferences gain a flat section next to research, with a directly linked anchor. Mobile stacks controls without a modal.
 FORM: Extend the documentary reading column and settings hierarchy, inherited seed:386810c868ac3e64. Do not introduce new navigation, raster assets, themes or a composition round.

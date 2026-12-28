@@ -175,7 +175,7 @@ export default defineConfig({
         // justamente quando precisa aplicar uma atualização.
         navigateFallback: null,
         navigationPreload: true,
-        globPatterns: ['**/*.{js,css,ico,png,svg,woff,woff2}'],
+        globPatterns: ['**/*.{js,css,ico,png,svg,gif,webp,woff,woff2}'],
         runtimeCaching: [
           {
             urlPattern: ({ request, url }) =>
