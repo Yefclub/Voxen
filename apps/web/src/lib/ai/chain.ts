@@ -3,7 +3,7 @@ import { AiError } from './errors';
 
 export type ChainContext = { requestId: string; position: number };
 export type Attempt<T> =
-  | { ok: true; value: T; costUsd: number | null }
+  | { ok: true; value: T; costUsd: number | null; knownCostUsd?: number }
   | { ok: false; error: AiError; costUsd: number | null };
 
 /** Failed requests may be billed too. Never replace unknown usage with zero. */
@@ -46,7 +46,7 @@ export async function runChain<T>(
   chain: readonly ResolvedRole[],
   signal: AbortSignal | undefined,
   attempt: (resolved: ResolvedRole, context: ChainContext) => Promise<Attempt<T>>,
-): Promise<{ value: T; costUsd: number | null; modelRef: string }> {
+): Promise<{ value: T; costUsd: number | null; modelRef: string; knownCostUsd?: number }> {
   const requestId = crypto.randomUUID();
   let costUsd: number | null = 0;
   let knownFailedUsd = 0;
@@ -56,7 +56,13 @@ export async function runChain<T>(
     const outcome = await attempt(resolved, { requestId, position: index + 1 });
     costUsd = addCost(costUsd, outcome.costUsd);
     if (outcome.ok) {
-      return { value: outcome.value, costUsd, modelRef: `${resolved.provider}:${resolved.model}` };
+      const subtotal = knownFailedUsd + (outcome.costUsd ?? outcome.knownCostUsd ?? 0);
+      return {
+        value: outcome.value,
+        costUsd,
+        ...(costUsd === null && { knownCostUsd: Math.round(subtotal * 1e8) / 1e8 }),
+        modelRef: `${resolved.provider}:${resolved.model}`,
+      };
     }
     knownFailedUsd += outcome.costUsd ?? outcome.error.knownCostUsd ?? 0;
     lastError = outcome.error;

@@ -239,5 +239,6 @@ test.each([[false], [true]])('missing OpenRouter usage stays unknown (retry %s)'
   });
   expect(requests).toHaveLength(retry ? 2 : 1);
   expect(result.costUsd).toBeNull();
+  expect(result.knownCostUsd).toBe(retry ? 0.000245 : 0);
   expect(result.usage).toEqual({ inputTokens: undefined, outputTokens: undefined });
 });

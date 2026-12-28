@@ -130,6 +130,8 @@ export interface GenerateStructuredResult<T> {
   usage: TokenUsage;
   /** Summed over every attempt of every entry tried; null when unknown. */
   costUsd: number | null;
+  /** Known charges only, for retry accounting when the total is unavailable. */
+  knownCostUsd?: number;
 }
 
 export interface AudioChunk {
@@ -341,6 +343,7 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
           ok: true,
           value: { output: output as T, usage: totals },
           costUsd: spent(),
+          knownCostUsd: usage.costUsd ?? 0,
         };
       } catch (error) {
         if (NoObjectGeneratedError.isInstance(error) || NoOutputGeneratedError.isInstance(error)) {
@@ -378,10 +381,10 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
     );
     // The effort of the role asked for, even when it borrows another role's chain.
     const effort = reasoning[input.role];
-    const { value, costUsd, modelRef } = await runChain(chain, budget, (resolved, context) =>
+    const { value, ...accounting } = await runChain(chain, budget, (resolved, context) =>
       generateWithEntry(resolved, input, effort, context, withTimeout(budget, entryMs)),
     );
-    return { output: value.output, modelRef, usage: value.usage, costUsd };
+    return { ...value, ...accounting };
   }
 
   function transcribeChunk(

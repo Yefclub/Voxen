@@ -75,7 +75,7 @@ export async function interpretStep(
     });
     // A later section may fail: completed interpretation calls are paid again
     // on retry, unlike STT/vision results that are retained in the artifact.
-    billCapture(ctx, result.costUsd, 'attempt');
+    billCapture(ctx, result.costUsd, 'attempt', result.knownCostUsd);
     await ensureLease(job, ctx.controller);
     budget.throwIfAborted();
     return {

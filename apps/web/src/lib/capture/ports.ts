@@ -37,7 +37,7 @@ export interface CaptureAi {
     schema: z.ZodType<T>;
     maxOutputTokens: number;
     signal: AbortSignal;
-  }): Promise<{ output: T; modelRef: string; costUsd: number | null }>;
+  }): Promise<{ output: T; modelRef: string; costUsd: number | null; knownCostUsd?: number }>;
   transcribeAudio(input: {
     userId: string;
     jobId?: string;
