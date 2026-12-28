@@ -8,7 +8,7 @@ import type { WorkerAudio } from './worker-client';
 /** Below this many chars, captions/description/page text is not usable text. */
 export const MIN_USABLE_TEXT = 200;
 
-export function usableText(artifact: CaptureArtifact): string {
+export function usableText(artifact: Pick<CaptureArtifact, 'text' | 'segments'>): string {
   if (artifact.segments.length > 0) return artifact.segments.map((s) => s.text).join(' ');
   return artifact.text ?? '';
 }

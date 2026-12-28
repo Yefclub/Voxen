@@ -12,6 +12,8 @@
   "pnpm": {
     "overrides": {
       "esbuild": "0.28.1",
+      "es-toolkit": "1.53.1",
+      "hast-util-raw": "9.2.2",
       "vitest": "^4.1.0",
       "@smithy/types": "4.15.0",
       "@smithy/core": "3.25.1",

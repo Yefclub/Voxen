@@ -61,6 +61,10 @@ class CaptureError(Exception):
         return 503 if self.retryable else 422
 
 
+class RangeRejectedError(CaptureError):
+    """A rejected media range may be recoverable using a progressive stream."""
+
+
 def error(code: str, *, retryable: bool | None = None) -> CaptureError:
     if retryable is None:
         retryable = code in (RATE_LIMITED, TIMEOUT)
@@ -158,11 +162,16 @@ def classify_message(text: str) -> CaptureError:
 def classify_ytdlp_stderr(stderr: str) -> CaptureError:
     """yt-dlp prints WARNING lines (e.g. a 403 on one fragment retry) before
     the final ERROR line; classify the ERROR lines first."""
+    # yt-dlp's fatal download retry clears the progress line inside the error
+    # prefix. Keep that message together without joining unrelated progress.
+    stderr = re.sub(r"(?m)^ERROR: \r(?=\[download\] Got error:)", "ERROR: ", stderr)
     errors_only = "\n".join(line for line in stderr.splitlines() if line.startswith("ERROR:"))
     if errors_only:
         classified = classify_message(errors_only)
         if classified.code != UNKNOWN:
             return classified
+        if re.search(r"\bHTTP Error 416\b", errors_only.splitlines()[-1], re.IGNORECASE):
+            return RangeRejectedError(UNSUPPORTED)
     return classify_message(stderr)
 
 

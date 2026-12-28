@@ -1,7 +1,7 @@
 // Complete bounded text windows shared by capture and external research.
 import { CaptureError } from './capture/errors';
 
-const SINGLE_TEXT_LIMIT = 60_000;
+export const SINGLE_TEXT_LIMIT = 60_000;
 export const SECTION_LIMIT = 48_000;
 const MAX_SECTIONS = 24;
 

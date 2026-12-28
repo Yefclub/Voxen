@@ -1,5 +1,6 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
+import { ToolLoopAgent } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { db } from '../src/lib/db';
 import { setUserSetting } from '../src/lib/settings';
@@ -128,6 +129,122 @@ suite('assistant execution through the real AI SDK loop', () => {
     expect((await getConversation(userId)).messages.at(-1)?.text).toBe('Saved your note.');
     expect((await getConversation(userId)).messages.at(-1)?.details.actions).toHaveLength(1);
   });
+
+  test('rejects a finished stream with no answer', async () => {
+    const run = await send();
+    const model = new MockLanguageModelV4({
+      doStream: async () => ({
+        stream: new ReadableStream({
+          start(c) {
+            c.enqueue({ type: 'stream-start', warnings: [] });
+            c.enqueue({ type: 'finish', finishReason: { unified: 'stop', raw: undefined }, usage });
+            c.close();
+          },
+        }),
+      }),
+    });
+    await executeAssistantRun(run.id, { model: () => model, intent });
+    expect(await db.assistantRun.findUniqueOrThrow({ where: { id: run.id } })).toMatchObject({
+      status: 'FAILED',
+      errorCode: 'MODEL_FAILED',
+    });
+    expect(await db.assistantEvent.count({ where: { runId: run.id, kind: 'done' } })).toBe(0);
+  });
+
+  test.each([
+    ['timeout', false],
+    ['timeout', true],
+    ['interrupted', true],
+  ] as const)(
+    '%s permits fallback only before output (partial %s)',
+    async (termination, partial) => {
+      const run = await send();
+      await setUserSetting(
+        userId,
+        'ai_model_chains',
+        JSON.stringify({
+          standard: [
+            { provider: 'anthropic', model: 'claude-haiku-5-5' },
+            { provider: 'anthropic', model: 'claude-sonnet-5-5' },
+          ],
+        }),
+      );
+      const stalled = new MockLanguageModelV4({
+        doStream: async () => ({
+          stream: new ReadableStream({
+            start(c) {
+              c.enqueue({ type: 'stream-start', warnings: [] });
+              if (!partial) return;
+              c.enqueue({ type: 'text-start', id: 'p' });
+              c.enqueue({ type: 'text-delta', id: 'p', delta: 'Incomplete answer.' });
+              if (termination === 'interrupted') {
+                // Gemini may close a truncated stream without an abort event.
+                c.enqueue({ type: 'text-end', id: 'p' });
+                c.enqueue({
+                  type: 'finish',
+                  finishReason: { unified: 'interrupted', raw: undefined },
+                  usage,
+                });
+                c.close();
+              }
+            },
+          }),
+        }),
+      });
+      const fallback = new MockLanguageModelV4({
+        doStream: async () => ({
+          stream: new ReadableStream({
+            start(c) {
+              c.enqueue({ type: 'stream-start', warnings: [] });
+              c.enqueue({ type: 'text-start', id: 's' });
+              c.enqueue({ type: 'text-delta', id: 's', delta: 'Fallback answer.' });
+              c.enqueue({ type: 'text-end', id: 's' });
+              c.enqueue({
+                type: 'finish',
+                finishReason: { unified: 'stop', raw: undefined },
+                usage,
+              });
+              c.close();
+            },
+          }),
+        }),
+      });
+      // Shorten the real SDK deadline without advancing Prisma lease timers.
+      const stream = ToolLoopAgent.prototype.stream;
+      const call = spyOn(ToolLoopAgent.prototype, 'stream').mockImplementationOnce(function (
+        this: ToolLoopAgent,
+        options,
+      ) {
+        if (termination === 'interrupted') return stream.call(this, options);
+        return stream.call(this, { ...options, timeout: { stepMs: 250 } });
+      });
+      try {
+        await executeAssistantRun(run.id, {
+          model: (entry) => (entry.model === 'claude-haiku-5-5' ? stalled : fallback),
+          intent,
+        });
+        expect(call.mock.calls[0]?.[0].timeout).toMatchObject({ stepMs: 60_000 });
+      } finally {
+        call.mockRestore();
+      }
+      expect(stalled.doStreamCalls).toHaveLength(1);
+      expect(fallback.doStreamCalls).toHaveLength(partial ? 0 : 1);
+      expect(await db.assistantRun.findUniqueOrThrow({ where: { id: run.id } })).toMatchObject({
+        status: partial ? 'FAILED' : 'DONE',
+        model: partial ? 'anthropic:claude-haiku-5-5' : 'anthropic:claude-sonnet-5-5',
+        errorCode: partial ? 'INTERRUPTED' : null,
+      });
+      const state = await getConversation(userId);
+      expect(state.activeRun).toBeNull();
+      expect(state.messages.at(-1)?.text).toBe(partial ? 'Incomplete answer.' : 'Fallback answer.');
+      if (partial) {
+        expect(state.messages.at(-1)?.details.error).toBe('INTERRUPTED');
+        expect(
+          await db.assistantEvent.count({ where: { userId, runId: run.id, kind: 'done' } }),
+        ).toBe(0);
+      }
+    },
+  );
 
   test('all turns offer addition tools but stale tools cannot run after rewind', async () => {
     const run = await send();

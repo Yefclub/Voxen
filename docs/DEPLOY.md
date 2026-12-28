@@ -915,3 +915,34 @@ ressalva acima.
 | "YouTube bloqueou o download" em VPS | IP de datacenter marcado pelo YouTube | Veja [Home-lab vs VPS](#home-lab-vs-vps). Opções: migrar pra home-lab ou importar conteúdo já preparado via HTTP/MCP |
 
 Pra debug profundo, leia [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) e [`docs/SECURITY.md`](SECURITY.md).
+
+## Diagnosing capture latency
+
+Each web process runs at most two captures concurrently. The database lease
+protects each job across replicas. During the first two minutes after startup,
+captures with an unavailable text provider DNS lookup wait for a configured
+host to resolve before fetching the source. This leaves the rest of the web
+service available. A transient capture failure allows one automatic retry after
+at least 30 seconds. Existing user chains are preserved.
+
+Processing from the first claim to the start of publication is limited to
+60 minutes across automatic retries, including backoff and lease recovery.
+After extraction identifies a single-section source without audio or video,
+the same clock is limited to five minutes. Initial queue time is excluded.
+Manual retry starts a new clock. To recover missing image descriptions, use
+the existing Reprocess action on a document with a source link.
+
+The structured generation budget is 60 seconds per text model, 120 seconds
+across fallbacks, and 20/40 seconds respectively for image descriptions.
+Schema retries share the model deadline. These limits apply per structured
+request. Downloads, speech transcription, long-source sections, and automatic
+organization are separate operations. Assistant streams allow 60 seconds per step.
+
+Use the web log event `ai-attempt-finished` to compare provider, model, role,
+operation, duration_ms, outcome, category and http_status when available.
+Group by request_id for a model chain and by job_id for a capture. Chain
+positions and validation attempts start at one, audio chunk indices at zero.
+Assistant timing covers the stream including tool execution. The diagnostics
+exclude prompts, source and response content, and provider keys.
+`capture-waiting-for-dns` indicates an early startup DNS failure. Check resolver
+availability and the host network if this persists across restarts.

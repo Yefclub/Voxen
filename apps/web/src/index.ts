@@ -401,7 +401,7 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 // Link capture (spec 220): durable CAPTURE_* jobs drained in the web process,
-// one at a time, woken by Redis `jobs:new` and a periodic sweep that also
+// in two slots, woken by Redis `jobs:new` and a periodic sweep that also
 // reclaims expired leases and backoff-delayed retries. Runs in production and
 // local development (Compose forces NODE_ENV=development); never under tests.
 if (process.env.NODE_ENV !== 'test') {

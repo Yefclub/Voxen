@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -51,6 +51,226 @@ describeIfDb('capture runner', () => {
     await runner.runCaptureJob(job!, deps);
     return db.job.findUniqueOrThrow({ where: { id: jobId } });
   }
+
+  it('fills the idle slot on wakeup and reuses it while another capture is blocked', async () => {
+    const slow = await queue(`https://example.com/slow-${Date.now()}`);
+    const deps = makeDeps({ calls: freshCalls() });
+    const entered: string[] = [];
+    const release = new Map<string, () => void>();
+    let holding = true;
+    deps.worker.extract = async (url) => {
+      entered.push(url);
+      if (holding && entered.length <= 2) {
+        await new Promise<void>((resolve) => release.set(url, resolve));
+      }
+      return extraction({ canonicalUrl: url });
+    };
+    const waitForStarts = async (count: number) => {
+      const deadline = Date.now() + 1_500;
+      while (entered.length < count && Date.now() < deadline) await Bun.sleep(5);
+      expect(entered).toHaveLength(count);
+    };
+
+    const drains = [runner.drainCaptureJobs(deps)];
+    try {
+      await waitForStarts(1);
+      const next = await queue(`https://example.com/next-${Date.now()}`);
+      const last = await queue(`https://example.com/last-${Date.now()}`);
+      for (let i = 0; i < 5; i++) drains.push(runner.drainCaptureJobs(deps));
+      await waitForStarts(2);
+      const running = await db.job.findMany({ where: { userId, status: 'RUNNING' } });
+      expect(new Set(running.map((job) => job.workerId)).size).toBe(2);
+      expect(entered).toEqual([slow.sourceUrl, next.sourceUrl]);
+      expect((await db.job.findUniqueOrThrow({ where: { id: last.id } })).status).toBe('QUEUED');
+      release.get(next.sourceUrl)!();
+      await waitForStarts(3);
+      expect(entered[2]).toBe(last.sourceUrl);
+      expect((await db.job.findUniqueOrThrow({ where: { id: slow.id } })).status).toBe('RUNNING');
+    } finally {
+      holding = false;
+      for (const resume of release.values()) resume();
+      await Promise.all(drains);
+    }
+    expect(await db.job.count({ where: { userId, status: 'DONE', attempt: 1 } })).toBe(3);
+  });
+
+  it('shares the processing deadline across claims and resets it on manual retry', async () => {
+    const job = await queue(`https://example.com/expired-${Date.now()}`);
+    const calls = freshCalls();
+    const first = new Date(Date.now() - 61 * 60_000);
+    await runner.claimCaptureJob(job.id, 'crashed', first);
+    const failed = await claimAndRun(job.id, makeDeps({ calls }));
+    expect(failed).toMatchObject({ status: 'FAILED', attempt: 2, captureErrorCode: 'TIMEOUT' });
+    expect(calls.extract).toBe(0);
+    await db.job.update({ where: { id: job.id }, data: { status: 'QUEUED', attempt: 0 } });
+    expect((await claimAndRun(job.id, makeDeps({ calls }))).status).toBe('DONE');
+  });
+
+  it('charges automatic retries to the original five minutes for short pages', async () => {
+    const job = await queue(`https://example.com/page-expired-${Date.now()}`);
+    const calls = freshCalls();
+    await db.job.update({
+      where: { id: job.id },
+      data: { attempt: 1, startedAt: new Date(Date.now() - 6 * 60_000) },
+    });
+    const failed = await claimAndRun(job.id, makeDeps({ calls }));
+    expect(failed).toMatchObject({ status: 'FAILED', captureErrorCode: 'TIMEOUT' });
+    expect(calls.generate).toHaveLength(0);
+  });
+
+  it('applies the short deadline before storing worker images and cannot publish after a late write', async () => {
+    const storage = await import('../src/lib/storage');
+    const job = await queue(`https://example.com/slow-image-${Date.now()}`);
+    const deps = makeDeps({
+      calls: freshCalls(),
+      extract: async () =>
+        extraction({
+          images: [{ kind: 'post_media', mime: 'image/png', dataBase64: PNG_1PX }],
+        }),
+    });
+    const start = new Date();
+    const claim = await runner.claimCaptureJob(job.id, 'slow-image', start);
+    deps.now = () => new Date(start.getTime() + 5 * 60_000 - 300);
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const put = spyOn(storage, 'storagePut').mockImplementation(async () => {
+      await pending;
+      return 1;
+    });
+    try {
+      const run = runner.runCaptureJob(claim!, deps);
+      const settled = await Promise.race([run.then(() => true), Bun.sleep(1000).then(() => false)]);
+      release();
+      await run;
+      const failed = await db.job.findUniqueOrThrow({ where: { id: job.id } });
+      expect(settled).toBeTrue();
+      expect(failed).toMatchObject({
+        status: 'FAILED',
+        captureErrorCode: 'TIMEOUT',
+        transcriptId: null,
+        captureMeta: { shortSource: true },
+      });
+      expect(put).toHaveBeenCalledTimes(1);
+    } finally {
+      release();
+      put.mockRestore();
+    }
+  });
+
+  it('restores the short deadline before a reclaimed job can enter provider preparation', async () => {
+    const job = await queue(`https://example.com/reclaim-short-${Date.now()}`);
+    const deps = makeDeps({ calls: freshCalls() });
+    deps.ai.generateStructured = async () => {
+      throw new CaptureError('TIMEOUT');
+    };
+    const first = await claimAndRun(job.id, deps);
+    expect(first.status).toBe('QUEUED');
+    await db.job.update({
+      where: { id: job.id },
+      data: {
+        status: 'RUNNING',
+        startedAt: new Date(Date.now() - 6 * 60_000),
+        leaseExpiresAt: new Date(0),
+      },
+    });
+    let prepared = false;
+    deps.ai.prepareCapture = async () => {
+      prepared = true;
+      return true;
+    };
+    const failed = await claimAndRun(job.id, deps);
+    expect(failed).toMatchObject({ status: 'FAILED', captureErrorCode: 'TIMEOUT' });
+    expect(prepared).toBeFalse();
+  });
+
+  it('records known charges when the shared deadline aborts an in-flight chain', async () => {
+    const job = await queue(`https://example.com/billed-${Date.now()}`);
+    const deps = makeDeps({ calls: freshCalls() });
+    const start = new Date();
+    const claim = await runner.claimCaptureJob(job.id, 'billed', start);
+    deps.now = () => new Date(start.getTime() + 5 * 60_000 - 400);
+    let reason: string | undefined;
+    deps.ai.generateStructured = async ({ signal }) => {
+      await new Promise<void>((resolve) =>
+        signal.addEventListener('abort', () => resolve(), { once: true }),
+      );
+      reason = signal.reason.name;
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      throw Object.assign(new CaptureError('TIMEOUT'), { costUsd: 0.125 });
+    };
+    await runner.runCaptureJob(claim!, deps);
+    const failed = await db.job.findUniqueOrThrow({ where: { id: job.id } });
+    expect(failed).toMatchObject({
+      status: 'FAILED',
+      captureErrorCode: 'TIMEOUT',
+      captureMeta: { failedCostUsd: 0.125 },
+    });
+    expect(reason).toBe('TimeoutError');
+  });
+
+  it('stops a stuck preparation without retrying or publishing on a late completion', async () => {
+    const job = await queue(`https://example.com/stuck-${Date.now()}`);
+    const calls = freshCalls();
+    const deps = makeDeps({ calls });
+    const start = new Date();
+    const claim = await runner.claimCaptureJob(job.id, 'stuck', start);
+    deps.now = () => new Date(start.getTime() + 60 * 60_000 - 10);
+    let release!: (ready: boolean) => void;
+    deps.ai.prepareCapture = () =>
+      new Promise<boolean>((resolve) => {
+        release = resolve;
+      });
+    const run = runner.runCaptureJob(claim!, deps);
+    const settled = await Promise.race([run.then(() => true), Bun.sleep(750).then(() => false)]);
+    release(true);
+    await run;
+    expect(settled).toBeTrue();
+    const failed = await db.job.findUniqueOrThrow({ where: { id: job.id } });
+    expect(failed).toMatchObject({
+      status: 'FAILED',
+      attempt: 1,
+      captureErrorCode: 'TIMEOUT',
+      transcriptId: null,
+    });
+    expect(calls.extract).toBe(0);
+  });
+
+  it('does not give short source deadlines to media or long documents', async () => {
+    for (const source of [
+      extraction({ hasAudio: true, textKind: 'captions' }),
+      extraction({ text: 'a'.repeat(62_000) }),
+    ]) {
+      const job = await queue(`https://example.com/large-${Date.now()}`);
+      const deps = makeDeps({ calls: freshCalls() });
+      deps.worker.extract = async () => source;
+      const claim = await runner.claimCaptureJob(
+        job.id,
+        'media',
+        new Date(Date.now() - 6 * 60_000),
+      );
+      await runner.runCaptureJob(claim!, deps);
+      const result = await db.job.findUniqueOrThrow({ where: { id: job.id } });
+      expect(result.status).toBe('DONE');
+    }
+  });
+
+  it('ends a transient failure on the second automatic attempt', async () => {
+    const job = await queue(`https://example.com/retry-cap-${Date.now()}`);
+    const deps = makeDeps({ calls: freshCalls() });
+    deps.ai.generateStructured = async () => {
+      throw new CaptureError('TIMEOUT');
+    };
+    const first = await claimAndRun(job.id, deps);
+    expect(first.status).toBe('QUEUED');
+    const second = await runner.claimCaptureJob(job.id, 'second-claim', first.notBefore!);
+    await runner.runCaptureJob(second!, deps);
+    const failed = await db.job.findUniqueOrThrow({ where: { id: job.id } });
+    expect(failed).toMatchObject({ status: 'FAILED', attempt: 2, captureErrorCode: 'TIMEOUT' });
+  });
 
   it('captures a web page into a published document with clean tags', async () => {
     const calls = freshCalls();

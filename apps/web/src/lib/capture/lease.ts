@@ -7,7 +7,7 @@ import { CaptureError, captureErrorMessage, isCaptureErrorCode } from './errors'
 
 export const CAPTURE_LEASE_TTL_MS = 90_000;
 const HEARTBEAT_MS = 20_000;
-export const CAPTURE_MAX_ATTEMPTS = 3;
+export const CAPTURE_MAX_ATTEMPTS = 2;
 
 export type ClaimedCaptureJob = {
   id: string;
@@ -16,6 +16,7 @@ export type ClaimedCaptureJob = {
   sourceUrl: string;
   refreshTranscriptId: string | null;
   attempt: number;
+  firstClaimAt: Date;
   workerId: string;
   captureMeta: Record<string, unknown>;
 };
@@ -38,8 +39,10 @@ export async function claimCaptureJob(
 ): Promise<ClaimedCaptureJob | null> {
   let exhausted: string | null = null;
   const claimed = await db.$transaction(async (tx) => {
-    const rows = await tx.$queryRaw<Array<{ id: string; attempt: number; userId: string }>>`
-      SELECT id, attempt, "userId" FROM "Job"
+    const rows = await tx.$queryRaw<
+      Array<{ id: string; attempt: number; userId: string; startedAt: Date | null }>
+    >`
+      SELECT id, attempt, "userId", "startedAt" FROM "Job"
       WHERE id = ${jobId}
         AND type IN ('CAPTURE_LINK', 'CAPTURE_UPLOAD')
         AND (
@@ -106,6 +109,9 @@ export async function claimCaptureJob(
       sourceUrl: job.sourceUrl,
       refreshTranscriptId: job.refreshTranscriptId,
       attempt: job.attempt,
+      // With two automatic attempts the previous claim is always the first.
+      // A manual retry resets attempt to zero, even on a previously started row.
+      firstClaimAt: row.attempt === 0 ? now : (row.startedAt ?? now),
       workerId: job.workerId ?? owner,
       captureMeta: (job.captureMeta ?? {}) as Record<string, unknown>,
     };

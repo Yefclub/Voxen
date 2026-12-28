@@ -910,7 +910,9 @@ describeIfDb('MCP OAuth 2.1 authorization server', () => {
   it('rejects proof-bound access on the Bearer transport while preserving revocation and ordinary Bearer access', async () => {
     const { publicKey, privateKey } = await generateKeyPair('ES256');
     const jwk = await exportJWK(publicKey);
-    const proof = await new SignJWT({ htm: 'POST', htu: 'http://localhost/api/auth/oauth2/token' })
+    // The client signs the public endpoint, even when the proxy rewrites the request host.
+    const htu = new URL('/api/auth/oauth2/token', resolveMcpOAuthResource()).href;
+    const proof = await new SignJWT({ htm: 'POST', htu })
       .setProtectedHeader({ alg: 'ES256', typ: 'dpop+jwt', jwk })
       .setIssuedAt()
       .setJti(crypto.randomUUID())

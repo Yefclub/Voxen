@@ -17,17 +17,24 @@ export class AiError extends Error {
   readonly provider: ChainProvider | null;
   readonly status: number | null;
   readonly retryable: boolean;
+  readonly transport?: 'dns' | 'network';
   /** Billed cost of every chain attempt behind this failure (spec 221). */
   costUsd: number | null = null;
 
   constructor(
     code: AiErrorCode,
     message: string,
-    options: { provider?: ChainProvider | null; status?: number | null; retryable?: boolean } = {},
+    options: {
+      transport?: 'dns' | 'network';
+      provider?: ChainProvider | null;
+      status?: number | null;
+      retryable?: boolean;
+    } = {},
   ) {
     super(redactSecrets(message));
     this.name = 'AiError';
     this.code = code;
+    this.transport = options.transport;
     this.provider = options.provider ?? null;
     this.status = options.status ?? null;
     this.retryable = options.retryable ?? false;

@@ -1,6 +1,6 @@
 // Maps provider and AI SDK failures to typed, secret-free AiErrors (spec 220).
 
-import { APICallError } from 'ai';
+import { APICallError, StreamProviderError } from 'ai';
 import type { ChainProvider } from './catalog';
 import type { ResolvedRole } from './client';
 import { AiError, redactSecrets } from './errors';
@@ -24,7 +24,18 @@ export function toAiError(error: unknown, resolved: Pick<ResolvedRole, 'provider
       : undefined;
   if (lastError !== undefined && lastError !== error) return toAiError(lastError, resolved);
 
-  if (APICallError.isInstance(error)) {
+  const providerError = APICallError.isInstance(error) || StreamProviderError.isInstance(error);
+  const transport = transientTransport(error);
+  if (transport && !(providerError && error.statusCode)) {
+    return new AiError('LLM_FAILED', 'Temporary provider connection failure.', {
+      provider,
+      transport,
+      retryable: true,
+    });
+  }
+
+  if (providerError) {
+    const body = APICallError.isInstance(error) ? (error.responseBody ?? '') : '';
     const status = error.statusCode ?? null;
     if (status === 401 || status === 403) {
       return new AiError('LLM_AUTH', `The provider rejected the API key (HTTP ${status}).`, {
@@ -34,7 +45,7 @@ export function toAiError(error: unknown, resolved: Pick<ResolvedRole, 'provider
     }
     // xAI answers HTTP 400 "Incorrect API key provided" and Gemini HTTP 400
     // `API_KEY_INVALID` ("API key not valid") for a rejected key.
-    if (status === 400 && isKeyRejection(provider, error.responseBody ?? '')) {
+    if (status === 400 && isKeyRejection(provider, body)) {
       return new AiError('LLM_AUTH', 'The provider rejected the API key (HTTP 400).', {
         provider,
         status,
@@ -47,7 +58,7 @@ export function toAiError(error: unknown, resolved: Pick<ResolvedRole, 'provider
       });
     }
     if (status === 429) {
-      const quota = QUOTA_PATTERN.test(redactSecrets(error.responseBody ?? '', [resolved.apiKey]));
+      const quota = QUOTA_PATTERN.test(redactSecrets(body, [resolved.apiKey]));
       return quota
         ? new AiError('LLM_QUOTA', 'The provider quota or billing limit was reached (HTTP 429).', {
             provider,
@@ -80,4 +91,25 @@ function isAbortLike(error: unknown): boolean {
   if (name === 'AbortError' || name === 'TimeoutError') return true;
   const cause = (error as { cause?: unknown }).cause;
   return cause !== undefined && cause !== error && isAbortLike(cause);
+}
+
+const NETWORK_ERRORS = new Set([
+  'ENETUNREACH',
+  'EHOSTUNREACH',
+  'ECONNRESET',
+  'ECONNREFUSED',
+  'ETIMEDOUT',
+  'UND_ERR_CONNECT_TIMEOUT',
+  'UND_ERR_SOCKET',
+]);
+
+function transientTransport(error: unknown) {
+  let cause = error;
+  for (let depth = 0; depth < 8 && cause && typeof cause === 'object'; depth++) {
+    const code = 'code' in cause ? cause.code : null;
+    if (code === 'EAI_AGAIN' || code === 'ENOTFOUND') return 'dns';
+    if (typeof code === 'string' && NETWORK_ERRORS.has(code)) return 'network';
+    cause = 'cause' in cause ? cause.cause : null;
+  }
+  return undefined;
 }

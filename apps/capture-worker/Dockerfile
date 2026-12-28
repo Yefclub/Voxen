@@ -10,7 +10,7 @@
 ARG PYTHON_IMAGE=python:3.13.18-slim-trixie@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90
 
 # ---- Egress proxy: Stripe Smokescreen (MIT) from a pinned tag --------------
-FROM golang:1.27.3-trixie@sha256:af1bfc2614ebb1dbd31af514b78740fd678850e76498762b425ecee4c5c6ea80 AS egress
+FROM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS egress
 ARG SMOKESCREEN_TAG=v0.1.0
 ARG SMOKESCREEN_COMMIT=609eb8931420453daf5893509be0b25b21bd9edb
 WORKDIR /src
@@ -19,7 +19,7 @@ RUN git clone --depth 1 --branch "${SMOKESCREEN_TAG}" https://github.com/stripe/
 # Smokescreen v0.1.0 pins dependency versions with known HIGH CVEs; raise
 # them (checked against the Go checksum database). This also lifts the go.mod
 # `go` line to 1.26 and x/sys, which those modules require.
-RUN go get golang.org/x/net@v0.62.0 golang.org/x/text@v0.43.0 \
+RUN go get golang.org/x/net@v0.64.0 golang.org/x/text@v0.44.0 \
         github.com/sirupsen/logrus@v1.10.2
 # Our main.go only wires an allowed-ports policy into the unmodified library.
 COPY apps/capture-worker/egress/main.go ./main.go
@@ -74,7 +74,7 @@ RUN uv sync --frozen --no-install-project
 # ---- Runtime ---------------------------------------------------------------
 FROM ${PYTHON_IMAGE} AS runtime
 # Refresh Debian security fixes; bump the date when a scanner reports a fix.
-ARG VOXEN_APT_SECURITY_REFRESH=2026-11-09
+ARG VOXEN_APT_SECURITY_REFRESH=2026-12-28
 RUN echo "Refreshing APT security packages: ${VOXEN_APT_SECURITY_REFRESH}" \
     && apt-get update \
     && apt-get -y upgrade \

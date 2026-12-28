@@ -1,13 +1,6 @@
-// ============================================================================
-// Provider-agnostic AI client (spec 220, fallback chains by spec 221)
-// ============================================================================
-// Resolves the user's ordered chain of models for a role, then calls each
-// entry through an explicit AI SDK provider object with a fixed base URL until
-// one answers. Never pass a plain string model id to AI SDK functions: that
-// routes through the AI gateway. Capture calls attach no tools; captured
-// content is wrapped as untrusted data. Spec 228 reuses only model resolution
-// and explicit provider construction in a separate assistant executor.
-// ============================================================================
+// Explicit providers with fixed base URLs only. A string model id routes through
+// the AI gateway. Capture uses untrusted data and no tools (specs 220 and 221).
+// The assistant reuses model resolution and provider construction (spec 228).
 
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
@@ -48,6 +41,15 @@ import {
   type ModelRoles,
   type RoleReasoning,
 } from './credentials';
+import { startAiAttempt } from './attempt';
+import {
+  addCost,
+  runChain,
+  withTimeout,
+  withinDeadline,
+  type Attempt,
+  type ChainContext,
+} from './chain';
 import { AiError, AiNotConfiguredError } from './errors';
 import { toAiError } from './error-mapping';
 import { isWavChunk, transcribeWithLocal } from './local-stt';
@@ -80,8 +82,9 @@ export const PROVIDER_BASE_URLS: Readonly<Record<AiProvider, string>> = {
   google: 'https://generativelanguage.googleapis.com/v1beta',
 };
 
-/** Per-entry time budgets: a model call 3 min, one entry's whole audio 20 min (spec 221). */
-export const MODEL_CALL_TIMEOUT_MS = 3 * 60_000;
+// One shared budget per model, including its validation retry (spec 234).
+export const MODEL_CALL_TIMEOUT_MS = 60_000;
+const VISION_CALL_TIMEOUT_MS = 20_000;
 export const STT_TIMEOUT_MS = 20 * 60_000;
 
 export interface KeyedResolvedRole {
@@ -111,6 +114,7 @@ export interface GenerateStructuredInput<T> {
   schema: ZodType<T>;
   maxOutputTokens: number;
   signal?: AbortSignal;
+  jobId?: string;
 }
 
 export interface TokenUsage {
@@ -146,6 +150,7 @@ export interface TranscribeAudioInput {
   chunks: readonly AudioChunk[];
   language?: string;
   signal?: AbortSignal;
+  jobId?: string;
 }
 
 export interface TranscribeAudioResult {
@@ -172,10 +177,6 @@ export interface AiClientDependencies {
   /** Test seam: replaces the SDK-backed transcription model. */
   transcriptionModel?: (resolved: KeyedResolvedRole) => TranscriptionModel;
 }
-
-/** One entry's outcome; `costUsd` counts even when the entry failed. */
-type Attempt<T> = { ok: true; value: T; costUsd: number | null } | AttemptFailure;
-type AttemptFailure = { ok: false; error: AiError; costUsd: number | null };
 
 const ROLE_FALLBACK: Partial<Record<AiRole, AiRole>> = { standard: 'fast', fast: 'standard' };
 
@@ -230,37 +231,6 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
     return (await resolveRoleChain(userId, role))[0]!;
   }
 
-  /**
-   * Tries each entry in order. Any failure moves to the next entry; only the
-   * caller's own abort (cancel, lease loss, step budget) stops the chain.
-   * The last entry's error is thrown when every entry fails.
-   */
-  async function runChain<T>(
-    chain: readonly ResolvedRole[],
-    signal: AbortSignal | undefined,
-    attempt: (resolved: ResolvedRole) => Promise<Attempt<T>>,
-  ): Promise<{ value: T; costUsd: number | null; modelRef: string }> {
-    let costUsd: number | null = 0;
-    let lastError: AiError | null = null;
-    for (const resolved of chain) {
-      const outcome = await attempt(resolved);
-      costUsd = addCost(costUsd, outcome.costUsd);
-      if (outcome.ok) {
-        return {
-          value: outcome.value,
-          costUsd,
-          modelRef: `${resolved.provider}:${resolved.model}`,
-        };
-      }
-      lastError = outcome.error;
-      if (signal?.aborted) break;
-    }
-    const failure = lastError ?? new AiError('LLM_FAILED', 'The model call failed.');
-    // Failed attempts are billed too; the caller adds them to the job cost.
-    failure.costUsd = costUsd;
-    throw failure;
-  }
-
   function providerLanguageModel(resolved: KeyedResolvedRole): LanguageModel {
     const { provider, model, apiKey } = resolved;
     const baseURL = PROVIDER_BASE_URLS[provider];
@@ -287,6 +257,8 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
     resolved: ResolvedRole,
     input: GenerateStructuredInput<T>,
     effort: ReasoningEffort,
+    context: ChainContext,
+    signal: AbortSignal,
   ): Promise<Attempt<{ output: T; usage: TokenUsage }>> {
     // `local` serves speech-to-text only, so it never answers a text call.
     if (resolved.provider === 'local') {
@@ -319,49 +291,72 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
     const spent = () => (usage.known ? usage.costUsd : null);
 
     for (let attempt = 1; attempt <= 2; attempt += 1) {
-      // Each entry gets its own budget; the caller's signal still wins.
-      const signal = withTimeout(input.signal, MODEL_CALL_TIMEOUT_MS);
+      if (signal.aborted)
+        return {
+          ok: false,
+          error: new AiError('TIMEOUT', 'Model deadline expired.', { provider }),
+          costUsd: spent(),
+        };
+      const finish = startAiAttempt(resolved, {
+        ...context,
+        role: input.role,
+        operation: 'structured',
+        jobId: input.jobId,
+        attempt,
+      });
       try {
-        const result = await generateText({
-          model,
-          instructions: `${input.instructions}\n\n${UNTRUSTED_CONTENT_NOTICE}`,
-          messages,
-          output: Output.object({ schema: input.schema }),
-          // Reasoning tokens count as output (and are billed as output, which
-          // `usage.outputTokens` already includes), so they get an allowance.
-          maxOutputTokens: effectiveMaxOutputTokens(
-            resolved.catalog,
-            input.maxOutputTokens,
-            effort,
-            resolved.provider,
-          ),
-          maxRetries: 1,
-          abortSignal: signal,
-          ...callOptions(provider, resolved.catalog, effort),
-        });
+        const result = await withinDeadline(signal, () =>
+          generateText({
+            model,
+            instructions: `${input.instructions}\n\n${UNTRUSTED_CONTENT_NOTICE}`,
+            messages,
+            output: Output.object({ schema: input.schema }),
+            // Reasoning tokens count as output (and are billed as output, which
+            // `usage.outputTokens` already includes), so they get an allowance.
+            maxOutputTokens: effectiveMaxOutputTokens(
+              resolved.catalog,
+              input.maxOutputTokens,
+              effort,
+              resolved.provider,
+            ),
+            maxRetries: 0,
+            abortSignal: signal,
+            ...callOptions(provider, resolved.catalog, effort),
+          }),
+        );
+        const output = result.output;
         addUsage(result.usage);
+        signal.throwIfAborted();
+        finish();
         const totals = usage.known
           ? { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens }
           : { inputTokens: undefined, outputTokens: undefined };
         return {
           ok: true,
-          value: { output: result.output as T, usage: totals },
+          value: { output: output as T, usage: totals },
           costUsd: spent(),
         };
       } catch (error) {
         if (NoObjectGeneratedError.isInstance(error) || NoOutputGeneratedError.isInstance(error)) {
           if (NoObjectGeneratedError.isInstance(error)) addUsage(error.usage);
           else usage.known = false;
+          const failure = new AiError('LLM_FAILED', 'The model output did not match the schema.', {
+            provider,
+          });
+          finish(failure, 'schema');
           if (attempt < 2) continue;
-          const failure = new AiError(
-            'LLM_FAILED',
-            'The model output did not match the schema twice.',
-            { provider },
-          );
           return { ok: false, error: failure, costUsd: spent() };
         }
-        // A rejected request reports no usage and is not billed.
-        return { ok: false, error: toAiError(error, resolved), costUsd: spent() };
+        const failure = signal.aborted
+          ? new AiError('TIMEOUT', 'Model call interrupted.', { provider })
+          : toAiError(error, resolved);
+        finish(
+          failure,
+          input.signal?.aborted && input.signal.reason?.name !== 'TimeoutError'
+            ? 'cancelled'
+            : undefined,
+        );
+        return { ok: false, error: failure, costUsd: spent() };
       }
     }
     return {
@@ -374,19 +369,19 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
   async function generateStructured<T>(
     input: GenerateStructuredInput<T>,
   ): Promise<GenerateStructuredResult<T>> {
-    const [chain, reasoning] = await Promise.all([
-      resolveRoleChain(input.userId, input.role),
-      getReasoning(input.userId),
-    ]);
+    const entryMs = input.role === 'vision' ? VISION_CALL_TIMEOUT_MS : MODEL_CALL_TIMEOUT_MS;
+    const budget = withTimeout(input.signal, 2 * entryMs);
+    const [chain, reasoning] = await withinDeadline(budget, () =>
+      Promise.all([resolveRoleChain(input.userId, input.role), getReasoning(input.userId)]),
+    );
     // The effort of the role asked for, even when it borrows another role's chain.
     const effort = reasoning[input.role];
-    const { value, costUsd, modelRef } = await runChain(chain, input.signal, (resolved) =>
-      generateWithEntry(resolved, input, effort),
+    const { value, costUsd, modelRef } = await runChain(chain, budget, (resolved, context) =>
+      generateWithEntry(resolved, input, effort, context, withTimeout(budget, entryMs)),
     );
     return { output: value.output, modelRef, usage: value.usage, costUsd };
   }
 
-  /** STT transport switch. */
   function transcribeChunk(
     resolved: ResolvedRole,
     chunk: AudioChunk,
@@ -407,6 +402,7 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
   async function transcribeWithEntry(
     resolved: ResolvedRole,
     input: TranscribeAudioInput,
+    context: ChainContext,
   ): Promise<Attempt<Omit<TranscribeAudioResult, 'costUsd' | 'model'>>> {
     const segments: TranscriptSegment[] = [];
     const texts: string[] = [];
@@ -416,13 +412,28 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
     // One budget for the whole audio of this entry; the caller's signal still wins.
     const signal = withTimeout(input.signal, STT_TIMEOUT_MS);
     const ordered = [...input.chunks].sort((a, b) => a.startSec - b.startSec);
-    for (const chunk of ordered) {
+    for (const [index, chunk] of ordered.entries()) {
+      const finish = startAiAttempt(resolved, {
+        ...context,
+        role: 'stt',
+        operation: 'speech',
+        jobId: input.jobId,
+        attempt: 1,
+        chunk: index,
+      });
       let piece: ChunkTranscript;
       try {
-        piece = await transcribeChunk(resolved, chunk, input.language, signal);
+        piece = await withinDeadline(
+          signal,
+          () => transcribeChunk(resolved, chunk, input.language, signal),
+          { provider: resolved.provider, caller: input.signal },
+        );
+        finish();
       } catch (error) {
         // Chunks already transcribed by this entry were billed.
-        return { ok: false, error: toAiError(error, resolved), costUsd };
+        const failure = toAiError(error, resolved);
+        finish(failure);
+        return { ok: false, error: failure, costUsd };
       }
       const text = piece.text.trim();
       if (text) texts.push(text);
@@ -450,8 +461,8 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
       (entry) => wav || entry.provider !== 'local',
     );
     if (chain.length === 0) throw new AiNotConfiguredError('STT_NOT_CONFIGURED');
-    const { value, costUsd, modelRef } = await runChain(chain, input.signal, (resolved) =>
-      transcribeWithEntry(resolved, input),
+    const { value, costUsd, modelRef } = await runChain(chain, input.signal, (resolved, context) =>
+      transcribeWithEntry(resolved, input, context),
     );
     return { ...value, model: modelRef, costUsd };
   }
@@ -486,13 +497,3 @@ export const providerLanguageModel = defaultClient.providerLanguageModel;
 export const generateStructured = defaultClient.generateStructured;
 export const transcribeAudio = defaultClient.transcribeAudio;
 export const sttPrefersWav = defaultClient.sttPrefersWav;
-
-/** Null-propagating USD sum: an unknown attempt makes the total unknown. */
-function addCost(total: number | null, next: number | null): number | null {
-  return total === null || next === null ? null : Math.round((total + next) * 1e8) / 1e8;
-}
-
-function withTimeout(signal: AbortSignal | undefined, timeoutMs: number): AbortSignal {
-  const timeout = AbortSignal.timeout(timeoutMs);
-  return signal ? AbortSignal.any([signal, timeout]) : timeout;
-}

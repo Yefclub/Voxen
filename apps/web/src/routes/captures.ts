@@ -175,7 +175,7 @@ captureRoutes.post('/:id/retry', async (c) => {
     // The stored upload was removed by the retention sweep; it must be sent again.
     return c.json(errorBody('UNSUPPORTED', await locale(), { reason: 'upload_expired' }), 409);
   }
-  const { artifactPurged: _purged, ...freshMeta } = meta;
+  const { artifactPurged: _purged, shortSource: _shortSource, ...freshMeta } = meta;
   try {
     await db.job.updateMany({
       where: { id, userId, status: { in: ['FAILED', 'CANCELLED'] } },

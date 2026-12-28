@@ -78,10 +78,10 @@ ENV VOXEN_BUILT_AT=${VOXEN_BUILT_AT:-}
 # Pin the Node.js binary used by the Prisma CLI.
 COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
 
-# `apk upgrade` aplica patches de segurança da base alpine (ex: CVE-2026-45447
-# em libcrypto3) sem depender de bump da imagem oven/bun.
+# Keep the runtime patched even when the Bun base is unchanged. The BusyBox
+# security floor also invalidates old cached upgrade layers on CI runners.
 RUN apk upgrade --no-cache && \
-    apk add --no-cache wget && \
+    apk add --no-cache 'busybox>=1.37.0-r35' wget && \
     addgroup -S voxen && adduser -S -G voxen -u 1001 voxen && \
     mkdir -p /data/storage && \
     chown -R voxen:voxen /data/storage

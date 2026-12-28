@@ -13,13 +13,17 @@ import contextlib
 import json
 import logging
 import os
+import shutil
+from time import monotonic
 from typing import Any
 
 from . import captions, comments, config, http, images, proc
 from .errors import (
+    TIMEOUT,
     TOO_LARGE,
     UNSUPPORTED,
     CaptureError,
+    RangeRejectedError,
     classify_exception,
     classify_ytdlp_stderr,
     error,
@@ -284,11 +288,31 @@ AUDIO_FORMAT = "ba[format_id!=audio]/wa[format_id!=audio]/b/w/ba/wa"
 AUDIO_SORT = "+size,+br,+res"
 
 
+async def _download(extra: list[str], url: str, tmp_dir: str, timeout: float) -> None:
+    """On HTTP 416, try a fresh, non-fragmented file within the original budget."""
+    out_dir = extra[extra.index("--paths") + 1]
+    os.mkdir(out_dir)
+    deadline = monotonic() + timeout
+    try:
+        await _run(extra, url, tmp_dir, timeout)
+    except RangeRejectedError:
+        # --no-part can leave a partial file under its final name. Discard only
+        # this request's download directory before attempting another format.
+        shutil.rmtree(out_dir)
+        os.mkdir(out_dir)
+        index = extra.index("--format") + 1
+        extra[index] = f"({extra[index]})[protocol=https]"
+        extra.extend(["--no-continue", "--retries", "0", "--extractor-retries", "0"])
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            raise error(TIMEOUT) from None
+        await _run(extra, url, tmp_dir, remaining)
+
+
 async def download_audio(url: str, tmp_dir: str) -> str:
     """Best audio only; falls back to muxed files for sites without audio-only."""
     out_dir = os.path.join(tmp_dir, "dl")
-    os.makedirs(out_dir, exist_ok=True)
-    await _run(
+    await _download(
         [
             # Smallest usable stream: speech-to-text needs little bitrate, and a
             # muxed HD fallback could otherwise fill the tmpfs.
@@ -324,8 +348,7 @@ async def download_audio(url: str, tmp_dir: str) -> str:
 async def download_video(url: str, tmp_dir: str) -> str:
     """A small video stream (no audio needed) for keyframes."""
     out_dir = os.path.join(tmp_dir, "dl")
-    os.makedirs(out_dir, exist_ok=True)
-    await _run(video_args(out_dir), url, tmp_dir, config.FRAMES_TIMEOUT_SEC)
+    await _download(video_args(out_dir), url, tmp_dir, config.FRAMES_TIMEOUT_SEC)
     files = [f for f in os.listdir(out_dir) if f.startswith("video.")]
     if not files:
         # yt-dlp exits 0 when a match filter rejects the video.

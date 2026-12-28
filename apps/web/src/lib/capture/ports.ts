@@ -19,6 +19,8 @@ export type UntrustedPart = { text: string } | { image: Uint8Array; mime: string
 
 /** The subset of the AI client (lib/ai) the runner depends on. */
 export interface CaptureAi {
+  /** Only the consumer may wait for startup DNS, under an active job lease. */
+  prepareCapture?(userId: string, signal: AbortSignal): Promise<boolean>;
   isRoleConfigured(userId: string, role: AiRole): Promise<boolean>;
   /** Usable entries in the role's fallback chain; 0 when not configured. */
   chainLength(userId: string, role: AiRole): Promise<number>;
@@ -29,6 +31,7 @@ export interface CaptureAi {
   sttAudioFormat(userId: string): Promise<AudioFormat>;
   generateStructured<T>(input: {
     userId: string;
+    jobId?: string;
     role: Exclude<AiRole, 'stt'>;
     instructions: string;
     untrusted: UntrustedPart[];
@@ -38,6 +41,7 @@ export interface CaptureAi {
   }): Promise<{ output: T; modelRef: string; costUsd: number | null }>;
   transcribeAudio(input: {
     userId: string;
+    jobId?: string;
     chunks: Array<{ data: Uint8Array; mime: string; startSec: number }>;
     language?: string;
     signal: AbortSignal;
