@@ -13,6 +13,8 @@ import { randomUUID } from 'node:crypto';
 
 import type { Prisma } from '../../../prisma-generated/client';
 import { db } from '../db';
+import { withinDeadline } from '../ai/chain';
+import { SINGLE_TEXT_LIMIT } from '../source-sections';
 import { scheduleResearchAfterCapture } from '../research/schedule';
 import { scheduleOrganizationAfterCapture } from '../organization/schedule';
 import { publishJobEvent } from '../job-events';
@@ -47,6 +49,8 @@ export type { ClaimedCaptureJob } from './lease';
 export { captureArtifactKey, purgeStaleCaptureArtifacts } from './artifact';
 export { normalizeInterpretation } from './interpret';
 
+const CAPTURE_TIMEOUT_MS = 60 * 60_000;
+const SHORT_CAPTURE_TIMEOUT_MS = 5 * 60_000;
 const EXTRACT_TIMEOUT_MS = 15 * 60_000;
 
 // ---------------------------------------------------------------------------
@@ -107,12 +111,13 @@ async function extractStep(
   return { artifact, audioFromFile };
 }
 
-async function executeCapture(
+async function prepareCapture(
   job: ClaimedCaptureJob,
   deps: CaptureDeps,
   controller: AbortController,
   cost: CaptureCost,
-): Promise<RunOutcome> {
+  setDeadline: (budgetMs: number) => void,
+) {
   const ctx: StepContext = {
     job,
     deps,
@@ -135,6 +140,12 @@ async function executeCapture(
   // 1. Extract → 2. speech → 3. keyframes → 4. vision.
   const extracted = await extractStep(ctx, sttFormat);
   let artifact = extracted.artifact;
+  if (
+    !artifact.hasAudio &&
+    !artifact.hasVideo &&
+    usableText(artifact).trim().length <= SINGLE_TEXT_LIMIT
+  )
+    setDeadline(SHORT_CAPTURE_TIMEOUT_MS);
   artifact = await speechStep(ctx, artifact, extracted.audioFromFile, sttFormat);
   artifact = await framesStep(ctx, artifact);
   artifact = await visionStep(ctx, artifact);
@@ -149,7 +160,15 @@ async function executeCapture(
   const { interpretation, modelRef } = await interpretStep(ctx, artifact);
   await ensureLease(job, controller);
   await progress(job, 'publishing', 90);
-  const total = ctx.cost.usd;
+  return { artifact, interpretation, modelRef, warnings: [...ctx.warnings] };
+}
+
+/** Once publication begins, let the fenced transaction finish atomically. */
+async function publishPrepared(
+  job: ClaimedCaptureJob,
+  { artifact, interpretation, modelRef, warnings }: Awaited<ReturnType<typeof prepareCapture>>,
+  total: number,
+): Promise<RunOutcome> {
   const published = await publishCapturedDocument({
     jobId: job.id,
     userId: job.userId,
@@ -161,7 +180,6 @@ async function executeCapture(
     model: modelRef,
     costUsd: Math.round(total * 1e6) / 1e6,
   });
-  const warnings = [...ctx.warnings];
   return {
     status: warnings.length > 0 ? 'COMPLETED_WITH_WARNINGS' : 'DONE',
     transcriptId: published.transcriptId,
@@ -236,8 +254,24 @@ export async function runCaptureJob(job: ClaimedCaptureJob, deps: CaptureDeps): 
   const now = deps.now ?? (() => new Date());
   const carried = carriedFailedCost(job);
   const cost: CaptureCost = { usd: carried, failedUsd: carried };
+  const expired = new CaptureError('TIMEOUT', 'Capture processing deadline', { retryable: false });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function setDeadline(budgetMs: number) {
+    controller.signal.throwIfAborted();
+    clearTimeout(timer);
+    const remaining = job.firstClaimAt.getTime() + budgetMs - now().getTime();
+    if (remaining <= 0) throw expired;
+    timer = setTimeout(() => controller.abort(expired), Math.min(remaining, budgetMs));
+    timer.unref?.();
+  }
   try {
-    const outcome = await executeCapture(job, deps, controller, cost);
+    setDeadline(CAPTURE_TIMEOUT_MS);
+    const prepared = await withinDeadline(controller.signal, () =>
+      prepareCapture(job, deps, controller, cost, setDeadline),
+    );
+    clearTimeout(timer);
+    controller.signal.throwIfAborted();
+    const outcome = await publishPrepared(job, prepared, cost.usd);
     const finishedAt = now();
     const updated = await db.job.updateMany({
       where: fence(job),
@@ -271,9 +305,11 @@ export async function runCaptureJob(job: ClaimedCaptureJob, deps: CaptureDeps): 
     if (error instanceof LeaseLostError || controller.signal.reason instanceof LeaseLostError)
       return;
     const mapped =
-      error instanceof CaptureError
-        ? error
-        : new CaptureError('UNKNOWN', error instanceof Error ? error.name : 'unknown');
+      controller.signal.reason === expired
+        ? expired
+        : error instanceof CaptureError
+          ? error
+          : new CaptureError('UNKNOWN', error instanceof Error ? error.name : 'unknown');
     if (mapped.code === 'UNKNOWN') {
       console.error('[capture] unexpected failure', {
         jobId: job.id,
@@ -282,6 +318,7 @@ export async function runCaptureJob(job: ClaimedCaptureJob, deps: CaptureDeps): 
     }
     await finishFailure(job, mapped, now(), cost.failedUsd).catch(() => {});
   } finally {
+    clearTimeout(timer);
     stopHeartbeat();
   }
 }

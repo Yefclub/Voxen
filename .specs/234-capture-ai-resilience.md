@@ -25,6 +25,12 @@ remain in effect.
   job is still running. Overlapping wakeups shall respect the same bound.
 - When a capture retries automatically, it shall use at most two total job
   attempts and preserve reusable intermediate work.
+- From the first claim until publication begins, capture processing shall have
+  one 60-minute upper bound including automatic retries and recovery of an
+  expired lease. Once extraction identifies a short, single-section source
+  without audio or video, the limit shall narrow to five minutes from that
+  same claim. Time spent waiting for the initial claim is excluded. A manual
+  retry starts a new budget. Exhaustion shall be terminal for automatic retries.
 
 ### State-driven
 
@@ -54,6 +60,8 @@ remain in effect.
 
 ## Acceptance criteria
 
+- [x] A recovered or requeued capture cannot reset its deadline. Media and
+      long documents retain the full window. A manual retry starts afresh.
 - [x] Two simultaneous captures, a new arrival during a slow capture, repeated
       wakeups, and a third queued job demonstrate bounded work and progress.
 - [x] Expiry, schema retry, cancellation, provider fallback and cost tests

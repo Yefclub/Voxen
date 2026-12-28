@@ -925,6 +925,13 @@ host to resolve before fetching the source. This leaves the rest of the web
 service available. A transient capture failure allows one automatic retry after
 at least 30 seconds. Existing user chains are preserved.
 
+Processing from the first claim to the start of publication is limited to
+60 minutes across automatic retries, including backoff and lease recovery.
+After extraction identifies a single-section source without audio or video,
+the same clock is limited to five minutes. Initial queue time is excluded.
+Manual retry starts a new clock. To recover missing image descriptions, use
+the existing Reprocess action on a document with a source link.
+
 The structured generation budget is 60 seconds per text model, 120 seconds
 across fallbacks, and 20/40 seconds respectively for image descriptions.
 Schema retries share the model deadline. These limits apply per structured
