@@ -504,9 +504,10 @@ test.describe('continuous assistant workspace', () => {
   test('keeps the phone composer above an emulated keyboard and Enter adds a line', async ({
     browser,
     page,
+    baseURL,
   }) => {
     const context = await browser.newContext({
-      baseURL: 'http://127.0.0.1:5174',
+      baseURL,
       viewport: { width: 390, height: 844 },
       isMobile: true,
       hasTouch: true,

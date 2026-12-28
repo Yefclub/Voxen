@@ -1,6 +1,14 @@
 import { useViewportMetrics } from './lib/use-viewport-metrics';
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { lazy, Suspense, useEffect, type ReactNode } from 'react';
+import {
+  createBrowserRouter,
+  RouterProvider,
+  Routes,
+  Route,
+  Navigate,
+  useLocation,
+  useRouteError,
+} from 'react-router-dom';
+import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react';
 import { Toaster } from './components/ui/sonner';
 import { Spinner } from './components/ui/spinner';
 import { AppLayout } from './components/layout/app-layout';
@@ -9,6 +17,7 @@ import { AuthLayout } from './components/layout/auth-layout';
 import { I18nProvider, useI18n } from './lib/i18n';
 import { ThemeProvider } from './lib/theme-provider';
 import { useMe } from './lib/hooks';
+import { SignOutGuardContext, type SignOutGuard } from './lib/use-sign-out';
 import { PwaInstallPrompt, shouldOfferInstall } from './components/pwa-install-prompt';
 import { MobilePortraitBoundary } from './components/mobile-portrait-boundary';
 import { LinkProvider } from '@astryxdesign/core/Link';
@@ -85,21 +94,39 @@ const NovidadesPage = lazy(() =>
   import('./pages/novidades').then(({ NovidadesPage }) => ({ default: NovidadesPage })),
 );
 
+// A data router supplies useBlocker to editors while keeping the existing route
+// tree, including its lazy boundaries and relative redirects, in one place.
+const router = createBrowserRouter([
+  { path: '*', Component: WorkspaceRouter, ErrorBoundary: PropagateRouteError },
+]);
+
+function PropagateRouteError(): never {
+  // Preserve the localized, reloadable ErrorBoundary above App.
+  throw useRouteError();
+}
+
+function WorkspaceRouter(): React.ReactElement {
+  return (
+    <LinkProvider component={WorkspaceLink}>
+      <MobilePortraitBoundary>
+        <Toaster />
+        <PwaInstallGate />
+        <AppRoutes />
+      </MobilePortraitBoundary>
+    </LinkProvider>
+  );
+}
+
 export function App(): React.ReactElement {
   useViewportMetrics();
+  const signOutGuard = useRef<SignOutGuard | null>(null);
   return (
     <I18nProvider>
       <ThemeProvider>
         <I18nRuntimeSync />
-        <BrowserRouter>
-          <LinkProvider component={WorkspaceLink}>
-            <MobilePortraitBoundary>
-              <Toaster />
-              <PwaInstallGate />
-              <AppRoutes />
-            </MobilePortraitBoundary>
-          </LinkProvider>
-        </BrowserRouter>
+        <SignOutGuardContext.Provider value={signOutGuard}>
+          <RouterProvider router={router} />
+        </SignOutGuardContext.Provider>
       </ThemeProvider>
     </I18nProvider>
   );

@@ -23,10 +23,11 @@ export function createGraph3DNodeRenderer(
   model: SigmaGraphModel,
   palette: GraphPalette,
   coarsePointer: boolean,
+  selectedId?: string | null,
 ): NodeRenderer {
   // Small scenes keep the existing touchable markers, but their labels must
   // follow the actual extent instead of inheriting the marker's minimum scale.
-  const fontSize = (coarsePointer ? 60 : 40) * graph3DScale(model, 0.25);
+  const fontSize = Math.max(14, (coarsePointer ? 60 : 40) * graph3DScale(model, 0.25));
   const xs = [...model.positions3d.values()].map((point) => point.x);
   const centerX = (Math.min(...xs) + Math.max(...xs)) / 2;
   const extentX = Math.max(...xs) - Math.min(...xs);
@@ -75,12 +76,15 @@ export function createGraph3DNodeRenderer(
     occupied.push(box);
     if (representatives.size === 6) break;
   }
-  return (props) =>
-    createElement(
+  return (props) => {
+    // The inspector can already be open when Reagraph initializes its store.
+    // Use the same selection during that first frame and subsequent changes.
+    const selected = selectedId === undefined ? props.selected : selectedId === props.id;
+    return createElement(
       Fragment,
       null,
-      createElement(Sphere, props),
-      (props.active || props.selected || representatives.has(props.id)) && props.node.label
+      createElement(Sphere, { ...props, selected }),
+      (props.active || selected || representatives.has(props.id)) && props.node.label
         ? createElement(
             'group',
             {
@@ -97,7 +101,7 @@ export function createGraph3DNodeRenderer(
               fontUrl: '/fonts/inter-graph.woff',
               fontSize: 7,
               color: palette.label,
-              stroke: palette.labelStroke,
+              stroke: toOpaqueGraphColor(palette.labelStroke),
               opacity: props.opacity,
               ellipsis: 20,
               backgroundColor: palette.canvas,
@@ -107,6 +111,7 @@ export function createGraph3DNodeRenderer(
           )
         : null,
     );
+  };
 }
 
 export function buildVoxenTheme(baseTheme: Theme, palette: GraphPalette): Theme {

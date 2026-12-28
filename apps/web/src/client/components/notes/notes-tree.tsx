@@ -3,7 +3,7 @@ import { formatDateTime, formatRelative } from '../../lib/format';
 import { Link, useNavigate } from 'react-router-dom';
 import { ChevronRight, FileText, Folder, Trash2 } from '@/components/ui/icons';
 import { cn } from '../../lib/utils';
-import { useNotes, type NoteListItem } from '../../lib/use-notes';
+import { useNotes, withoutNoteSubtree, type NoteListItem } from '../../lib/use-notes';
 import { useI18n } from '../../lib/i18n';
 import { ConfirmDialog } from '../ui/confirm-dialog';
 
@@ -33,8 +33,14 @@ export function NotesTree({ activeId, variant = 'card' }: Props): React.ReactEle
 
   async function confirmDelete(): Promise<void> {
     if (!pendingDelete) return;
+    const removesActive =
+      activeId &&
+      notes.some((note) => note.id === activeId) &&
+      !withoutNoteSubtree(notes, pendingDelete.id).some((note) => note.id === activeId);
     const ok = await remove(pendingDelete.id);
-    if (ok && activeId === pendingDelete.id) navigate('/notas', { replace: true });
+    if (ok && removesActive) {
+      navigate('/notas', { replace: true, state: { deletedNoteId: activeId } });
+    }
   }
 
   if (loading && notes.length === 0) {

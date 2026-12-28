@@ -1,12 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { db } from '../src/lib/db';
 import { setSetting } from '../src/lib/settings';
 
-test('preserves a stale draft and restores an immutable note revision', async ({
-  page,
-}, testInfo) => {
-  test.skip(process.env.VOXEN_E2E !== '1', 'Run against an isolated Voxen test database.');
-
+async function signInNoteUser(page: Page): Promise<string> {
   const suffix = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const email = `note-e2e-${suffix}@voxen.local`;
   const password = 'safe-note-e2e-password-123';
@@ -20,6 +16,15 @@ test('preserves a stale draft and restores an immutable note revision', async ({
     data: { email, password },
   });
   expect(signin.ok()).toBeTruthy();
+  return email;
+}
+
+test('preserves a stale draft and restores an immutable note revision', async ({
+  page,
+}, testInfo) => {
+  test.skip(process.env.VOXEN_E2E !== '1', 'Run against an isolated Voxen test database.');
+
+  await signInNoteUser(page);
   const create = await page.request.post('/api/notes', {
     data: { kind: 'NOTE', title: 'Playwright revision', content: 'Original body' },
   });
@@ -85,4 +90,74 @@ test('preserves a stale draft and restores an immutable note revision', async ({
   const overflow = await dialog.evaluate((element) => element.scrollWidth - element.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
   await page.screenshot({ path: testInfo.outputPath('note-revision-mobile.png'), fullPage: true });
+});
+
+test('keeps a draft on a delayed save error when switching notes and saves before leaving', async ({
+  page,
+}) => {
+  test.skip(process.env.VOXEN_E2E !== '1', 'Run against an isolated Voxen test database.');
+  const email = await signInNoteUser(page);
+  let failFirst = (): void => {};
+  const gate = new Promise<void>((resolve) => {
+    failFirst = resolve;
+  });
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const create = async (title: string): Promise<string> => {
+      const response = await page.request.post('/api/notes', {
+        data: { kind: 'NOTE', title, content: 'Original body' },
+      });
+      expect(response.status()).toBe(201);
+      const { note } = (await response.json()) as { note: { id: string } };
+      return note.id;
+    };
+
+    const first = await create('First draft');
+    const second = await create('Next document');
+    let attempts = 0;
+    await page.route(`**/api/notes/${first}`, async (route) => {
+      if (route.request().method() === 'PATCH' && ++attempts === 1) {
+        await gate;
+        await route.fulfill({ status: 503, json: { error: 'Temporarily unavailable' } });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto(`/notas/${first}`);
+    await page.getByRole('button', { name: 'Editar', exact: true }).click();
+    const title = page.locator('[data-note-editor-toolbar] input');
+    const next = page.getByRole('link', { name: 'Next document', exact: true });
+    await title.fill('Preserved local title');
+    await next.click();
+    await expect.poll(() => attempts).toBe(1);
+    await expect(page).toHaveURL(`/notas/${first}`);
+    await expect(page.getByText('Salvando', { exact: true })).toBeVisible();
+    failFirst();
+    await expect(page.getByText('Falha ao salvar.', { exact: true })).toBeVisible();
+    await expect(title).toHaveValue('Preserved local title');
+    await expect(page).toHaveURL(`/notas/${first}`);
+    await page.getByRole('button', { name: 'Tentar novamente', exact: true }).click();
+    await expect(page.getByText('Rev. 2', { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(`/notas/${first}`);
+    expect(attempts).toBe(2);
+
+    await next.click();
+    await expect(page).toHaveURL(`/notas/${second}`);
+    await page.getByRole('button', { name: 'Editar', exact: true }).click();
+    const editor = page.locator('.cm-content[contenteditable=true]');
+    await editor.fill('Unsaved body at navigation');
+    await expect(page.getByText('Pendente', { exact: true })).toBeVisible();
+    await page.getByRole('link', { name: 'Todas as notas', exact: true }).click();
+    await expect(page).toHaveURL('/notas');
+    await expect(
+      page.getByRole('link', { name: 'Preserved local title', exact: true }),
+    ).toBeVisible();
+    const response = await page.request.get(`/api/notes/${second}`);
+    const { note } = (await response.json()) as { note: { content: string } };
+    expect(note.content).toContain('Unsaved body at navigation');
+  } finally {
+    failFirst();
+    await db.user.delete({ where: { email } });
+  }
 });

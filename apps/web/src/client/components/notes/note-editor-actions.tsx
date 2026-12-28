@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { Check, Clock, Eye, Loader2, Pencil, Save } from '@/components/ui/icons';
 import { useI18n } from '../../lib/i18n';
 import { Button } from '../ui/button';
+import { ConfirmDialog } from '../ui/confirm-dialog';
 
 interface NoteEditorActionsProps {
   revision: number;
@@ -12,6 +14,7 @@ interface NoteEditorActionsProps {
   onHistory: () => void;
   onTogglePreview: () => void;
   onSave: () => void;
+  onDiscard: () => void;
 }
 
 export function NoteEditorActions({
@@ -24,8 +27,10 @@ export function NoteEditorActions({
   onHistory,
   onTogglePreview,
   onSave,
+  onDiscard,
 }: NoteEditorActionsProps): React.ReactElement {
   const { t } = useI18n();
+  const [discardOpen, setDiscardOpen] = useState(false);
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
       <span role="status" className="inline-flex items-center text-xs font-medium tabular-nums">
@@ -73,6 +78,22 @@ export function NoteEditorActions({
             </>
           )}
         </Button>
+        {saveFailed && (
+          <>
+            <Button variant="ghost" size="sm" onClick={() => setDiscardOpen(true)}>
+              {t('notes.discard')}
+            </Button>
+            <ConfirmDialog
+              open={discardOpen}
+              onOpenChange={setDiscardOpen}
+              title={t('notes.discardTitle')}
+              description={t('notes.discardDescription')}
+              confirmLabel={t('notes.discard')}
+              variant="destructive"
+              onConfirm={onDiscard}
+            />
+          </>
+        )}
         {(!previewMode || dirty) && (
           <Button
             className="px-2.5"

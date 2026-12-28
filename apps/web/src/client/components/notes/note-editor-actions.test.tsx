@@ -16,6 +16,7 @@ function render(state: Partial<React.ComponentProps<typeof NoteEditorActions>>):
         onHistory={() => {}}
         onTogglePreview={() => {}}
         onSave={() => {}}
+        onDiscard={() => {}}
         {...state}
       />
     </I18nProvider>,
@@ -29,11 +30,13 @@ test('a clean preview keeps edit and history available without a redundant save 
   expect(view).toContain('Editar');
   expect(view).toContain('Histórico');
   expect(view).not.toContain('Salvar');
+  expect(view).not.toContain('Descartar alterações');
 });
 
 test('a failed save is still actionable when previewing a pending draft', () => {
   const retry = render({ dirty: true, saveFailed: true });
   expect(retry).toContain('Falha ao salvar.');
   expect(retry).toContain('Tentar novamente');
+  expect(retry).toContain('Descartar alterações');
   expect(render({ dirty: true, saving: true })).not.toContain('Tentar novamente');
 });

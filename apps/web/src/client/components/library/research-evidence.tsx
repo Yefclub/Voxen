@@ -23,7 +23,7 @@ export function ResearchEvidence({
           {t(sourceCount === 1 ? 'research.sourceOne' : 'research.sourceCount', {
             count: sourceCount,
           })}
-          <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+          <ChevronDown className="mr-1 h-4 w-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
         </span>
       </summary>
       <div className="space-y-5 pb-5 text-sm text-[var(--color-app-subtle)]">

@@ -1051,7 +1051,7 @@ export function BrainGraph3DCanvas({
   translate,
   onSelect,
   onOpen,
-  onFallback,
+  onFallback: switchTo2d,
   initializationTimeoutMs = GRAPH_3D_INIT_TIMEOUT_MS,
 }: {
   model: SigmaGraphModel | null;
@@ -1067,6 +1067,14 @@ export function BrainGraph3DCanvas({
   const reduceMotion = useReducedMotion();
   const containerRef = useRef<HTMLDivElement>(null);
   const graphRef = useRef<GraphCanvasRef | null>(null);
+  // The initialization timer and the first camera fit can expire together.
+  // Switching modes unmounts this canvas. Notify its parent only once.
+  const failed = useRef(false);
+  const onFallback = useCallback(() => {
+    if (failed.current) return;
+    failed.current = true;
+    switchTo2d();
+  }, [switchTo2d]);
   const cancelInitializationBudgetRef = useRef<(() => void) | null>(null);
   const primaryNodeIdsRef = useRef<string[]>([]);
   const renderedNodeIdsRef = useRef<Set<string>>(new Set());
@@ -1084,9 +1092,9 @@ export function BrainGraph3DCanvas({
   const renderNode = useMemo(
     () =>
       reagraph && model
-        ? createGraph3DNodeRenderer(reagraph, model, palette, coarsePointer)
+        ? createGraph3DNodeRenderer(reagraph, model, palette, coarsePointer, selectedId)
         : undefined,
-    [reagraph, model, palette, coarsePointer],
+    [reagraph, model, palette, coarsePointer, selectedId],
   );
   const visibleEdges = useMemo(
     () =>

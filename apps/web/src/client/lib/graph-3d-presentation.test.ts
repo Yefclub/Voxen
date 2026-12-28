@@ -48,6 +48,18 @@ describe('3D overview labels', () => {
       renderToStaticMarkup(createElement(Fragment, null, render({ ...props, selected })));
     expect(markup(false)).not.toContain(source.label);
     expect(markup(true)).toContain(source.label);
+
+    const preselected = createGraph3DNodeRenderer(
+      modules,
+      model,
+      resolveGraphPalette('dark'),
+      false,
+      source.id,
+    );
+    // Reagraph can emit unselected props before its own selection store updates.
+    expect(renderToStaticMarkup(createElement(Fragment, null, preselected(props)))).toContain(
+      source.label,
+    );
   });
   test('places an upper-boundary label below its marker without changing marker geometry', () => {
     const nodes: GraphNode[] = ['upper', 'lower'].map((id) => ({

@@ -12,6 +12,7 @@ import { NotesTree } from '../components/notes/notes-tree';
 import { Spinner } from '../components/ui/spinner';
 import { useFetch } from '../lib/hooks';
 import { useNotes } from '../lib/use-notes';
+import { useNoteExitGuard } from '../lib/use-note-exit-guard';
 import { PageHeader, PageShell } from '../components/ui/page-shell';
 import { useI18n } from '../lib/i18n';
 import { NoteHistoryDialog } from '../components/notes/note-history-dialog';
@@ -98,7 +99,7 @@ export function NotasPage(): React.ReactElement {
             >
               <NotesTree activeId={id} variant="sidebar" />
             </aside>
-            <NoteEditor key={id} noteId={id} onSaved={() => void refresh()} />
+            <NoteEditor key={id} noteId={id} onSaved={refresh} />
           </div>
         </>
       ) : (
@@ -217,12 +218,10 @@ function NoteEditor({
   }, [location, navigate, noteId]);
 
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const inFlight = useRef(false);
-  const queuedSave = useRef(false);
+  const inFlight = useRef<Promise<boolean> | null>(null);
   const editSequence = useRef(0);
   const revisionRef = useRef(1);
   const draftRef = useRef({ title: '', content: '' });
-  const saveRef = useRef<() => Promise<void>>(async () => undefined);
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
   draftRef.current = { title, content };
@@ -241,84 +240,70 @@ function NoteEditor({
     }
   }, [data?.note]);
 
-  const save = useCallback(async (): Promise<void> => {
-    // Cancela qualquer save agendado pelo debounce — o blur/save manual assume.
-    if (saveTimer.current) {
-      clearTimeout(saveTimer.current);
-      saveTimer.current = null;
-    }
-    if (!dirtyRef.current || conflict) return;
-    if (inFlight.current) {
-      queuedSave.current = true;
-      return;
-    }
-    inFlight.current = true;
-    queuedSave.current = false;
-    const savedSequence = editSequence.current;
-    const draft = draftRef.current;
-    const expectedRevision = revisionRef.current;
-    setSaving(true);
-    setSaveFailed(false);
-    try {
-      const res = await fetch(`/api/notes/${noteId}`, {
-        method: 'PATCH',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          expectedRevision,
-          title: draft.title,
-          content: draft.content,
-        }),
-      });
-      if (res.status === 409) {
-        const body = (await res.json()) as Partial<RevisionConflict>;
-        setConflict({
-          currentRevision: body.currentRevision ?? expectedRevision + 1,
-          currentChecksum: body.currentChecksum ?? '',
-        });
-        toast.error(t('notes.conflictError'));
-        return;
+  // Blur, automation, navigation and logout share one writer. A later edit
+  // must be saved against the revision returned by the previous write.
+  const save = useCallback((): Promise<boolean> => {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    if (inFlight.current) return inFlight.current;
+    if (!dirtyRef.current) return Promise.resolve(true);
+    if (conflict) return Promise.resolve(false);
+
+    const persist = async (): Promise<boolean> => {
+      setSaving(true);
+      setSaveFailed(false);
+      try {
+        while (dirtyRef.current) {
+          const savedSequence = editSequence.current;
+          const expectedRevision = revisionRef.current;
+          const res = await fetch(`/api/notes/${noteId}`, {
+            method: 'PATCH',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ expectedRevision, ...draftRef.current }),
+          });
+          if (res.status === 409) {
+            const body = (await res.json()) as Partial<RevisionConflict>;
+            setConflict({
+              currentRevision: body.currentRevision ?? expectedRevision + 1,
+              currentChecksum: body.currentChecksum ?? '',
+            });
+            toast.error(t('notes.conflictError'));
+            return false;
+          }
+          if (!res.ok) throw new Error(t('notes.saveError'));
+          const body = (await res.json()) as { note: NoteFull };
+          revisionRef.current = body.note.revision;
+          setRevision(body.note.revision);
+          if (editSequence.current === savedSequence) {
+            dirtyRef.current = false;
+            setDirty(false);
+          }
+          onSaved();
+        }
+        return true;
+      } catch {
+        setSaveFailed(true);
+        return false;
+      } finally {
+        setSaving(false);
       }
-      if (!res.ok) throw new Error(t('notes.saveError'));
-      const body = (await res.json()) as { note: NoteFull };
-      revisionRef.current = body.note.revision;
-      setRevision(body.note.revision);
-      if (editSequence.current === savedSequence) {
-        dirtyRef.current = false;
-        setDirty(false);
-      } else {
-        queuedSave.current = true;
-      }
-      onSaved();
-    } catch {
-      setSaveFailed(true);
-    } finally {
-      inFlight.current = false;
-      setSaving(false);
-      if (queuedSave.current && !conflict) {
-        queuedSave.current = false;
-        saveTimer.current = setTimeout(() => void saveRef.current(), 100);
-      }
-    }
+    };
+
+    inFlight.current = persist().finally(() => {
+      inFlight.current = null;
+    });
+    return inFlight.current;
   }, [conflict, noteId, onSaved, t]);
-  saveRef.current = save;
+
+  useNoteExitGuard({ noteId, dirty, saving, failed: saveFailed || !!conflict, save });
 
   useEffect(() => {
-    if (!dirty || saveFailed) return;
-    if (saveTimer.current) clearTimeout(saveTimer.current);
+    if (!dirty || saveFailed || saving || conflict) return;
     saveTimer.current = setTimeout(() => void save(), 1500);
     return () => {
       if (saveTimer.current) clearTimeout(saveTimer.current);
     };
-  }, [dirty, save, saveFailed]);
-
-  // Cleanup no unmount: cancela o debounce. A request já enviada pode terminar
-  // no servidor e continua protegida por expectedRevision.
-  useEffect(() => {
-    return () => {
-      if (saveTimer.current) clearTimeout(saveTimer.current);
-    };
-  }, []);
+  }, [dirty, save, saveFailed, saving, conflict]);
 
   const markEdited = useCallback((): void => {
     editSequence.current += 1;
@@ -327,14 +312,15 @@ function NoteEditor({
     setDirty(true);
   }, []);
 
-  const reloadAfterConflict = useCallback(async (): Promise<void> => {
+  const reloadCurrent = useCallback((): void => {
     dirtyRef.current = false;
     setDirty(false);
     setConflict(null);
-    await refresh();
+    setSaveFailed(false);
+    refresh();
   }, [refresh]);
 
-  if (!loading && error) {
+  if (!loading && error && !dirty) {
     return (
       <Card elevated className="flex items-center justify-center min-h-[400px]">
         <FetchError message={error} onRetry={refresh} />
@@ -360,6 +346,7 @@ function NoteEditor({
       >
         <div
           data-note-editor-toolbar
+          tabIndex={-1}
           className="flex min-w-0 flex-col gap-3 border-b border-[var(--color-app-border)] px-4 py-4 @2xl:px-7 @2xl:py-5"
         >
           {previewMode ? (
@@ -374,7 +361,9 @@ function NoteEditor({
                 setTitle(e.target.value);
                 markEdited();
               }}
-              onBlur={() => void save()}
+              onBlur={() => {
+                if (!saveFailed) void save();
+              }}
               placeholder={t('notes.untitled')}
               aria-label={t('design.noteTitle')}
               className="w-full min-w-0 flex-1 rounded-sm bg-transparent font-display text-2xl font-semibold tracking-tight @2xl:text-3xl text-[var(--color-app-fg)] placeholder:text-[var(--color-app-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)]"
@@ -390,6 +379,7 @@ function NoteEditor({
             onHistory={() => setHistoryOpen(true)}
             onTogglePreview={() => setPreviewMode((value) => !value)}
             onSave={() => void save()}
+            onDiscard={reloadCurrent}
           />
         </div>
 
@@ -405,7 +395,7 @@ function NoteEditor({
                 {t('notes.conflictDescription', { revision: conflict.currentRevision })}
               </p>
             </div>
-            <Button size="sm" variant="outline" onClick={() => void reloadAfterConflict()}>
+            <Button size="sm" variant="outline" onClick={reloadCurrent}>
               <RefreshCw className="h-3.5 w-3.5" />
               {t('notes.loadLatest')}
             </Button>
