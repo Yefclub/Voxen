@@ -1,6 +1,6 @@
 {
   "name": "voxen",
-  "version": "0.16.2-dev.1798461350",
+  "version": "0.16.2-dev.1798463378",
   "private": true,
   "description": "Voxen — a self-hosted multimodal knowledge base with agentic search",
   "engines": {
