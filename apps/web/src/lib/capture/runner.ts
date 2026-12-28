@@ -10,6 +10,7 @@
 // ============================================================================
 
 import { randomUUID } from 'node:crypto';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 
 import type { Prisma } from '../../../prisma-generated/client';
 import { db } from '../db';
@@ -68,14 +69,14 @@ type RunOutcome = {
 async function extractStep(
   ctx: StepContext,
   format: () => Promise<AudioFormat>,
-): Promise<{ artifact: CaptureArtifact; audioFromFile: WorkerAudio | null }> {
+): Promise<{ artifact: CaptureArtifact; audioFromFile: WorkerAudio | null; reused: boolean }> {
   const { job, deps, signal } = ctx;
   await ensureLease(job, ctx.controller);
   const stored = await loadArtifact(job.userId, job.id);
   if (stored) {
     // STT and vision done by an earlier attempt are reused, and still billed.
     ctx.cost.usd += (stored.stt?.costUsd ?? 0) + (stored.visionCostUsd ?? 0);
-    return { artifact: stored, audioFromFile: null };
+    return { artifact: stored, audioFromFile: null, reused: true };
   }
   const upload = (job.captureMeta.upload ?? null) as CaptureArtifact['upload'];
   await progress(job, 'extracting', 10);
@@ -107,8 +108,7 @@ async function extractStep(
   } catch (error) {
     throw mapUnknownError(error, signal);
   }
-  await saveArtifact(job.userId, job.id, artifact);
-  return { artifact, audioFromFile };
+  return { artifact, audioFromFile, reused: false };
 }
 
 async function prepareCapture(
@@ -144,8 +144,19 @@ async function prepareCapture(
     !artifact.hasAudio &&
     !artifact.hasVideo &&
     usableText(artifact).trim().length <= SINGLE_TEXT_LIMIT
-  )
+  ) {
     setDeadline(SHORT_CAPTURE_TIMEOUT_MS);
+    // A crash after extraction must not grant another hour at startup.
+    if (job.captureMeta.shortSource !== true) {
+      job.captureMeta.shortSource = true;
+      const marked = await db.job.updateMany({
+        where: fence(job),
+        data: { captureMeta: job.captureMeta as Prisma.InputJsonValue },
+      });
+      if (!marked.count) throw new LeaseLostError();
+    }
+  }
+  if (!extracted.reused) await saveArtifact(job.userId, job.id, artifact);
   artifact = await speechStep(ctx, artifact, extracted.audioFromFile, sttFormat);
   artifact = await framesStep(ctx, artifact);
   artifact = await visionStep(ctx, artifact);
@@ -254,7 +265,7 @@ export async function runCaptureJob(job: ClaimedCaptureJob, deps: CaptureDeps): 
   const now = deps.now ?? (() => new Date());
   const carried = carriedFailedCost(job);
   const cost: CaptureCost = { usd: carried, failedUsd: carried };
-  const expired = new CaptureError('TIMEOUT', 'Capture processing deadline', { retryable: false });
+  const expired = new DOMException('Capture processing deadline', 'TimeoutError');
   let timer: ReturnType<typeof setTimeout> | undefined;
   function setDeadline(budgetMs: number) {
     controller.signal.throwIfAborted();
@@ -265,7 +276,9 @@ export async function runCaptureJob(job: ClaimedCaptureJob, deps: CaptureDeps): 
     timer.unref?.();
   }
   try {
-    setDeadline(CAPTURE_TIMEOUT_MS);
+    setDeadline(
+      job.captureMeta.shortSource === true ? SHORT_CAPTURE_TIMEOUT_MS : CAPTURE_TIMEOUT_MS,
+    );
     const prepared = await withinDeadline(controller.signal, () =>
       prepareCapture(job, deps, controller, cost, setDeadline),
     );
@@ -304,12 +317,15 @@ export async function runCaptureJob(job: ClaimedCaptureJob, deps: CaptureDeps): 
   } catch (error) {
     if (error instanceof LeaseLostError || controller.signal.reason instanceof LeaseLostError)
       return;
-    const mapped =
-      controller.signal.reason === expired
-        ? expired
-        : error instanceof CaptureError
-          ? error
-          : new CaptureError('UNKNOWN', error instanceof Error ? error.name : 'unknown');
+    const deadlineElapsed = error === expired || controller.signal.reason === expired;
+    // Aborting the chain releases our wait before its nested promise handlers
+    // can bill earlier attempts. Drain those handlers without awaiting a stuck provider.
+    if (controller.signal.reason === expired) await nextTurn();
+    const mapped = deadlineElapsed
+      ? new CaptureError('TIMEOUT', 'Capture processing deadline', { retryable: false })
+      : error instanceof CaptureError
+        ? error
+        : new CaptureError('UNKNOWN', error instanceof Error ? error.name : 'unknown');
     if (mapped.code === 'UNKNOWN') {
       console.error('[capture] unexpected failure', {
         jobId: job.id,

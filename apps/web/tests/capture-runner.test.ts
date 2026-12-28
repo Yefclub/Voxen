@@ -118,6 +118,59 @@ describeIfDb('capture runner', () => {
     expect(calls.generate).toHaveLength(0);
   });
 
+  it('restores the short deadline before a reclaimed job can enter provider preparation', async () => {
+    const job = await queue(`https://example.com/reclaim-short-${Date.now()}`);
+    const deps = makeDeps({ calls: freshCalls() });
+    deps.ai.generateStructured = async () => {
+      throw new CaptureError('TIMEOUT');
+    };
+    const first = await claimAndRun(job.id, deps);
+    expect(first.status).toBe('QUEUED');
+    await db.job.update({
+      where: { id: job.id },
+      data: {
+        status: 'RUNNING',
+        startedAt: new Date(Date.now() - 6 * 60_000),
+        leaseExpiresAt: new Date(0),
+      },
+    });
+    let prepared = false;
+    deps.ai.prepareCapture = async () => {
+      prepared = true;
+      return true;
+    };
+    const failed = await claimAndRun(job.id, deps);
+    expect(failed).toMatchObject({ status: 'FAILED', captureErrorCode: 'TIMEOUT' });
+    expect(prepared).toBeFalse();
+  });
+
+  it('records known charges when the shared deadline aborts an in-flight chain', async () => {
+    const job = await queue(`https://example.com/billed-${Date.now()}`);
+    const deps = makeDeps({ calls: freshCalls() });
+    const start = new Date();
+    const claim = await runner.claimCaptureJob(job.id, 'billed', start);
+    deps.now = () => new Date(start.getTime() + 5 * 60_000 - 400);
+    let reason: string | undefined;
+    deps.ai.generateStructured = async ({ signal }) => {
+      await new Promise<void>((resolve) =>
+        signal.addEventListener('abort', () => resolve(), { once: true }),
+      );
+      reason = signal.reason.name;
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      throw Object.assign(new CaptureError('TIMEOUT'), { costUsd: 0.125 });
+    };
+    await runner.runCaptureJob(claim!, deps);
+    const failed = await db.job.findUniqueOrThrow({ where: { id: job.id } });
+    expect(failed).toMatchObject({
+      status: 'FAILED',
+      captureErrorCode: 'TIMEOUT',
+      captureMeta: { failedCostUsd: 0.125 },
+    });
+    expect(reason).toBe('TimeoutError');
+  });
+
   it('stops a stuck preparation without retrying or publishing on a late completion', async () => {
     const job = await queue(`https://example.com/stuck-${Date.now()}`);
     const calls = freshCalls();
