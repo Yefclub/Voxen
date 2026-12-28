@@ -62,7 +62,7 @@ remain in effect.
       content-free diagnostics, including timeouts and upstream HTTP failures.
 - [x] Optional vision failure, long sources, and existing model settings remain covered.
 - [x] An interrupted assistant stream never completes as a successful empty reply.
-- [ ] Worker tests cover rejected ranges and the bounded fallback.
+- [x] Worker tests cover rejected ranges and the bounded fallback.
 
 ## Scope and risks
 

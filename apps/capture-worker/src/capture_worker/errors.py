@@ -61,6 +61,10 @@ class CaptureError(Exception):
         return 503 if self.retryable else 422
 
 
+class RangeRejectedError(CaptureError):
+    """A rejected media range may be recoverable using a progressive stream."""
+
+
 def error(code: str, *, retryable: bool | None = None) -> CaptureError:
     if retryable is None:
         retryable = code in (RATE_LIMITED, TIMEOUT)
@@ -163,6 +167,8 @@ def classify_ytdlp_stderr(stderr: str) -> CaptureError:
         classified = classify_message(errors_only)
         if classified.code != UNKNOWN:
             return classified
+        if re.search(r"\bHTTP Error 416\b", errors_only.splitlines()[-1], re.IGNORECASE):
+            return RangeRejectedError(UNSUPPORTED)
     return classify_message(stderr)
 
 
