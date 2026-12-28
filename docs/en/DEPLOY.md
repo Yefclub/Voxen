@@ -135,6 +135,46 @@ yt-dlp, Deno, ffmpeg/ffprobe, Trafilatura, and the Smokescreen egress proxy.
 - To share links from a phone, install the PWA from the browser menu; it
   registers as a share target and opens `/capturar` with the new capture.
 
+## OpenRouter models and transcription
+
+Under **Account → AI providers**, the first successful OpenRouter key
+validation fills empty Fast, Standard, Vision and Transcription roles with
+[Meta Muse Ember 1.1](https://openrouter.ai/meta/muse-ember-1.1)
+(`meta/muse-ember-1.1`). Existing chains keep their order, including direct
+Google Gemini selections. To switch a populated role, add the OpenRouter model,
+move it to the top and save the roles. An OpenRouter Gemini entry uses the
+OpenRouter key. Direct Gemini uses the Google key.
+
+Voxen reviewed the [OpenRouter catalog](https://openrouter.ai/api/v1/models)
+on 2026-12-28. These fixed models accept text, images, audio, video and files
+(including PDF), return text and advertise JSON schema, tools and reasoning.
+They support all four roles. The selector accepts only reviewed IDs.
+
+| Family | OpenRouter IDs |
+| --- | --- |
+| Meta Muse | `meta/muse-ember-1.1`, `meta/muse-ember`, `meta/muse-spark-open`, `meta/muse-wonder` |
+| Google Gemini | `google/gemini-helium`, `google/gemini-4-hydrogen`, `google/gemini-4-neon`, `google/gemini-4-carbon`, `google/gemini-4-argon` |
+| Google Gemini Flash | `google/gemini-3.8-flash`, `google/gemini-3.5-flash-lite`, `google/gemini-3.5-flash` |
+
+Capture uses extracted document text, inline images, up to four sampled
+video frames and prepared audio. The worker handles source URLs and original
+files. Voxen does not attach remote media URLs, raw videos or PDFs to the
+model request. Only the assistant can call its permitted tools. Chat requests
+require supported parameters and deny provider data collection. **Off** uses
+the model's lowest reasoning level (`minimal` for Muse Ember 1.1).
+
+For sources without captions, these models receive one MP3 or WAV chunk
+at a time via [chat audio](https://openrouter.ai/docs/guides/overview/multimodal/audio).
+Each chunk is limited to 16 MiB, 16,384 output tokens and a 256 KiB response.
+The transcript has no segment times. Audio cost is unknown unless OpenRouter
+reports it. A failed or incomplete response restarts the recording on the
+next configured model. Each attempt may incur charges.
+
+For [dedicated transcription](https://openrouter.ai/api/v1/audio/transcriptions/models),
+choose `openai/whisper-large-v3-turbo` to request segment timestamps or
+`openai/gpt-transcribe` for plain transcription. If a spoken chunk lacks
+timings, Voxen keeps the full text without time links.
+
 ## Optional local speech-to-text (`stt-local`)
 
 Speech-to-text can run on the server's own CPU instead of a cloud provider

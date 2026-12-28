@@ -8,6 +8,7 @@ import { CaptureError } from './errors';
 import { CAPTURE_MAX_ATTEMPTS, ensureLease, mapUnknownError, progress, withTimeout } from './lease';
 import {
   aiSignal,
+  billCapture,
   billFailure,
   recordCaptureWarning,
   stopIfLeaseLost,
@@ -100,7 +101,7 @@ export async function speechStep(
       language: artifact.language ?? undefined,
       signal: await aiSignal(ctx, 'stt', STT_ENTRY_TIMEOUT_MS),
     });
-    ctx.cost.usd += stt.costUsd ?? 0;
+    billCapture(ctx, stt.costUsd, 'artifact');
     const sttInfo = { model: stt.model, costUsd: stt.costUsd, language: stt.language };
     const spoken = stt.text.trim().length > 0 || stt.segments.length > 0;
     next = spoken

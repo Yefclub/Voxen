@@ -111,6 +111,49 @@ ffmpeg/ffprobe, Trafilatura e o proxy de saída Smokescreen.
 - Para compartilhar links do celular, instale o PWA pelo menu do navegador;
   ele vira destino de compartilhamento e abre `/capturar` com a captura nova.
 
+### Modelos e transcrição do OpenRouter
+
+Em **Conta → Provedores de IA**, a primeira validação bem-sucedida da chave
+do OpenRouter preenche os papéis vazios de Rápido, Padrão, Visão e Transcrição
+com [Meta Muse Ember 1.1](https://openrouter.ai/meta/muse-ember-1.1)
+(`meta/muse-ember-1.1`). As cadeias já configuradas mantêm a ordem, inclusive
+as do Google Gemini direto. Para trocar o modelo principal, adicione o modelo
+do OpenRouter, mova-o para o topo e salve os papéis. O Gemini via OpenRouter
+usa a chave do OpenRouter. O Gemini direto usa a chave do Google.
+
+A Voxen verificou o [catálogo do OpenRouter](https://openrouter.ai/api/v1/models)
+em 28/12/2026. Estes modelos aceitam texto, imagem, áudio, vídeo e arquivos
+(inclusive PDF), retornam texto e oferecem suporte a JSON Schema, ferramentas
+e raciocínio. Todos atendem aos quatro papéis. A seleção aceita apenas modelos
+verificados.
+
+| Família | IDs no OpenRouter |
+| --- | --- |
+| Meta Muse | `meta/muse-ember-1.1`, `meta/muse-ember`, `meta/muse-spark-open`, `meta/muse-wonder` |
+| Google Gemini | `google/gemini-helium`, `google/gemini-4-hydrogen`, `google/gemini-4-neon`, `google/gemini-4-carbon`, `google/gemini-4-argon` |
+| Google Gemini Flash | `google/gemini-3.8-flash`, `google/gemini-3.5-flash-lite`, `google/gemini-3.5-flash` |
+
+A captura usa texto extraído dos documentos, imagens, até quatro quadros de
+vídeo e trechos de áudio. O worker processa as URLs de origem e os arquivos
+originais. A Voxen não anexa URLs de mídia remota, vídeos inteiros nem PDFs à
+requisição do modelo. Só o assistente pode chamar as ferramentas autorizadas.
+As chamadas de chat exigem suporte aos parâmetros enviados e negam a coleta
+de dados pelo provedor. **Desligado** usa o menor nível de raciocínio do
+modelo (`minimal` no Muse Ember 1.1).
+
+Para fontes sem legendas, esses modelos recebem um trecho MP3 ou WAV por vez
+como [áudio via chat](https://openrouter.ai/docs/guides/overview/multimodal/audio).
+Cada trecho tem limite de 16 MiB, 16.384 tokens de saída e 256 KiB de
+resposta. A transcrição fica sem marcações de tempo. O custo do áudio fica
+desconhecido quando o OpenRouter não o informa. Se a resposta falhar ou vier
+incompleta, o próximo modelo configurado recomeça do início. Cada tentativa
+pode gerar cobrança.
+
+Para [transcrição dedicada](https://openrouter.ai/api/v1/audio/transcriptions/models),
+selecione `openai/whisper-large-v3-turbo` para solicitar tempos por segmento
+ou `openai/gpt-transcribe` para texto simples. Se faltar a marcação de tempo
+de algum trecho com fala, a Voxen mantém o texto completo sem links de tempo.
+
 ### Transcrição de fala local opcional (`stt-local`)
 
 A transcrição de fala pode rodar na própria CPU do servidor em vez de um

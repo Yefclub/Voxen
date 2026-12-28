@@ -25,7 +25,6 @@ import {
 } from './call-options';
 import type { UntrustedPart } from './call-options';
 import {
-  estimateSttCostUsd,
   estimateTextCostUsd,
   findCatalogModel,
   type AiProvider,
@@ -56,7 +55,8 @@ import { isWavChunk, transcribeWithLocal } from './local-stt';
 import { localSttEndpoint } from './local-stt-availability';
 import {
   providerTranscriptionModel,
-  roundSec,
+  mergeTranscripts,
+  transcriptionCost,
   transcribeWithOpenRouter,
   transcribeWithSdk,
   type ChunkTranscript,
@@ -404,10 +404,7 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
     input: TranscribeAudioInput,
     context: ChainContext,
   ): Promise<Attempt<Omit<TranscribeAudioResult, 'costUsd' | 'model'>>> {
-    const segments: TranscriptSegment[] = [];
-    const texts: string[] = [];
-    let language: string | null = input.language ?? null;
-    let costUsd: number | null = 0;
+    const completed: Array<{ startSec: number; piece: ChunkTranscript }> = [];
 
     // One budget for the whole audio of this entry; the caller's signal still wins.
     const signal = withTimeout(input.signal, STT_TIMEOUT_MS);
@@ -430,27 +427,15 @@ export function createAiClient(dependencies: AiClientDependencies = {}) {
         );
         finish();
       } catch (error) {
-        // Chunks already transcribed by this entry were billed.
         const failure = toAiError(error, resolved);
         finish(failure);
+        const costUsd = transcriptionCost(resolved.catalog, completed, failure);
         return { ok: false, error: failure, costUsd };
       }
-      const text = piece.text.trim();
-      if (text) texts.push(text);
-      language ??= piece.language;
-      for (const segment of piece.segments) {
-        segments.push({
-          startSec: roundSec(chunk.startSec + segment.startSec),
-          endSec: roundSec(chunk.startSec + segment.endSec),
-          text: segment.text,
-        });
-      }
-      costUsd = addCost(
-        costUsd,
-        estimateSttCostUsd(resolved.catalog, piece.durationSec, piece.usage),
-      );
+      completed.push({ startSec: chunk.startSec, piece });
     }
-    return { ok: true, value: { text: texts.join('\n'), segments, language }, costUsd };
+    const costUsd = transcriptionCost(resolved.catalog, completed);
+    return { ok: true, value: mergeTranscripts(completed, input.language), costUsd };
   }
 
   async function transcribeAudio(input: TranscribeAudioInput): Promise<TranscribeAudioResult> {

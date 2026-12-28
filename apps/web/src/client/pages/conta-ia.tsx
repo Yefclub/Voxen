@@ -187,6 +187,9 @@ export function ContaIaPage(): React.ReactElement {
             {settings.catalog.map((catalog) => {
               const status = settings.providers.find((item) => item.provider === catalog.provider);
               const isConfigured = status?.configured === true;
+              const defaultModel = catalog.models.find(
+                (model) => model.id === catalog.defaults.standard,
+              );
               const draftKey = keys[catalog.provider] ?? '';
               const inputId = `ai-key-${catalog.provider}`;
               const statusKey: I18nKey = isConfigured
@@ -236,6 +239,13 @@ export function ContaIaPage(): React.ReactElement {
                     {catalog.provider === 'anthropic' && (
                       <p className="text-xs text-[var(--color-app-muted)]">
                         {t('account.ai.anthropicNoStt')}
+                      </p>
+                    )}
+                    {catalog.provider === 'openrouter' && defaultModel && (
+                      <p className="text-xs text-[var(--color-app-muted)]">
+                        {t('account.ai.openRouterCapture', {
+                          model: defaultModel.label,
+                        })}
                       </p>
                     )}
                     {catalog.provider === 'google' && (

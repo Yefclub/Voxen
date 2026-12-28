@@ -15,6 +15,7 @@ process.env.STORAGE_DRIVER = 'local';
 process.env.STORAGE_LOCAL_PATH = storageRoot;
 
 const { db } = await import('../src/lib/db');
+const { createAiClient } = await import('../src/lib/ai/client');
 const runner = await import('../src/lib/capture/runner');
 const { CaptureError } = await import('../src/lib/capture/errors');
 const { storageGet, storagePut } = await import('../src/lib/storage');
@@ -103,6 +104,115 @@ describeIfDb('capture runner: full video, description and comments', () => {
   function warningsOf(job: { captureMeta: unknown }): unknown {
     return (job.captureMeta as { warnings?: unknown }).warnings;
   }
+
+  async function expectUnknownCost(job: Awaited<ReturnType<typeof claimAndRun>>) {
+    expect(job.captureCostUsd).toBeNull();
+    const doc = await db.transcript.findUniqueOrThrow({ where: { id: job.transcriptId! } });
+    expect(doc.costUsd).toBeNull();
+    expect(await markdownOf(doc.id)).toContain('\ncost_usd: null\n');
+  }
+
+  it.each(['chat', 'fallback', 'warning'] as const)(
+    'publishes an unknown cost for unpriced OpenRouter speech with %s',
+    async (outcome) => {
+      const job = await queue();
+      const deps = makeDeps({ calls: freshCalls(), extract: async () => tiktok() });
+      const requests: string[] = [];
+      deps.ai.transcribeAudio = createAiClient({
+        getKey: async () => 'mock-openrouter',
+        getRoles: async () => ({
+          stt: [
+            { provider: 'openrouter', model: 'meta/muse-ember-1.1' },
+            { provider: 'openrouter', model: 'openai/whisper-large-v3-turbo' },
+          ],
+        }),
+        fetch: (async (url: RequestInfo | URL) => {
+          requests.push(new URL(String(url)).pathname);
+          if (requests.length === 1) {
+            return Response.json({
+              choices: [
+                {
+                  finish_reason: outcome === 'chat' ? 'stop' : 'length',
+                  message: { content: '{"text":"Speech."}' },
+                },
+              ],
+            });
+          }
+          return outcome === 'fallback'
+            ? Response.json({ text: 'Recovered.', duration: 60 })
+            : new Response('rejected', { status: 401 });
+        }) as typeof fetch,
+      }).transcribeAudio;
+      const done = await claimAndRun(job.id, deps);
+      expect(done.status).toBe(outcome === 'warning' ? 'COMPLETED_WITH_WARNINGS' : 'DONE');
+      expect(requests).toEqual(
+        outcome === 'chat'
+          ? ['/api/v1/chat/completions']
+          : ['/api/v1/chat/completions', '/api/v1/audio/transcriptions'],
+      );
+      await expectUnknownCost(done);
+    },
+  );
+
+  it.each(['stt', 'vision'] as const)(
+    'restores an unknown %s price when reusing the saved artifact',
+    async (unpriced) => {
+      const job = await queue();
+      const calls = freshCalls();
+      const deps = makeDeps({ calls, extract: async () => tiktok({ hasVideo: true }) });
+      const transcribe = deps.ai.transcribeAudio;
+      const generate = deps.ai.generateStructured;
+      if (unpriced === 'stt') {
+        deps.ai.transcribeAudio = async (input) => ({
+          ...(await transcribe(input)),
+          costUsd: null,
+        });
+      }
+      deps.ai.generateStructured = async (input) => {
+        if (input.role === 'standard') throw sttFailure({ retryable: true, costUsd: 0.0005 });
+        const result = await generate(input);
+        return unpriced === 'vision' ? { ...result, costUsd: null } : result;
+      };
+      const queued = await claimAndRun(job.id, deps);
+      expect(queued.status).toBe('QUEUED');
+      expect(queued.captureMeta).toMatchObject({ failedCostUsd: 0.0005 });
+      await db.job.update({ where: { id: job.id }, data: { notBefore: new Date(0) } });
+      deps.ai.generateStructured = generate;
+      const done = await claimAndRun(job.id, deps);
+      expect(done.status).toBe('DONE');
+      expect(calls.stt).toBe(1);
+      expect(calls.generate).toEqual(['vision', 'standard']);
+      await expectUnknownCost(done);
+    },
+  );
+
+  it('carries partial failed speech spend and uncertainty across a successful retry', async () => {
+    const job = await queue();
+    const deps = makeDeps({
+      calls: freshCalls(),
+      extract: async () => tiktok(),
+      transcribe: async () => {
+        throw sttFailure({ retryable: true, costUsd: null, knownCostUsd: 0.0012 });
+      },
+    });
+    const queued = await claimAndRun(job.id, deps);
+    expect(queued.status).toBe('QUEUED');
+    expect(queued.captureMeta).toMatchObject({ failedCostUsd: 0.0012, failedCostUnknown: true });
+    await db.job.update({ where: { id: job.id }, data: { notBefore: new Date(0) } });
+    const done = await claimAndRun(job.id, makeDeps({ calls: freshCalls() }));
+    expect(done.status).toBe('DONE');
+    await expectUnknownCost(done);
+  });
+
+  it('keeps a completed interpretation with missing usage unpriced', async () => {
+    const job = await queue();
+    const deps = makeDeps({ calls: freshCalls(), extract: async () => tiktok() });
+    const generate = deps.ai.generateStructured;
+    deps.ai.generateStructured = async (input) => ({ ...(await generate(input)), costUsd: null });
+    const done = await claimAndRun(job.id, deps);
+    expect(done.status).toBe('DONE');
+    await expectUnknownCost(done);
+  });
 
   it.each([
     ['speech', 'speech_not_transcribed', 'LLM_AUTH', 'google', 403],

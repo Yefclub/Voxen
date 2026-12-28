@@ -1,16 +1,8 @@
-// ============================================================================
-// Curated AI model catalog (spec 220)
-// ============================================================================
-// Static, reviewed list of the models Voxen offers per provider and role.
-// Users pick from this list only; free-form model ids are rejected. Every id
-// and price below was checked against the provider source cited above each
-// block on 2026-11-09 (Google: 2026-11-10, Gemini 4 Hydrogen: 2026-12-05).
-// Prices are USD: text per 1M tokens, STT per minute.
-// They feed cost *estimates* only; the provider invoice is authoritative.
-// `reasoning` and `maxOutputTokens` of text models come from each model's
-// `supported_parameters` and `top_provider.max_completion_tokens` at
-// https://openrouter.ai/api/v1/models (2026-11-10), which lists the same models.
-// ============================================================================
+// Curated AI models (specs 220, 221, 235). Users can select only reviewed IDs.
+// Initial review 2026-11-09, Google 2026-11-10, Hydrogen 2026-12-05, OpenRouter
+// 2026-12-28. Check each cited provider for prices and the OpenRouter catalog
+// for reasoning and output limits. USD estimates use text per million tokens
+// or dedicated STT per minute. Provider invoices are authoritative.
 
 /** Providers that take a per-user API key. Key routes and key storage accept only these. */
 export const AI_PROVIDERS = ['openai', 'anthropic', 'openrouter', 'xai', 'google'] as const;
@@ -33,7 +25,7 @@ export const AI_TEXT_ROLES = [
   'vision',
 ] as const satisfies readonly AiTextRole[];
 
-/** Per-role reasoning effort (spec 221); speech-to-text has none. */
+/** Per-role effort (spec 221). STT has no user-configurable reasoning. */
 export const REASONING_EFFORTS = ['off', 'low', 'medium', 'high'] as const;
 export type ReasoningEffort = (typeof REASONING_EFFORTS)[number];
 export const DEFAULT_REASONING_EFFORT: ReasoningEffort = 'medium';
@@ -58,11 +50,17 @@ export interface CatalogModel {
   label: string;
   roles: readonly AiRole[];
   vision: boolean;
-  /** Context window in tokens; null for speech-to-text models. */
+  /** Native input support for reviewed multimodal models, independent of capture formats. */
+  inputModalities?: readonly ('text' | 'image' | 'audio' | 'video' | 'file')[];
+  /** Minimum supported effort when the OpenRouter model requires reasoning. */
+  minimumReasoning?: 'minimal' | 'low';
+  /** Reviewed chat audio or dedicated response format (spec 235). */
+  openRouterTranscription?: 'chat' | 'json' | 'verbose_json';
+  /** Context window in tokens; null for dedicated speech-to-text models. */
   contextWindow: number | null;
   /** Accepts a reasoning effort; false means no reasoning field is ever sent. */
   reasoning: boolean;
-  /** Largest output (reasoning included) the model accepts; null for STT. */
+  /** Largest output (reasoning included) the model accepts; null for dedicated STT. */
   maxOutputTokens: number | null;
   pricing: TextPricing | SttPricing;
 }
@@ -202,6 +200,34 @@ const XAI: ProviderCatalog = {
   defaults: { standard: 'grok-4.3', vision: 'grok-4.3', stt: 'grok-voice-transcribe-2.0' },
 };
 
+// https://openrouter.ai/api/v1/models (2026-12-28). Fixed chat models with all
+// five inputs, text output, structured outputs, tools, mandatory reasoning
+// with published effort levels and no announced expiry. Prices are for text.
+const MUSE_EMBER = 'meta/muse-ember-1.1';
+
+function multimodal(
+  id: string,
+  label: string,
+  minimumReasoning: 'minimal' | 'low',
+  maxOutputTokens: number,
+  inputPerMTok: number,
+  outputPerMTok: number,
+): CatalogModel {
+  return {
+    id,
+    label,
+    minimumReasoning,
+    maxOutputTokens,
+    roles: AI_ROLES,
+    openRouterTranscription: 'chat',
+    inputModalities: ['text', 'image', 'audio', 'video', 'file'],
+    vision: true,
+    contextWindow: 1_048_576,
+    reasoning: true,
+    pricing: { kind: 'tokens', inputPerMTok, outputPerMTok },
+  };
+}
+
 const OPENROUTER: ProviderCatalog = {
   // Source: https://openrouter.ai/api/v1/models and
   //         https://openrouter.ai/api/v1/models?output_modalities=transcription
@@ -209,48 +235,87 @@ const OPENROUTER: ProviderCatalog = {
   provider: 'openrouter',
   label: 'OpenRouter',
   models: [
+    multimodal(MUSE_EMBER, 'Muse Ember 1.1', 'minimal', 943_718, 0.07, 0.35),
+    multimodal('meta/muse-ember', 'Muse Ember', 'minimal', 524_288, 0.1, 0.5),
+    multimodal('meta/muse-spark-open', 'Muse Spark Open', 'low', 943_718, 1.25, 4.25),
+    multimodal('meta/muse-wonder', 'Muse Wonder', 'minimal', 943_718, 4, 20),
+    multimodal('google/gemini-helium', 'Gemini Helium', 'minimal', 65_536, 1.5, 7.5),
+    multimodal('google/gemini-4-hydrogen', 'Gemini 4 Hydrogen', 'low', 943_718, 1.5, 7.5),
+    multimodal('google/gemini-4-neon', 'Gemini 4 Neon', 'low', 943_718, 3, 15),
+    multimodal('google/gemini-4-carbon', 'Gemini 4 Carbon', 'low', 943_718, 4, 20),
+    multimodal('google/gemini-4-argon', 'Gemini 4 Argon', 'low', 943_718, 4, 20),
+    multimodal('google/gemini-3.8-flash', 'Gemini 3.8 Flash', 'low', 65_536, 0.825, 4.125),
+    multimodal(
+      'google/gemini-3.5-flash-lite',
+      'Gemini 3.5 Flash-Lite',
+      'minimal',
+      65_536,
+      0.3,
+      2.5,
+    ),
+    multimodal('google/gemini-3.5-flash', 'Gemini 3.5 Flash', 'minimal', 65_536, 1.5, 9),
     {
       id: 'anthropic/claude-haiku-5.5',
+      inputModalities: ['text', 'image', 'file'],
       label: 'Claude Haiku 5.5',
       roles: ['fast', 'standard', 'vision'],
       vision: true,
       contextWindow: 1_000_000,
       reasoning: true,
       maxOutputTokens: 128_000,
-      pricing: { kind: 'tokens', inputPerMTok: 0.1, outputPerMTok: 0.5 },
+      pricing: {
+        kind: 'tokens',
+        inputPerMTok: 0.1,
+        outputPerMTok: 0.5,
+        longContext: { thresholdTokens: 100_000, inputPerMTok: 0.5, outputPerMTok: 2.5 },
+      },
     },
     {
       id: 'openai/gpt-6-luna',
+      inputModalities: ['text', 'image', 'file'],
       label: 'GPT-6 Luna',
       roles: ['fast', 'standard', 'vision'],
       vision: true,
       contextWindow: 1_050_000,
       reasoning: true,
       maxOutputTokens: 128_000,
-      pricing: { kind: 'tokens', inputPerMTok: 0.1, outputPerMTok: 0.5 },
+      pricing: {
+        kind: 'tokens',
+        inputPerMTok: 0.1,
+        outputPerMTok: 0.5,
+        longContext: { thresholdTokens: 272_000, inputPerMTok: 0.2, outputPerMTok: 0.75 },
+      },
     },
     {
       id: 'deepseek/deepseek-v4.1-flash',
+      inputModalities: ['text', 'image'],
       label: 'DeepSeek V4.1 Flash',
       roles: ['fast', 'standard', 'vision'],
       vision: true,
       contextWindow: 1_048_576,
       reasoning: true,
       maxOutputTokens: 943_718,
-      pricing: { kind: 'tokens', inputPerMTok: 0.051, outputPerMTok: 0.567 },
+      pricing: { kind: 'tokens', inputPerMTok: 0.05, outputPerMTok: 0.24 },
     },
     {
       id: 'x-ai/grok-4.3',
+      inputModalities: ['text', 'image', 'file'],
       label: 'Grok 4.3',
       roles: ['standard', 'vision'],
       vision: true,
       contextWindow: 1_000_000,
       reasoning: true,
       maxOutputTokens: 900_000,
-      pricing: { kind: 'tokens', inputPerMTok: 1.25, outputPerMTok: 2.5 },
+      pricing: {
+        kind: 'tokens',
+        inputPerMTok: 1.25,
+        outputPerMTok: 2.5,
+        longContext: { thresholdTokens: 200_000, inputPerMTok: 2.5, outputPerMTok: 5 },
+      },
     },
     {
       id: 'openai/whisper-large-v3-turbo',
+      openRouterTranscription: 'verbose_json',
       label: 'Whisper Large v3 Turbo',
       roles: ['stt'],
       vision: false,
@@ -261,6 +326,7 @@ const OPENROUTER: ProviderCatalog = {
     },
     {
       id: 'openai/gpt-transcribe',
+      openRouterTranscription: 'json',
       label: 'GPT Transcribe',
       roles: ['stt'],
       vision: false,
@@ -271,10 +337,10 @@ const OPENROUTER: ProviderCatalog = {
     },
   ],
   defaults: {
-    fast: 'anthropic/claude-haiku-5.5',
-    standard: 'anthropic/claude-haiku-5.5',
-    vision: 'anthropic/claude-haiku-5.5',
-    stt: 'openai/whisper-large-v3-turbo',
+    fast: MUSE_EMBER,
+    standard: MUSE_EMBER,
+    vision: MUSE_EMBER,
+    stt: MUSE_EMBER,
   },
 };
 

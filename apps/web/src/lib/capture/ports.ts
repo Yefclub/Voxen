@@ -9,7 +9,6 @@ import { CHAIN_PROVIDERS } from '../ai/catalog';
 import { AiError } from '../ai/errors';
 import { structuredLog } from '../structured-log';
 import { ensureLease, mapUnknownError, withTimeout, type ClaimedCaptureJob } from './lease';
-import { failedAttemptCost } from './steps';
 import type { CaptureWarning } from './types';
 import type { AudioFormat, CaptureWorkerClient } from './worker-client';
 
@@ -71,17 +70,44 @@ export type StepContext = {
 };
 
 export type CaptureCost = {
-  /** Job cost so far: every AI attempt, failed ones included. */
-  usd: number;
-  /** The failed-attempt part, carried in captureMeta across requeues. */
+  /** All attempts. One missing charge makes the published total unknown. */
+  usd: number | null;
+  /** Known spend not restored from an artifact, carried across requeues. */
   failedUsd: number;
+  failedCostUnknown: boolean;
 };
+
+/** The saved artifact supplies its own charge on retry. Only other calls
+ * need to carry their spend and uncertainty in the job. */
+export function billCapture(
+  ctx: StepContext,
+  usd: number | null,
+  source: 'artifact' | 'attempt',
+  knownUsd = 0,
+): void {
+  const { cost } = ctx;
+  cost.usd = cost.usd === null || usd === null ? null : cost.usd + usd;
+  if (source === 'attempt') {
+    cost.failedUsd += usd ?? knownUsd;
+    if (usd === null) cost.failedCostUnknown = true;
+  }
+}
 
 /** Adds the billed attempts carried by a failed AI call to the job cost. */
 export function billFailure(ctx: StepContext, error: unknown): void {
-  const usd = failedAttemptCost(error);
-  ctx.cost.usd += usd;
-  ctx.cost.failedUsd += usd;
+  const failure = error as { costUsd?: unknown; knownCostUsd?: unknown } | null;
+  const usd = failure?.costUsd;
+  if (usd === null) {
+    const known = failure?.knownCostUsd;
+    billCapture(
+      ctx,
+      null,
+      'attempt',
+      typeof known === 'number' && Number.isFinite(known) ? known : 0,
+    );
+  } else if (typeof usd === 'number' && Number.isFinite(usd)) {
+    billCapture(ctx, usd, 'attempt');
+  }
 }
 
 /** Preserve the cause of partial publication without upstream text or credentials. */

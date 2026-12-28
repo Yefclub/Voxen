@@ -49,6 +49,7 @@ export async function runChain<T>(
 ): Promise<{ value: T; costUsd: number | null; modelRef: string }> {
   const requestId = crypto.randomUUID();
   let costUsd: number | null = 0;
+  let knownFailedUsd = 0;
   let lastError: AiError | undefined;
   for (const [index, resolved] of chain.entries()) {
     if (signal?.aborted) break;
@@ -57,6 +58,7 @@ export async function runChain<T>(
     if (outcome.ok) {
       return { value: outcome.value, costUsd, modelRef: `${resolved.provider}:${resolved.model}` };
     }
+    knownFailedUsd += outcome.costUsd ?? outcome.error.knownCostUsd ?? 0;
     lastError = outcome.error;
   }
   const failure =
@@ -66,5 +68,6 @@ export async function runChain<T>(
         })
       : (lastError ?? new AiError('LLM_FAILED', 'The model call failed.'));
   failure.costUsd = costUsd;
+  if (costUsd === null) failure.knownCostUsd = Math.round(knownFailedUsd * 1e8) / 1e8;
   throw failure;
 }

@@ -18,6 +18,7 @@ const KEYS = {
   google: 'AIzaSyOwnerGOOGLEsecretValue-000000006',
   rejected: 'sk-ant-api03-REJECTEDsecretvalue-0004',
   foreign: 'sk-ant-api03-foreignUSERsecret-00005',
+  openrouter: 'sk-or-v1-foreignTEST-000000000007',
 } as const;
 
 // Fake probe: no network. Keys containing REJECTED are refused; xAI is unreachable.
@@ -200,6 +201,54 @@ describeIfServices('account AI provider API', () => {
         stt: [{ provider: 'google', model: 'gemini-3.5-transcribe' }],
       });
     } finally {
+      await call(foreign, 'DELETE', '/ai/providers/google');
+    }
+  });
+
+  test('OpenRouter fills empty chains with Muse and preserves explicit selections on rotation', async () => {
+    const muse = { provider: 'openrouter', model: 'meta/muse-ember-1.1' };
+    const path = '/ai/providers/openrouter';
+    try {
+      const first = await call(foreign, 'PUT', path, { apiKey: KEYS.openrouter });
+      expect(first.json.chains).toEqual({
+        fast: [muse],
+        standard: [muse],
+        vision: [muse],
+        stt: [muse],
+      });
+      const unknown = await call(foreign, 'PUT', '/ai/roles', {
+        stt: { ...muse, model: 'openrouter/auto' },
+      });
+      expect(unknown.status).toBe(400);
+      expect(unknown.json.details).toMatchObject([{ role: 'stt', reason: 'UNKNOWN_MODEL' }]);
+      const selection = {
+        standard: [{ provider: 'openrouter', model: 'anthropic/claude-haiku-5.5' }, muse],
+        stt: [{ provider: 'openrouter', model: 'openai/whisper-large-v3-turbo' }],
+      };
+      expect(
+        (await call(foreign, 'PUT', '/ai/roles', { ...selection, reasoning: { standard: 'off' } }))
+          .status,
+      ).toBe(200);
+      const rotated = await call(foreign, 'PUT', path, { apiKey: KEYS.openrouter + '-rotated' });
+      expect(rotated.json.chains).toEqual(selection);
+      expect((await call(foreign, 'GET', '/ai')).json.reasoning).toMatchObject({ standard: 'off' });
+    } finally {
+      await call(foreign, 'DELETE', path);
+    }
+  });
+
+  test('activating OpenRouter leaves active direct Gemini chains unchanged', async () => {
+    try {
+      const google = await call(foreign, 'PUT', '/ai/providers/google', { apiKey: KEYS.google });
+      const added = await call(foreign, 'PUT', '/ai/providers/openrouter', {
+        apiKey: KEYS.openrouter,
+      });
+      expect(google.json.chains).toMatchObject({
+        standard: [{ provider: 'google', model: 'gemini-4-hydrogen' }],
+      });
+      expect(added.json.chains).toEqual(google.json.chains);
+    } finally {
+      await call(foreign, 'DELETE', '/ai/providers/openrouter');
       await call(foreign, 'DELETE', '/ai/providers/google');
     }
   });
