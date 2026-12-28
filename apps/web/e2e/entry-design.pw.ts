@@ -24,6 +24,11 @@ test('the scene can pause independently of credentials, sign-in and the intended
     await page.context().clearCookies();
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.goto('/entrar?next=/capturar');
+    const title = page.locator('.alpine-title');
+    await expect(title).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await page.getByRole('button', { name: 'Mudar para tema claro' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await expect(title).toHaveCSS('color', 'rgb(255, 255, 255)');
     await page.locator('#email').fill(email);
     await page.locator('#password').fill(password);
     const birds = page.locator('.alpine-swifts');
