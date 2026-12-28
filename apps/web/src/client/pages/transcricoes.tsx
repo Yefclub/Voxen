@@ -1,5 +1,6 @@
+import { cn } from '../lib/utils';
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
   Folder,
   FolderOpen,
@@ -11,13 +12,13 @@ import {
   ChevronRight,
   Network,
   Search,
-  Download,
+  Library,
   Tags,
   Trash2,
   X,
 } from '@/components/ui/icons';
 import { toast } from '@/lib/toast';
-import { Card, CardContent } from '../components/ui/card';
+import { Card } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
 import { Skeleton } from '../components/ui/skeleton';
 import { Button } from '../components/ui/button';
@@ -26,7 +27,7 @@ import { FetchError } from '../components/ui/fetch-error';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover';
 import { apiPost } from '../lib/api';
 import { useFetch } from '../lib/hooks';
-import { formatDuration, formatRelative, formatUsd } from '../lib/format';
+import { formatDuration, formatRelative } from '../lib/format';
 import {
   filterFoldersByQuery,
   LIBRARY_FOLDER_CHIP_LIMIT,
@@ -38,6 +39,11 @@ import {
   type LibraryPeriod,
 } from '../lib/library-organization';
 import { PageHeader, PageShell } from '../components/ui/page-shell';
+import {
+  LibraryLayoutControl,
+  useLibraryLayout,
+  type LibraryLayout,
+} from '../components/library/library-layout';
 import { LibrarySearch } from '../components/library/library-search';
 import { LibraryFilterPanel } from '../components/library/library-filter-panel';
 import { TagFilterMenu } from '../components/library/tag-filter-menu';
@@ -132,6 +138,7 @@ function useDebounced<T>(value: T, ms = 250): T {
 
 export function TranscricoesPage(): React.ReactElement {
   const { locale, t } = useI18n();
+  const [layout, setLayout] = useLibraryLayout();
   const [searchParams, setSearchParams] = useSearchParams();
   const status = normalizeStatusFilter(searchParams.get('status'));
   const inbox = searchParams.get('view') === 'inbox';
@@ -253,9 +260,12 @@ export function TranscricoesPage(): React.ReactElement {
     setSearchParams(updateLibraryParams(searchParams, { page }, { resetPage: false }), {
       replace: false,
     });
-    document
-      .getElementById('library-results')
-      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.getElementById('library-results')?.scrollIntoView({
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? 'instant'
+        : 'smooth',
+      block: 'start',
+    });
   }
 
   function clearFilters(): void {
@@ -340,18 +350,57 @@ export function TranscricoesPage(): React.ReactElement {
     Number(inbox || folderFilter !== null) +
     Number(Boolean(tagFilter));
 
+  const chips = [
+    ...(status !== 'active'
+      ? [{ id: 'status', label: statusFilterLabel(status, t), clear: () => setStatus('active') }]
+      : []),
+    ...(period !== 'all'
+      ? [
+          {
+            id: 'period',
+            label: t(period === 'this-week' ? 'library.thisWeek' : 'library.previousWeek'),
+            clear: () => setPeriod('all'),
+          },
+        ]
+      : []),
+    ...(inbox ? [{ id: 'inbox', label: t('library.inbox'), clear: () => setInbox(false) }] : []),
+    ...(folderFilter
+      ? [
+          {
+            id: 'folder',
+            label:
+              folderFilter === 'none'
+                ? t('library.noFolder')
+                : (selectedFolder?.name ?? t('library.folders')),
+            clear: () => setFolder(null),
+          },
+        ]
+      : []),
+    ...(tagFilter
+      ? [
+          {
+            id: 'tag',
+            label: selectedTag?.name ?? t('library.tagsLabel'),
+            clear: () => setTag(null),
+          },
+        ]
+      : []),
+  ];
+  const filtered = chips.length > 0 || isSearching;
+  const pending = pageLoading || queryChanging;
   return (
-    <PageShell width="wide">
+    <PageShell width="wide" className="space-y-5 sm:space-y-6">
       <PageHeader
+        className="flex-row items-center justify-between sm:items-center"
         title={t('library.title')}
         actions={
           <>
-            <Button asChild variant="primary">
-              <Link to="/capturar">
-                <Download className="h-4 w-4" aria-hidden />
-                {t('capture.new')}
-              </Link>
-            </Button>
+            {!pending && !error && !filtered && total > 0 && (
+              <span className="mr-2 hidden text-sm text-[var(--color-app-muted)] tabular-nums sm:inline">
+                {total === 1 ? t('library.savedOne') : t('library.savedMany', { count: total })}
+              </span>
+            )}
+            <LibraryLayoutControl layout={layout} onChange={setLayout} />
           </>
         }
       />
@@ -367,39 +416,22 @@ export function TranscricoesPage(): React.ReactElement {
         onConfirm={clearAllFolders}
       />
 
-      <div className="flex items-start gap-3 [&>section]:min-w-0 [&>section]:flex-1">
+      <div className="flex items-start gap-2 sm:gap-3 [&>section]:min-w-0 [&>section]:flex-1">
         <LibrarySearch
           value={q}
-          changing={queryChanging}
+          changing={pending}
           onChange={setQuery}
           onClear={() => setQuery('')}
         />
 
         <LibraryFilterPanel count={activeFilterCount}>
           <section className="space-y-5" aria-labelledby="library-filters-title">
-            {folders.length > 0 && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={clearingFolders}
-                onClick={() => setConfirmClearOpen(true)}
-                className="h-8 text-xs text-[var(--color-app-muted)] hover:text-[var(--color-app-danger)]"
-              >
-                {clearingFolders ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Trash2 className="h-3.5 w-3.5" />
-                )}
-                {t('library.clearFolders')}
-              </Button>
-            )}
             <div className="flex flex-wrap items-center gap-2">
               <h2 id="library-filters-title" className="text-sm font-semibold">
                 {t('library.filtersTitle')}
               </h2>
               {activeFilterCount > 0 && (
-                <span className="rounded-full bg-violet-500/10 px-2 py-0.5 text-[10px] font-medium tabular-nums text-[var(--color-accent-primary)]">
+                <span className="rounded-full bg-[var(--color-accent-primary-soft)] px-2 py-0.5 text-xs font-medium tabular-nums text-[var(--color-accent-primary)]">
                   {t('library.activeFilters', { count: activeFilterCount })}
                 </span>
               )}
@@ -416,7 +448,7 @@ export function TranscricoesPage(): React.ReactElement {
             </div>
 
             <section className="space-y-2">
-              <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--color-app-muted)]">
+              <p className="text-sm font-semibold text-[var(--color-app-muted)]">
                 {t('library.added')}
               </p>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -427,7 +459,7 @@ export function TranscricoesPage(): React.ReactElement {
                     onClick={() => setPeriod(item)}
                     aria-pressed={period === item}
                     className={[
-                      'min-h-11 rounded-md px-3 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)]',
+                      'min-h-11 rounded-md px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)]',
                       period === item
                         ? 'bg-[var(--color-app-surface-hover)] text-[var(--color-app-fg)]'
                         : 'text-[var(--color-app-muted)] hover:text-[var(--color-app-subtle)] hover:bg-[var(--color-app-surface-hover)]',
@@ -463,7 +495,7 @@ export function TranscricoesPage(): React.ReactElement {
                     key={folder.id}
                     active={!inbox && folderFilter === folder.id}
                     onClick={() => setFolder(folder.id)}
-                    icon={<Folder className="h-3 w-3 text-amber-500/80" />}
+                    icon={<Folder className="h-3 w-3 text-[var(--color-app-warning-fg)]" />}
                     label={folder.name}
                     count={folder._count.transcripts}
                   />
@@ -488,7 +520,7 @@ export function TranscricoesPage(): React.ReactElement {
                     if (event.key === 'Enter') void createFolder();
                   }}
                   placeholder={t('library.newFolderPlaceholder')}
-                  className="h-8 min-w-0 flex-1 rounded-md border border-[var(--color-app-border)] bg-transparent px-2.5 text-xs text-[var(--color-app-fg)] placeholder:text-[var(--color-app-muted)] focus:outline-none focus:border-zinc-500/60"
+                  className="h-8 min-w-0 flex-1 rounded-md border border-[var(--color-app-border)] bg-transparent px-2.5 text-xs text-[var(--color-app-fg)] placeholder:text-[var(--color-app-muted)] focus:outline-none focus:border-[var(--theme-focus)]"
                   disabled={creatingFolder}
                   maxLength={120}
                 />
@@ -513,16 +545,16 @@ export function TranscricoesPage(): React.ReactElement {
             {(tagTotal > 0 || tagFilter) && (
               <section className="space-y-2">
                 <div className="flex items-center gap-2">
-                  <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--color-app-muted)]">
+                  <p className="text-sm font-semibold text-[var(--color-app-muted)]">
                     {t('library.tagsLabel')}
                   </p>
                   {tagFilter && (
                     <button
                       type="button"
                       onClick={() => setTag(null)}
-                      className="inline-flex h-5 items-center gap-1 rounded px-1 text-[10px] text-[var(--color-app-muted)] hover:bg-[var(--color-app-surface-hover)] hover:text-[var(--color-app-fg)]"
+                      className="inline-flex h-5 items-center gap-1 rounded px-1 text-xs text-[var(--color-app-muted)] hover:bg-[var(--color-app-surface-hover)] hover:text-[var(--color-app-fg)]"
                     >
-                      <X className="h-2.5 w-2.5" />
+                      <X className="h-3.5 w-3.5" />
                       {t('library.clearTagFilter')}
                     </button>
                   )}
@@ -555,9 +587,10 @@ export function TranscricoesPage(): React.ReactElement {
                 <button
                   key={item}
                   type="button"
+                  aria-pressed={status === item}
                   onClick={() => setStatus(item)}
                   className={[
-                    'h-7 rounded-md px-2.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)]',
+                    'min-h-10 rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)]',
                     status === item
                       ? 'bg-[var(--color-app-surface-hover)] text-[var(--color-app-fg)]'
                       : 'text-[var(--color-app-muted)] hover:text-[var(--color-app-subtle)] hover:bg-[var(--color-app-surface-hover)]',
@@ -567,7 +600,7 @@ export function TranscricoesPage(): React.ReactElement {
                 </button>
               ))}
               {!pageLoading && total > 0 && (
-                <span className="ml-auto text-[11px] tabular-nums text-[var(--color-app-muted)]">
+                <span className="ml-auto text-xs tabular-nums text-[var(--color-app-muted)]">
                   {t('library.resultsRange', {
                     from: offset + 1,
                     to: offset + items.length,
@@ -576,22 +609,62 @@ export function TranscricoesPage(): React.ReactElement {
                 </span>
               )}
             </div>
+            {folders.length > 0 && (
+              <details className="border-t border-[var(--color-app-border)]">
+                <summary className="cursor-pointer py-3 text-sm font-medium text-[var(--color-app-subtle)]">
+                  {t('library.manageFolders')}
+                </summary>
+
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={clearingFolders}
+                  onClick={() => setConfirmClearOpen(true)}
+                  className="min-h-11 text-sm text-[var(--color-app-danger)]"
+                >
+                  {clearingFolders ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-3.5 w-3.5" />
+                  )}
+                  {t('library.clearFolders')}
+                </Button>
+              </details>
+            )}
           </section>
         </LibraryFilterPanel>
       </div>
 
-      <div id="library-results" className="scroll-mt-6" />
-
-      {isSearching && !pageLoading && (
-        <p className="text-xs text-[var(--color-app-muted)] -mt-2">
-          <span className="tabular-nums">{total}</span>{' '}
-          {t('library.searchResults', {
-            count: total,
-            label: total === 1 ? t('library.resultSingular') : t('library.resultPlural'),
-            query: debouncedQ,
-          })}
-        </p>
+      {chips.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          {chips.map((chip) => (
+            <button
+              type="button"
+              key={chip.id}
+              onClick={chip.clear}
+              aria-label={t('library.clearOne', { filter: chip.label })}
+              className="flex min-h-9 min-w-0 max-w-full items-center gap-2 rounded-lg bg-[var(--color-accent-primary-soft)] px-3 text-sm font-medium text-[var(--color-accent-primary)]"
+            >
+              <span className="truncate">{chip.label}</span>
+              <X aria-hidden className="size-3.5 shrink-0" />
+            </button>
+          ))}
+        </div>
       )}
+
+      <div id="library-results" className="scroll-mt-6 empty:mb-0" role="status" aria-atomic="true">
+        {pending && <span className="sr-only">{t('common.loading')}</span>}
+        {isSearching && !pending && !error && (
+          <p className="text-sm text-[var(--color-app-subtle)] tabular-nums [overflow-wrap:anywhere]">
+            {t('library.searchResults', {
+              count: total,
+              label: total === 1 ? t('library.resultSingular') : t('library.resultPlural'),
+              query: debouncedQ,
+            })}
+          </p>
+        )}
+      </div>
 
       {pageLoading && (
         <div className="space-y-2">
@@ -607,40 +680,55 @@ export function TranscricoesPage(): React.ReactElement {
         </Card>
       )}
 
-      {!pageLoading && !error && items.length === 0 && (
-        <Card elevated>
-          <CardContent className="py-14 text-center space-y-3">
-            <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--color-app-border)] bg-[var(--color-app-surface)]">
-              <Search className="h-4 w-4 text-[var(--color-app-muted)]" />
-            </div>
-            <div className="space-y-1">
-              <p className="text-sm font-medium">
-                {isSearching ? t('library.noResults') : t('library.empty')}
-              </p>
-              <p className="text-xs text-[var(--color-app-muted)]">
-                {isSearching ? t('library.tryOtherKeywords') : t('library.emptyDescription')}
-              </p>
-            </div>
-            {!isSearching && (
-              <Button variant="primary" size="sm" asChild className="mt-2">
-                <Link to="/">{t('library.addFirst')}</Link>
-              </Button>
-            )}
-          </CardContent>
-        </Card>
+      {!pending && !error && items.length === 0 && (
+        <div className="mx-auto flex max-w-md flex-col items-center gap-3 py-12 text-center">
+          <div className="grid size-14 place-items-center rounded-2xl bg-[var(--color-accent-primary-soft)] text-[var(--color-accent-primary)]">
+            {filtered ? <Search className="size-6" /> : <Library className="size-7" />}
+          </div>
+          <h2 className="mt-2 font-display text-2xl font-semibold">
+            {isSearching
+              ? t('library.noResults')
+              : filtered
+                ? t('library.filteredEmpty')
+                : t('library.empty')}
+          </h2>
+          <p className="text-sm leading-relaxed text-[var(--color-app-muted)]">
+            {isSearching
+              ? t('library.tryOtherKeywords')
+              : filtered
+                ? t('library.filterHint')
+                : t('library.emptyDescription')}
+          </p>
+          {filtered ? (
+            <Button variant="outline" onClick={clearFilters}>
+              {t('library.clearFilters')}
+            </Button>
+          ) : (
+            <Button variant="primary" asChild className="mt-2">
+              <Link to="/capturar">{t('library.addFirst')}</Link>
+            </Button>
+          )}
+        </div>
       )}
 
       {!pageLoading && items.length > 0 && (
         <div className="space-y-5">
           {captureWeeks.map((week) => (
             <section key={week.key} className="space-y-1.5">
-              <h2 className="px-1 text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--color-app-muted)]">
+              <h2 className="flex items-center gap-3 py-1 font-sans text-sm font-semibold tracking-normal text-[var(--color-app-subtle)] after:h-px after:flex-1 after:bg-[var(--color-app-border)]">
                 {t('library.capturedWeek', { date: formatCaptureWeek(week.start, locale) })}
               </h2>
-              <div>
+              <div
+                className={
+                  layout === 'grid'
+                    ? 'library-grid grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-5 pt-3'
+                    : undefined
+                }
+              >
                 {week.items.map((transcript) => (
                   <TranscriptRow
                     key={transcript.id}
+                    layout={layout}
                     t={transcript}
                     highlightQuery={debouncedQ}
                     locale={locale}
@@ -680,7 +768,7 @@ export function TranscricoesPage(): React.ReactElement {
                 className={[
                   'inline-flex h-9 min-w-9 items-center justify-center rounded-md border px-2 text-xs tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)]',
                   item === currentPage
-                    ? 'border-violet-500/35 bg-violet-500/10 text-[var(--color-accent-primary)]'
+                    ? 'border-violet-500/35 bg-[var(--color-accent-primary-soft)] text-[var(--color-accent-primary)]'
                     : 'border-transparent text-[var(--color-app-muted)] hover:border-[var(--color-app-border)] hover:bg-[var(--color-app-surface-hover)] hover:text-[var(--color-app-fg)]',
                 ].join(' ')}
               >
@@ -733,7 +821,7 @@ function FolderChip({
       title={label}
       aria-pressed={active}
       className={[
-        'inline-flex min-h-11 max-w-[180px] items-center gap-1.5 rounded-md border px-3 py-1 text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)]',
+        'inline-flex min-h-11 max-w-[180px] items-center gap-1.5 rounded-md border px-3 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)]',
         active
           ? 'border-[var(--color-app-border-strong)] bg-[var(--color-app-surface-hover)] text-[var(--color-app-fg)]'
           : 'border-transparent bg-[var(--color-app-surface)] text-[var(--color-app-muted)] hover:bg-[var(--color-app-surface-hover)] hover:text-[var(--color-app-subtle)]',
@@ -742,7 +830,7 @@ function FolderChip({
       <span className="shrink-0">{icon}</span>
       <span className="truncate">{label}</span>
       {typeof count === 'number' && (
-        <span className="tabular-nums text-[10px] text-[var(--color-app-muted)]">{count}</span>
+        <span className="tabular-nums text-xs text-[var(--color-app-muted)]">{count}</span>
       )}
     </button>
   );
@@ -791,7 +879,7 @@ function FolderOverflowMenu({
           aria-label={translate('library.filterFolders')}
           aria-pressed={active}
           className={[
-            'inline-flex min-h-11 items-center gap-1.5 rounded-md border px-3 py-1 text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)]',
+            'inline-flex min-h-11 items-center gap-1.5 rounded-md border px-3 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)]',
             active
               ? 'border-[var(--color-app-border-strong)] bg-[var(--color-app-surface-hover)] text-[var(--color-app-fg)]'
               : 'border-transparent bg-[var(--color-app-surface)] text-[var(--color-app-muted)] hover:bg-[var(--color-app-surface-hover)] hover:text-[var(--color-app-subtle)]',
@@ -816,7 +904,7 @@ function FolderOverflowMenu({
               placeholder={translate('library.folderSearchPlaceholder')}
               autoComplete="off"
               spellCheck={false}
-              className="h-8 w-full rounded-md border border-[var(--color-app-border)] bg-[var(--color-app-bg)] pl-7 pr-2 text-xs text-[var(--color-app-fg)] placeholder:text-[var(--color-app-muted)] focus:outline-none focus:border-zinc-500/60"
+              className="h-8 w-full rounded-md border border-[var(--color-app-border)] bg-[var(--color-app-bg)] pl-7 pr-2 text-xs text-[var(--color-app-fg)] placeholder:text-[var(--color-app-muted)] focus:outline-none focus:border-[var(--theme-focus)]"
             />
           </div>
         </div>
@@ -838,9 +926,9 @@ function FolderOverflowMenu({
                   : 'text-[var(--color-app-subtle)] hover:bg-[var(--color-app-surface-hover)] hover:text-[var(--color-app-fg)]',
               ].join(' ')}
             >
-              <Folder className="h-3 w-3 shrink-0 text-amber-500/80" />
+              <Folder className="h-3 w-3 shrink-0 text-[var(--color-app-warning-fg)]" />
               <span className="min-w-0 flex-1 truncate">{folder.name}</span>
-              <span className="shrink-0 tabular-nums text-[10px] text-[var(--color-app-muted)]">
+              <span className="shrink-0 tabular-nums text-xs text-[var(--color-app-muted)]">
                 {folder._count.transcripts}
               </span>
             </button>
@@ -852,31 +940,51 @@ function FolderOverflowMenu({
 }
 
 function TranscriptRow({
+  layout,
   t,
   highlightQuery,
   locale,
   translate,
 }: {
+  layout: LibraryLayout;
   t: TranscriptSummary;
   highlightQuery: string;
   locale: Locale;
   translate: TranslateFn;
 }): React.ReactElement {
+  const location = useLocation();
+  const grid = layout === 'grid';
   const isVisualTranscript = t.transcriptionMethod === 'VISION';
   const isDocumentTranscript = t.transcriptionMethod === 'DOCUMENT';
   const previewSrc = resolveTranscriptPreviewSrc(t.id, t.thumbnailUrl);
-  const showDuration = t.source !== 'WEB' && !isVisualTranscript && !isDocumentTranscript;
+  const showDuration =
+    t.durationSec > 0 && t.source !== 'WEB' && !isVisualTranscript && !isDocumentTranscript;
 
   return (
     <Link
       to={`/transcricoes/${t.id}`}
-      className="library-result-row group flex items-start gap-4 py-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)]"
+      state={{ libraryReturnTo: location.pathname + location.search }}
+      className={
+        grid
+          ? 'library-grid-item group flex min-w-0 flex-col gap-3 rounded-xl focus-visible:outline-offset-4'
+          : 'library-result-row group flex items-center gap-3 py-5 sm:gap-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)]'
+      }
     >
-      <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg bg-[var(--color-app-bg-elevated)] sm:h-24 sm:w-36">
+      <div
+        className={
+          grid
+            ? 'relative aspect-video w-full overflow-hidden rounded-xl bg-[var(--color-app-surface)]'
+            : 'relative h-[4.5rem] w-[4.5rem] shrink-0 overflow-hidden rounded-lg bg-[var(--color-app-surface)] sm:h-[84px] sm:w-[144px]'
+        }
+      >
         <img
           src={previewSrc}
           alt=""
-          className="absolute inset-0 h-full w-full object-cover"
+          className={cn(
+            'absolute inset-0 h-full w-full object-cover',
+            grid &&
+              'motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out motion-safe:group-hover:scale-[1.035] motion-safe:group-focus-visible:scale-[1.035]',
+          )}
           loading="lazy"
           onError={(e) => {
             const el = e.currentTarget;
@@ -890,44 +998,45 @@ function TranscriptRow({
         />
       </div>
 
-      <div className="min-w-0 flex-1 space-y-0.5">
-        <h3 className="line-clamp-3 text-[15px] font-semibold leading-snug sm:line-clamp-2 sm:text-base text-[var(--color-app-fg)] group-hover:text-[var(--color-app-fg)]">
+      <div className="min-w-0 max-w-full flex-1 space-y-1.5">
+        <h3 className="line-clamp-3 text-base font-semibold tracking-[-0.02em] leading-snug sm:line-clamp-2 sm:text-lg text-[var(--color-app-fg)] [overflow-wrap:anywhere]">
           {highlightInText(t.title, highlightQuery)}
         </h3>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--color-app-muted)]">
           <span className="inline-flex items-center gap-1 shrink-0">
-            {t.source === 'WEB' && <Globe className="h-2.5 w-2.5" />}
+            {t.source === 'WEB' && <Globe className="h-3.5 w-3.5" />}
             {displaySource(t.source, translate)}
           </span>
-          {sourceHostname(t.url) && (
-            <span className="truncate max-w-[160px] font-mono text-xs">
-              {sourceHostname(t.url)}
-            </span>
+          {!t.channel && sourceHostname(t.url) && (
+            <span className="truncate max-w-[160px] text-xs">{sourceHostname(t.url)}</span>
           )}
           {showDuration && <span className="tabular-nums">{formatDuration(t.durationSec)}</span>}
           {t.channel && <span className="truncate max-w-[140px]">{t.channel}</span>}
+          <time dateTime={t.createdAt} className={grid ? 'tabular-nums' : 'tabular-nums sm:hidden'}>
+            {formatRelative(new Date(t.createdAt), locale)}
+          </time>
           {t.folder && (
             <span className="inline-flex min-w-0 max-w-[120px] items-center gap-1 truncate text-[var(--color-app-muted)]">
-              <Folder className="h-2.5 w-2.5 shrink-0 text-amber-500/70" />
+              <Folder className="h-3.5 w-3.5 shrink-0 text-[var(--color-app-warning-fg)]" />
               <span className="truncate">{t.folder.name}</span>
             </span>
           )}
           {t.status === 'ARCHIVED' && (
-            <Badge variant="muted" className="h-4 px-1 text-[9px]">
+            <Badge variant="muted" className="h-4 px-1 text-xs">
               {translate('library.statusArchived')}
             </Badge>
           )}
           {t.status === 'TRASH' && (
-            <Badge variant="danger" className="h-4 px-1 text-[9px]">
+            <Badge variant="danger" className="h-4 px-1 text-xs">
               {translate('library.statusTrash')}
             </Badge>
           )}
           {t.graphMatch && (
             <Badge
               variant="outline"
-              className="h-4 gap-1 px-1 text-[9px] text-[var(--color-accent-violet)]"
+              className="h-4 gap-1 px-1 text-xs text-[var(--color-accent-violet)]"
             >
-              <Network className="h-2.5 w-2.5" aria-hidden />
+              <Network className="h-3.5 w-3.5" aria-hidden />
               {translate('library.graphMatch')}
             </Badge>
           )}
@@ -937,30 +1046,30 @@ function TranscriptRow({
             {t.tags.slice(0, 2).map((tag) => (
               <span
                 key={tag.id}
-                className="inline-flex max-w-[130px] items-center gap-1 truncate rounded-full border border-[var(--color-app-border)] bg-[var(--color-app-surface)] px-1.5 py-0.5 text-[10px] text-[var(--color-app-subtle)]"
+                className="inline-flex max-w-[130px] items-center gap-1 truncate rounded-full border border-[var(--color-app-border)] bg-[var(--color-app-surface)] px-1.5 py-0.5 text-xs text-[var(--color-app-subtle)]"
               >
-                <Tags className="h-2.5 w-2.5 shrink-0 text-[var(--color-accent-primary)]/80" />
+                <Tags className="h-3.5 w-3.5 shrink-0 text-[var(--color-accent-primary)]/80" />
                 <span className="truncate">{tag.name}</span>
               </span>
             ))}
             {t.tags.length > 2 && (
-              <span className="text-[10px] text-[var(--color-app-muted)]">
-                +{t.tags.length - 2}
-              </span>
+              <span className="text-xs text-[var(--color-app-muted)]">+{t.tags.length - 2}</span>
             )}
           </div>
         )}
         {t.snippet && (
-          <p className="hidden text-[11px] leading-relaxed text-[var(--color-app-muted)] line-clamp-1 sm:block">
+          <p className="text-sm leading-relaxed text-[var(--color-app-subtle)] line-clamp-2 [overflow-wrap:anywhere]">
             {renderSnippet(t.snippet)}
           </p>
         )}
       </div>
 
-      <div className="hidden shrink-0 flex-col items-end gap-0.5 text-[10px] text-[var(--color-app-muted)] sm:flex">
-        <span>{formatRelative(new Date(t.createdAt), locale)}</span>
-        <span className="font-mono tabular-nums opacity-70">{formatUsd(t.costUsd)}</span>
-      </div>
+      {!grid && (
+        <div className="hidden shrink-0 items-center gap-4 text-xs text-[var(--color-app-muted)] sm:flex">
+          <time dateTime={t.createdAt}>{formatRelative(new Date(t.createdAt), locale)}</time>
+          <ChevronRight isAnimated={false} className="size-4" aria-hidden />
+        </div>
+      )}
     </Link>
   );
 }

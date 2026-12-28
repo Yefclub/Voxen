@@ -3,7 +3,7 @@ import { useMediaQuery } from '../lib/use-media-query';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '../components/ui/dialog';
 import { CaptureWarnings } from '../components/capture/capture-warnings';
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Archive,
@@ -17,12 +17,13 @@ import {
   Languages,
   RotateCcw,
   RotateCw,
-  Sparkles,
   Tags,
   Trash2,
 } from '@/components/ui/icons';
 import { toast } from '@/lib/toast';
 import { Button } from '../components/ui/button';
+import { Disclosure } from '../components/ui/disclosure';
+import { libraryReturnTo, useReaderState } from '../lib/reader-navigation';
 import { Badge } from '../components/ui/badge';
 import { FetchError } from '../components/ui/fetch-error';
 import { Skeleton } from '../components/ui/skeleton';
@@ -138,7 +139,8 @@ interface FoldersResponse {
 export function TranscricaoDetalhePage(): React.ReactElement {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const location = useLocation();
+  const readerState = useReaderState();
+  const libraryPath = libraryReturnTo(readerState?.libraryReturnTo);
   const wideTools = useMediaQuery('(min-width: 1280px)');
   const reducedMotion = useReducedMotion();
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -238,7 +240,7 @@ export function TranscricaoDetalhePage(): React.ReactElement {
     }
   }
 
-  async function createFolder(name: string): Promise<void> {
+  async function createFolder(name: string): Promise<boolean> {
     setOrganizing(true);
     try {
       const res = await fetch('/api/library/folders', {
@@ -254,15 +256,17 @@ export function TranscricaoDetalhePage(): React.ReactElement {
       if (!res.ok || !body.folder) {
         toast.error(body.error ?? translate('library.folderError'));
         setOrganizing(false);
-        return;
+        return false;
       }
       await refreshFolders();
       await moveToFolder(body.folder.id);
+      return true;
     } catch (e) {
       toast.error(translate('library.folderError'), {
         description: e instanceof Error ? e.message : undefined,
       });
       setOrganizing(false);
+      return false;
     }
   }
 
@@ -283,7 +287,7 @@ export function TranscricaoDetalhePage(): React.ReactElement {
       }
       if (status === 'TRASH') {
         toast.success(translate('library.movedToTrash'));
-        navigate('/transcricoes');
+        navigate(libraryPath);
         return;
       }
       toast.success(
@@ -408,12 +412,12 @@ export function TranscricaoDetalhePage(): React.ReactElement {
         : translate('library.content');
   const previewSrc = resolveTranscriptPreviewSrc(t.id, t.thumbnailUrl);
 
-  const completionWarnings: unknown[] = Array.isArray(location.state?.capture?.warnings)
-    ? location.state.capture.warnings
+  const completionWarnings: unknown[] = Array.isArray(readerState?.capture?.warnings)
+    ? readerState.capture.warnings
     : [];
   const documentTools = (
     <div className="flex min-w-0 flex-col gap-6">
-      {(wideTools || t.originalObjectKey) && (
+      {((wideTools && (t.previewObjectKey || t.thumbnailUrl)) || t.originalObjectKey) && (
         <section className="border-b border-[var(--color-app-border)] pb-5">
           {t.originalObjectKey && t.originalMimeType ? (
             <UploadMediaViewer
@@ -426,11 +430,31 @@ export function TranscricaoDetalhePage(): React.ReactElement {
             <img
               src={previewSrc}
               alt=""
-              className="w-full aspect-video object-cover"
+              className="aspect-video w-full rounded-xl object-cover"
               loading="lazy"
             />
           )}
         </section>
+      )}
+
+      {canUseContextualActions && (
+        <LinkedNotesCard
+          notes={linkedNotesData?.notes ?? []}
+          loading={linkedNotesLoading}
+          title={linkedNoteTitle}
+          content={linkedNoteContent}
+          anchor={linkedNoteAnchor}
+          creating={creatingLinkedNote}
+          composerOpen={linkedNotesOpen}
+          locale={locale}
+          onTitleChange={setLinkedNoteTitle}
+          onContentChange={setLinkedNoteContent}
+          onAnchorChange={setLinkedNoteAnchor}
+          onComposerOpenChange={setLinkedNotesOpen}
+          onOpenAnchor={() => setToolsOpen(false)}
+          onCreate={() => void createLinkedNote(t)}
+          t={translate}
+        />
       )}
 
       <section className="border-b border-[var(--color-app-border)] pb-5">
@@ -443,11 +467,29 @@ export function TranscricaoDetalhePage(): React.ReactElement {
             onCreate={createFolder}
             t={translate}
           />
-          <TagsControl tags={t.tags} translate={translate} />
-          <details open={wideTools} className="space-y-4">
-            <summary className="flex min-h-11 cursor-pointer items-center text-sm text-[var(--color-app-muted)]">
-              {translate('design.metadata')}
-            </summary>
+          {t.tags.length > 0 && <TagsControl tags={t.tags} translate={translate} />}
+        </div>
+      </section>
+      <div>
+        <Disclosure title={translate('design.metadata')}>
+          <div className="space-y-3">
+            {t.source !== 'WEB' && (
+              <MetaRow
+                Icon={FileText}
+                label={translate('library.captureMethod')}
+                value={
+                  isDocumentTranscript
+                    ? translate('library.method.document')
+                    : isVisualTranscript
+                      ? translate('library.method.visualAnalysis')
+                      : t.transcriptionMethod === 'SUBTITLES'
+                        ? translate('library.method.officialSubtitles')
+                        : t.transcriptionMethod === 'X_SEARCH'
+                          ? translate('library.postAnalysis')
+                          : translate('library.method.aiTranscript')
+                }
+              />
+            )}
             {/* Duração só faz sentido pra vídeos */}
             {t.source !== 'WEB' && !isVisualTranscript && !isDocumentTranscript && (
               <MetaRow
@@ -484,102 +526,82 @@ export function TranscricaoDetalhePage(): React.ReactElement {
               <MetaRow
                 Icon={FileText}
                 label={translate('library.cost')}
-                value={formatUsd(t.totalCostUsd)}
+                value={formatUsd(t.totalCostUsd, locale)}
                 mono
               />
             )}
-          </details>
-        </div>
-      </section>
-
-      {canUseContextualActions && (
-        <div className="order-5 lg:order-none">
-          <LinkedNotesCard
-            notes={linkedNotesData?.notes ?? []}
-            loading={linkedNotesLoading}
-            title={linkedNoteTitle}
-            content={linkedNoteContent}
-            anchor={linkedNoteAnchor}
-            creating={creatingLinkedNote}
-            composerOpen={linkedNotesOpen}
-            locale={locale}
-            onTitleChange={setLinkedNoteTitle}
-            onContentChange={setLinkedNoteContent}
-            onAnchorChange={setLinkedNoteAnchor}
-            onComposerOpenChange={setLinkedNotesOpen}
-            onCreate={() => void createLinkedNote(t)}
-            t={translate}
-          />
-        </div>
-      )}
-
-      <section className="border-b border-[var(--color-app-border)] pb-5">
-        <div className="space-y-3">
-          {canReprocess && (
-            <Button
-              variant="outline"
-              size="default"
-              className="w-full"
-              disabled={reprocessing || reprocessActive}
-              onClick={() => setConfirmReprocess(true)}
-            >
-              <RotateCw className="h-3.5 w-3.5" />
-              {reprocessActive ? translate('capture.reprocessing') : translate('capture.reprocess')}
-            </Button>
-          )}
-          {t.status === 'ARCHIVED' || t.status === 'TRASH' ? (
-            <Button
-              variant="outline"
-              size="default"
-              className="w-full"
-              disabled={lifecycleLoading}
-              onClick={() => void updateLifecycle('ACTIVE')}
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              {translate('library.restore')}
-            </Button>
-          ) : (
-            <Button
-              variant="outline"
-              size="default"
-              className="w-full"
-              disabled={lifecycleLoading}
-              onClick={() => void updateLifecycle('ARCHIVED')}
-            >
-              <Archive className="h-3.5 w-3.5" />
-              {translate('library.archive')}
-            </Button>
-          )}
-          {t.status === 'TRASH' ? (
-            <Button
-              variant="destructive"
-              size="default"
-              className="w-full"
-              disabled={deleting}
-              onClick={() => setConfirmDelete(true)}
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              {translate('library.deletePermanently')}
-            </Button>
-          ) : (
-            <Button
-              variant="outline"
-              size="default"
-              className="w-full border-red-500/25 text-[var(--color-app-danger)] hover:bg-red-500/10 hover:text-red-100"
-              disabled={lifecycleLoading}
-              onClick={() => void updateLifecycle('TRASH')}
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              {translate('library.moveToTrash')}
-            </Button>
-          )}
-        </div>
-      </section>
+          </div>
+        </Disclosure>
+        <Disclosure title={translate('library.manageContent')}>
+          <div className="space-y-2">
+            {canReprocess && (
+              <Button
+                variant="outline"
+                size="default"
+                className="w-full"
+                disabled={reprocessing || reprocessActive}
+                onClick={() => setConfirmReprocess(true)}
+              >
+                <RotateCw className="h-3.5 w-3.5" />
+                {reprocessActive
+                  ? translate('capture.reprocessing')
+                  : translate('capture.reprocess')}
+              </Button>
+            )}
+            {t.status === 'ARCHIVED' || t.status === 'TRASH' ? (
+              <Button
+                variant="outline"
+                size="default"
+                className="w-full"
+                disabled={lifecycleLoading}
+                onClick={() => void updateLifecycle('ACTIVE')}
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                {translate('library.restore')}
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                size="default"
+                className="w-full"
+                disabled={lifecycleLoading}
+                onClick={() => void updateLifecycle('ARCHIVED')}
+              >
+                <Archive className="h-3.5 w-3.5" />
+                {translate('library.archive')}
+              </Button>
+            )}
+            {t.status === 'TRASH' ? (
+              <Button
+                variant="destructive"
+                size="default"
+                className="w-full"
+                disabled={deleting}
+                onClick={() => setConfirmDelete(true)}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {translate('library.deletePermanently')}
+              </Button>
+            ) : (
+              <Button
+                variant="destructive"
+                size="default"
+                className="w-full"
+                disabled={lifecycleLoading}
+                onClick={() => void updateLifecycle('TRASH')}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {translate('library.moveToTrash')}
+              </Button>
+            )}
+          </div>
+        </Disclosure>
+      </div>
 
       {canUseContextualActions && <TranscriptInterestFeedback key={t.id} transcriptId={t.id} />}
 
       {t.source !== 'UPLOAD' && isExternalSourceUrl(t.url) && (
-        <Button variant="outline" size="default" className="order-5 w-full lg:order-none" asChild>
+        <Button variant="outline" size="default" className="w-full" asChild>
           <a href={t.url} target="_blank" rel="noreferrer">
             {t.source === 'WEB' ? translate('library.openPage') : translate('library.openVideo')}
             <ExternalLink className="h-3 w-3" />
@@ -587,7 +609,7 @@ export function TranscricaoDetalhePage(): React.ReactElement {
         </Button>
       )}
       {t.originalObjectKey && (
-        <Button variant="outline" size="default" className="order-5 w-full lg:order-none" asChild>
+        <Button variant="outline" size="default" className="w-full" asChild>
           <a href={`/api/transcripts/${t.id}/original`} target="_blank" rel="noreferrer">
             {translate('library.openOriginalUpload')}
             <ExternalLink className="h-3 w-3" />
@@ -599,94 +621,52 @@ export function TranscricaoDetalhePage(): React.ReactElement {
 
   return (
     <>
-      <PageShell width="wide" className="relative overflow-x-clip pb-28 sm:pb-32">
-        <Button variant="ghost" size="sm" asChild className="mb-6 -ml-2 hidden sm:inline-flex">
-          <Link to="/transcricoes">
+      <PageShell width="wide" className="relative space-y-5 pb-28 sm:space-y-6 sm:pb-32">
+        <Button variant="ghost" size="sm" asChild className="-ml-3 hidden md:inline-flex">
+          <Link to={libraryPath}>
             <ArrowLeft className="h-3.5 w-3.5" />
             {translate('library.detailBack')}
           </Link>
         </Button>
 
-        <header className="mb-6 space-y-4 sm:mb-8">
-          <h1 className="max-w-full break-words font-display text-[28px] font-semibold leading-[1.16] tracking-[-0.03em] text-balance [overflow-wrap:anywhere] sm:text-[36px] lg:text-[40px]">
+        <header className="space-y-2">
+          <h1 className="max-w-[38ch] break-words font-display text-[28px] font-semibold leading-[1.16] tracking-[-0.03em] text-balance [overflow-wrap:anywhere] sm:text-[36px] lg:text-[40px]">
             {t.title}
           </h1>
-          <div className="flex items-center gap-2 flex-wrap">
-            {/* Source primário — clarifica origem do conteúdo */}
-            <Badge variant={t.source === 'WEB' ? 'muted' : 'success'} className="text-[10px]">
-              {t.source === 'WEB' && (
-                <>
-                  <Globe className="h-3 w-3" />
-                  {translate('library.source.web')}
-                </>
-              )}
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[var(--color-app-muted)]">
+            <span className="font-medium text-[var(--color-app-subtle)]">
+              {t.source === 'WEB' && translate('library.source.web')}
               {t.source === 'YOUTUBE' && 'YouTube'}
               {t.source === 'INSTAGRAM' && 'Instagram Reel'}
               {t.source === 'TIKTOK' && 'TikTok'}
               {t.source === 'X' && 'X'}
               {t.source === 'UPLOAD' && 'Upload'}
-            </Badge>
-            {/* Método de extração — só faz sentido pra vídeos */}
-            {t.source !== 'WEB' && (
-              <Badge
-                variant={t.transcriptionMethod === 'SUBTITLES' ? 'success' : 'default'}
-                className="text-[10px]"
+            </span>
+            {t.channel && <span className="min-w-0 [overflow-wrap:anywhere]">{t.channel}</span>}
+            {isExternalSourceUrl(t.url) && (
+              <a
+                href={t.url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-11 min-w-0 max-w-full items-center gap-1.5 text-[var(--color-accent-primary)] underline-offset-4 hover:underline"
+                title={t.url}
               >
-                {isDocumentTranscript ? (
-                  translate('library.method.document')
-                ) : isVisualTranscript ? (
-                  translate('library.method.visualAnalysis')
-                ) : t.transcriptionMethod === 'SUBTITLES' ? (
-                  translate('library.method.officialSubtitles')
-                ) : (
-                  <>
-                    <Sparkles className="h-3 w-3 inline mr-1" />{' '}
-                    {translate('library.method.aiTranscript')}
-                  </>
-                )}
-              </Badge>
+                <span className="truncate">{sourceDisplayLine(t.url) ?? t.url}</span>
+                <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+              </a>
             )}
-            {t.language && (
-              <Badge variant="outline" className="text-[10px] uppercase tracking-wider">
-                {t.language}
-              </Badge>
+            {t.source === 'UPLOAD' && t.originalFilename && (
+              <span className="min-w-0 truncate" title={t.originalFilename}>
+                {t.originalFilename}
+              </span>
             )}
             {t.status === 'ARCHIVED' && (
-              <Badge variant="muted" className="text-[10px]">
-                {translate('library.statusArchived')}
-              </Badge>
+              <Badge variant="muted">{translate('library.statusArchived')}</Badge>
             )}
             {t.status === 'TRASH' && (
-              <Badge variant="danger" className="text-[10px]">
-                {translate('library.statusTrash')}
-              </Badge>
+              <Badge variant="danger">{translate('library.statusTrash')}</Badge>
             )}
           </div>
-          {t.channel && (
-            <p className="text-[15px] text-[var(--color-app-muted)] break-words [overflow-wrap:anywhere]">
-              {t.channel}
-            </p>
-          )}
-          {isExternalSourceUrl(t.url) && (
-            <a
-              href={t.url}
-              target="_blank"
-              rel="noreferrer"
-              className="group/source inline-flex max-w-full items-center gap-1.5 text-sm text-[var(--color-app-muted)] transition-colors hover:text-[var(--color-accent-primary)]"
-              title={t.url}
-            >
-              <ExternalLink className="h-3.5 w-3.5 shrink-0 opacity-70 group-hover/source:opacity-100" />
-              <span className="min-w-0 truncate font-mono text-[13px] tracking-tight">
-                {sourceDisplayLine(t.url) ?? t.url}
-              </span>
-            </a>
-          )}
-          {t.source === 'UPLOAD' && t.originalFilename && (
-            <p className="inline-flex max-w-full items-center gap-1.5 text-sm text-[var(--color-app-muted)]">
-              <FileText className="h-3.5 w-3.5 shrink-0 opacity-70" />
-              <span className="min-w-0 truncate font-mono text-[13px]">{t.originalFilename}</span>
-            </p>
-          )}
         </header>
         {completionWarnings.length > 0 && (
           <section className="max-w-3xl space-y-2 rounded-xl border border-[var(--color-app-border)] px-4 py-3">
@@ -697,20 +677,24 @@ export function TranscricaoDetalhePage(): React.ReactElement {
         {reprocessJob && <CaptureJobCard job={reprocessJob} live onChange={setReprocessJob} />}
         <nav
           aria-label={translate('design.documentTools')}
-          className="flex flex-wrap items-center gap-2 border-b border-[var(--color-app-border)] pb-4"
+          className="flex flex-wrap items-center gap-1 border-b border-[var(--color-app-border)] pb-3 sm:gap-2"
         >
-          <Button asChild variant="secondary">
+          <Button asChild variant="ghost" className="px-2.5 text-[var(--color-accent-primary)]">
             <a href="#document-content">{translate('design.readContent')}</a>
           </Button>
           {canUseContextualActions && (
-            <Button asChild variant="ghost">
+            <Button asChild variant="ghost" className="px-2.5">
               <a href="#document-connections">{translate('design.relationships')}</a>
             </Button>
           )}
           {!wideTools && (
             <Dialog open={toolsOpen} onOpenChange={setToolsOpen}>
               <DialogTrigger asChild>
-                <Button variant="secondary" aria-label={translate('design.documentTools')}>
+                <Button
+                  variant="outline"
+                  className="ml-auto px-2.5"
+                  aria-label={translate('design.documentTools')}
+                >
                   <MoreHorizontal className="h-4 w-4" aria-hidden />
                   {translate('design.options')}
                 </Button>
@@ -730,7 +714,7 @@ export function TranscricaoDetalhePage(): React.ReactElement {
             <section id="document-content" tabIndex={-1} className="scroll-mt-6 space-y-4">
               {renderMode === 'markdown' ? (
                 <section className="space-y-3">
-                  <h2 className="font-display text-base font-semibold tracking-tight text-[var(--color-app-subtle)] sm:text-lg">
+                  <h2 className="font-display text-xl font-semibold tracking-tight text-[var(--color-app-fg)]">
                     {contentHeading}
                   </h2>
                   <div className="min-w-0 max-w-[75ch]">
@@ -745,19 +729,24 @@ export function TranscricaoDetalhePage(): React.ReactElement {
                   anchors={(linkedNotesData?.notes ?? []).flatMap((note) =>
                     note.transcriptSources.flatMap((source) => source.anchors),
                   )}
-                  onCreateAnnotation={(selection) => {
-                    setLinkedNoteAnchor(selection);
-                    if (!wideTools) setToolsOpen(true);
-                    setLinkedNotesOpen(true);
-                    window.setTimeout(
-                      () =>
-                        document.getElementById('linked-notes-card')?.scrollIntoView({
-                          behavior: reducedMotion ? 'auto' : 'smooth',
-                          block: 'center',
-                        }),
-                      0,
-                    );
-                  }}
+                  onCreateAnnotation={
+                    canUseContextualActions
+                      ? (selection) => {
+                          setLinkedNoteAnchor(selection);
+                          if (!wideTools) setToolsOpen(true);
+                          setLinkedNotesOpen(true);
+                          window.setTimeout(() => {
+                            document
+                              .getElementById('linked-note-title')
+                              ?.focus({ preventScroll: true });
+                            document.getElementById('linked-notes-card')?.scrollIntoView({
+                              behavior: reducedMotion ? 'auto' : 'smooth',
+                              block: 'center',
+                            });
+                          }, 0);
+                        }
+                      : undefined
+                  }
                 />
               )}{' '}
             </section>
@@ -800,7 +789,9 @@ export function TranscricaoDetalhePage(): React.ReactElement {
 
           {/* Sidebar: metadata + thumbnail */}
           {wideTools && (
-            <aside className="flex min-w-0 flex-col gap-6 self-start">{documentTools}</aside>
+            <aside className="min-w-0 self-start border-l border-[var(--color-app-border)] pl-5">
+              {documentTools}
+            </aside>
           )}
         </div>
       </PageShell>
@@ -843,7 +834,7 @@ function LibraryFolderControl({
   folderId: string | null;
   organizing: boolean;
   onMove: (folderId: string | null) => Promise<void>;
-  onCreate: (name: string) => Promise<void>;
+  onCreate: (name: string) => Promise<boolean>;
   t: TranslateFn;
 }): React.ReactElement {
   const [name, setName] = useState('');
@@ -852,8 +843,7 @@ function LibraryFolderControl({
   async function submit(): Promise<void> {
     const trimmed = name.trim();
     if (!trimmed) return;
-    await onCreate(trimmed);
-    setName('');
+    if (await onCreate(trimmed)) setName('');
   }
 
   return (
@@ -887,8 +877,9 @@ function LibraryFolderControl({
           onKeyDown={(e) => {
             if (e.key === 'Enter') void submit();
           }}
+          aria-label={t('library.newFolderPlaceholder')}
           placeholder={t('library.newFolderPlaceholder')}
-          className="min-w-0 flex-1 h-9 rounded-lg border border-[var(--color-app-border)] bg-[var(--color-app-surface)] px-3 text-xs text-[var(--color-app-fg)] placeholder:text-[var(--color-app-muted)] focus:outline-none focus:border-[var(--theme-focus)] focus:ring-2 focus:ring-[var(--color-accent-primary-soft)]"
+          className="min-w-0 flex-1 h-11 rounded-lg border border-[var(--color-app-border-strong)] bg-[var(--color-app-bg-elevated)] px-3 text-sm text-[var(--color-app-fg)] placeholder:text-[var(--color-app-muted)] focus:outline-none focus:border-[var(--theme-focus)] focus:ring-2 focus:ring-[var(--color-accent-primary-soft)]"
           disabled={organizing}
           maxLength={120}
         />
@@ -926,7 +917,7 @@ function TagsControl({
           {tags.map((tag) => (
             <span
               key={tag.id}
-              className="inline-flex max-w-full items-center gap-1 truncate rounded-full border border-[var(--color-app-border)] bg-[var(--color-app-surface)] px-2 py-0.5 text-[11px] text-[var(--color-app-subtle)]"
+              className="inline-flex max-w-full items-center gap-1 truncate rounded-full border border-[var(--color-app-border)] bg-[var(--color-app-surface)] px-2 py-0.5 text-xs text-[var(--color-app-subtle)]"
             >
               <Tags className="h-2.5 w-2.5 shrink-0 text-[var(--color-accent-violet)]/80" />
               <span className="truncate">{tag.name}</span>
@@ -955,9 +946,7 @@ function MetaRow({
         <Icon className="h-3.5 w-3.5 text-[var(--color-app-muted)]" />
       </div>
       <div className="min-w-0 flex-1">
-        <p className="text-[10px] uppercase tracking-[0.15em] text-[var(--color-app-muted)] font-medium">
-          {label}
-        </p>
+        <p className="text-xs font-medium text-[var(--color-app-muted)]">{label}</p>
         <p
           className={
             mono

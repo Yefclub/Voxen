@@ -17,7 +17,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../components/ui/dialog';
-import { Search, Link2, ArrowRight } from '../components/ui/icons';
+import { ArrowRight } from '../components/ui/icons';
+import { AssistantWelcome, AssistantSuggestions } from '../components/assistant/assistant-welcome';
 import { AssistantComposer } from '../components/assistant/assistant-composer';
 import { AssistantProposalCard } from '../components/assistant/assistant-proposal';
 import { AssistantPreferences } from '../components/assistant/assistant-preferences';
@@ -50,6 +51,7 @@ export function ChatPage(): React.ReactElement {
   }, []);
   const [editing, setEditing] = useState<{ message: AssistantMessage; text?: string } | null>(null);
   const scroll = useRef<HTMLDivElement>(null);
+  const dock = useRef<HTMLDivElement>(null);
   const nonce = useRef<{ text: string; id: string } | null>(null);
   const [attachment, setAttachment] = useState<AssistantAttachmentValue | null>(null);
   const submission = useRef<AbortController | null>(null);
@@ -214,14 +216,7 @@ export function ChatPage(): React.ReactElement {
           {progressLabel}
         </p>
         <section data-chat-stage data-empty={empty ? 'true' : 'false'} className="assistant-stage">
-          {empty && (
-            <div data-chat-welcome className="mx-auto w-full max-w-[46rem] text-center">
-              <h2 className="mx-auto max-w-[24ch] font-heading text-[28px] font-medium leading-tight tracking-tight">
-                {copy.empty}
-              </h2>
-              <p className="sr-only">{copy.hint}</p>
-            </div>
-          )}
+          {empty && <AssistantWelcome />}
           <div
             ref={scroll}
             className={
@@ -359,7 +354,7 @@ export function ChatPage(): React.ReactElement {
               </ChatMessageList>
             </div>
           </div>
-          <div className="assistant-dock">
+          <div ref={dock} className="assistant-dock">
             <div className="mx-auto w-full max-w-[46rem]">
               {(scrollControl.isScrolledUp || newMessages.hasNewMessages) && (
                 <div className="assistant-jump">
@@ -381,6 +376,11 @@ export function ChatPage(): React.ReactElement {
                     />
                   </Button>
                 </div>
+              )}
+              {busy && !editing && !active && !notice && !chat.error && (
+                <p role="status" className="mb-3 text-sm text-[var(--color-app-muted)]">
+                  {copy.sending}
+                </p>
               )}
               {(notice || chat.error) && (
                 <p
@@ -421,19 +421,12 @@ export function ChatPage(): React.ReactElement {
             </div>
           </div>
           {empty && !text.trim() && !attachment && (
-            <div
-              data-chat-suggestions
-              className="assistant-suggestions mx-auto w-full max-w-[46rem] flex-col"
-            >
-              <Button variant="ghost" size="sm" onClick={() => setText(copy.recentPrompt)}>
-                <Search className="h-4 w-4 shrink-0" />
-                {copy.recentSuggestion}
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => setText(copy.connectPrompt)}>
-                <Link2 className="h-4 w-4 shrink-0" />
-                {copy.connectSuggestion}
-              </Button>
-            </div>
+            <AssistantSuggestions
+              onChoose={(prompt) => {
+                setText(prompt);
+                dock.current?.querySelector<HTMLElement>('[contenteditable="true"]')?.focus();
+              }}
+            />
           )}
         </section>
       </div>

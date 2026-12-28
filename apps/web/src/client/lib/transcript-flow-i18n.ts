@@ -1,4 +1,7 @@
 export const ptBrTranscriptFlowMessages = {
+  'library.manageContent': 'Gerenciar conteúdo',
+  'library.captureMethod': 'Método de captura',
+  'transcript.copyFailed': 'Não foi possível copiar. Selecione o texto e copie manualmente.',
   'library.summary': 'Resumo',
   'library.summaryDescription': 'Use a IA para criar um resumo estruturado em markdown.',
   'library.generateSummary': 'Gerar resumo',
@@ -34,6 +37,9 @@ export const ptBrTranscriptFlowMessages = {
 } as const;
 
 export const enTranscriptFlowMessages: Record<keyof typeof ptBrTranscriptFlowMessages, string> = {
+  'library.manageContent': 'Manage content',
+  'library.captureMethod': 'Capture method',
+  'transcript.copyFailed': 'Could not copy. Select the text and copy it manually.',
   'library.summary': 'Summary',
   'library.summaryDescription': 'Use AI to create a structured markdown summary.',
   'library.generateSummary': 'Generate summary',

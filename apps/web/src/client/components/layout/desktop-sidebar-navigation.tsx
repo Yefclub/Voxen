@@ -24,7 +24,9 @@ export function DesktopSidebarNavigation({
 }): React.ReactElement {
   const { t } = useI18n();
   const { pathname } = useLocation();
-  const items = NAV.filter((item) => !item.adminOnly || user.role === 'ADMIN');
+  const items = NAV.filter(
+    (item) => item.to !== '/capturar' && (!item.adminOnly || user.role === 'ADMIN'),
+  );
   return (
     <div className="desktop-navigation">
       <SidebarHeader className="desktop-nav-header">
@@ -36,10 +38,12 @@ export function DesktopSidebarNavigation({
             aria-hidden={collapsed || undefined}
           >
             <span aria-hidden="true">
-              <Logo size={32} withWordmark={false} />
+              <Logo size={36} withWordmark={false} />
             </span>
             <span className="min-w-0">
-              <span className="block font-heading text-lg font-semibold tracking-tight">Voxen</span>
+              <span className="block font-display text-[22px] leading-tight font-semibold tracking-tight">
+                Voxen
+              </span>
               <span className="block text-xs text-[var(--color-app-muted)]">
                 {t('shell.knowledgeBase')}
               </span>
@@ -63,12 +67,13 @@ export function DesktopSidebarNavigation({
           </IconButton>
         </div>
         <Button
-          variant="primary"
+          variant={pathname === '/capturar' ? 'secondary' : 'primary'}
           asChild
           className="desktop-new-capture h-11 min-h-11 justify-start gap-0 p-0"
         >
           <WorkspaceLink
             href="/capturar"
+            aria-current={pathname === '/capturar' ? 'page' : undefined}
             aria-label={t('capture.new')}
             title={collapsed ? t('capture.new') : undefined}
           >

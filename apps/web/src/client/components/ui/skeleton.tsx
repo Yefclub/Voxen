@@ -7,7 +7,10 @@ export function Skeleton({
 }: React.HTMLAttributes<HTMLDivElement>): React.ReactElement {
   return (
     <div
-      className={cn('animate-pulse rounded-md bg-[var(--color-app-surface-hover)]', className)}
+      className={cn(
+        'animate-pulse motion-reduce:animate-none rounded-md bg-[var(--color-app-surface-hover)]',
+        className,
+      )}
       {...props}
     />
   );

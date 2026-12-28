@@ -77,7 +77,7 @@ export function QrLoginPage(): React.ReactElement {
           {phase === 'success' && (
             <>
               <div className="mx-auto relative">
-                <div className="relative flex h-14 w-14 mx-auto items-center justify-center rounded-2xl bg-emerald-500/10 border border-emerald-500/40">
+                <div className="relative flex h-14 w-14 mx-auto items-center justify-center rounded-2xl bg-[var(--color-accent-primary-soft)] border border-[var(--color-app-border)]">
                   <CheckCircle2 className="h-6 w-6 text-[var(--color-app-success-fg)]" />
                 </div>
               </div>

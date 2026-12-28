@@ -13,7 +13,7 @@ inside the established Voxen identity. Inherited FORM seed: `386810c868ac3e64`.
 
 ## Direction
 
-Retain the emerald Light/Dark tokens, Bricolage/Inter typography, brand mark,
+Retain the indigo Light/Dark tokens, Bricolage/Inter typography, brand mark,
 all authorized destinations and the approved phone navigation. Replace the
 desktop inset content frame and topbar with the ordinary shadcn sidebar
 composition: fixed header/actions, scrollable grouped menu, fixed footer.
@@ -52,7 +52,7 @@ desktop and chat changes through a targeted merge.
 ### Sidebar geometry and motion refinement — spec 233
 
 THESIS: keep the continuous workspace and grouped navigation while correcting
-collapsed control alignment. OWN-WORLD: preserve the existing emerald tokens,
+collapsed control alignment. OWN-WORLD: preserve the existing indigo tokens,
 type and 264/64 px sidebar. STORY: an icon cell stays 44 px while labels fade,
 the available-release region folds, and the workspace follows the same 200 ms
 transition. FIRST VIEWPORT: capture, navigation, toggle and avatar share the

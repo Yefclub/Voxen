@@ -30,10 +30,36 @@ export const MAX_CHAIN_LENGTH = 4;
 
 const entryKey = (entry: ChainEntry) => `${entry.provider}::${entry.model}`;
 
+function sameChain(a: Chains, b: Chains, role: AiRoleId): boolean {
+  return (a[role] ?? []).map(entryKey).join('|') === (b[role] ?? []).map(entryKey).join('|');
+}
+
 export function chainsEqual(a: Chains, b: Chains): boolean {
-  return AI_ROLE_IDS.every(
-    (role) => (a[role] ?? []).map(entryKey).join('|') === (b[role] ?? []).map(entryKey).join('|'),
-  );
+  return AI_ROLE_IDS.every((role) => sameChain(a, b, role));
+}
+
+type RoleDraft = { chains: Chains; reasoning: Reasoning };
+
+/** A credential refresh can fill empty roles or remove a provider. Keep independent edits. */
+export function mergeRoleDraft(
+  previous: RoleDraft,
+  draft: RoleDraft,
+  next: RoleDraft,
+  configured: ReadonlySet<AiProviderId>,
+): RoleDraft {
+  const chains = { ...next.chains };
+  const reasoning = { ...next.reasoning };
+  for (const role of AI_ROLE_IDS) {
+    if (!sameChain(previous.chains, draft.chains, role)) {
+      chains[role] = (draft.chains[role] ?? []).filter(
+        (entry) => entry.provider === 'local' || configured.has(entry.provider),
+      );
+    }
+    if (role !== 'stt' && previous.reasoning[role] !== draft.reasoning[role]) {
+      reasoning[role] = draft.reasoning[role];
+    }
+  }
+  return { chains, reasoning };
 }
 
 export function reasoningEqual(a: Reasoning, b: Reasoning): boolean {
@@ -130,7 +156,7 @@ export function RoleChainsEditor({
   }
 
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className="grid gap-5 lg:grid-cols-2">
       {AI_ROLE_IDS.map((role) => {
         const chain = chains[role] ?? [];
         const used = new Set(chain.map(entryKey));
@@ -159,11 +185,13 @@ export function RoleChainsEditor({
         return (
           <div
             key={role}
-            className="space-y-2 rounded-lg border border-[var(--color-app-border)] p-3"
+            className="min-w-0 space-y-3 rounded-xl border border-[var(--color-app-border)] bg-[var(--color-app-bg-elevated)] p-4 sm:p-5"
           >
             <div className="space-y-0.5">
-              <Label htmlFor={addId}>{t(`account.ai.role.${role}`)}</Label>
-              <p className="text-[11px] text-[var(--color-app-muted)]">
+              <Label htmlFor={addId} className="font-display text-base font-semibold">
+                {t(`account.ai.role.${role}`)}
+              </Label>
+              <p className="text-xs leading-relaxed text-[var(--color-app-muted)]">
                 {t(`account.ai.role.${role}Hint`)}
               </p>
             </div>
@@ -177,60 +205,68 @@ export function RoleChainsEditor({
                   return (
                     <li
                       key={entryKey(entry)}
-                      className="flex flex-wrap items-center justify-end gap-1 rounded-md bg-[var(--color-app-surface)] py-1.5 pl-2.5 pr-1"
+                      className="flex flex-wrap items-center justify-end gap-1 rounded-lg bg-[var(--color-app-surface)] py-2.5 pl-3 pr-2"
                     >
-                      <div className="min-w-0 flex-1 max-[420px]:min-w-full">
-                        <p className="text-[10px] font-medium uppercase tracking-wide text-[var(--color-app-muted)]">
+                      <div className="min-w-0 flex-[1_1_12rem] space-y-0.5 max-[420px]:min-w-full">
+                        <p className="text-xs font-medium text-[var(--color-app-subtle)]">
                           {index === 0
                             ? t('account.ai.chainPrimary')
                             : t('account.ai.chainFallback', { n: index })}
                         </p>
-                        <p className="flex flex-wrap items-center gap-1.5 break-words text-sm text-[var(--color-app-fg)]">
+                        <p className="flex flex-wrap items-center gap-1.5 [overflow-wrap:anywhere] text-sm font-medium text-[var(--color-app-fg)]">
                           {shown.label}
                           {unavailable && (
-                            <Badge variant="muted" className="px-1.5 text-[10px]">
+                            <Badge variant="muted" className="px-1.5 text-xs">
                               {t('account.ai.local.unavailable')}
                             </Badge>
                           )}
                         </p>
                         {shown.inputs && (
-                          <p className="text-[11px] text-[var(--color-app-muted)]">
+                          <p className="text-xs leading-relaxed text-[var(--color-app-muted)]">
                             {shown.inputs}
                           </p>
                         )}
                         {shown.hint && (
-                          <p className="text-[11px] text-[var(--color-app-muted)]">{shown.hint}</p>
+                          <p className="text-xs leading-relaxed text-[var(--color-app-muted)]">
+                            {shown.hint}
+                          </p>
                         )}
                       </div>
-                      <IconButton
-                        label={t('account.ai.moveUp')}
-                        className="h-7 w-7 max-[420px]:size-10"
-                        disabled={disabled || index === 0}
-                        onClick={() => move(role, index, -1)}
+                      <div
+                        className="flex shrink-0 items-center gap-1"
+                        role="group"
+                        aria-label={shown.label}
                       >
-                        <ChevronUp className="h-3.5 w-3.5" />
-                      </IconButton>
-                      <IconButton
-                        label={t('account.ai.moveDown')}
-                        className="h-7 w-7 max-[420px]:size-10"
-                        disabled={disabled || index === chain.length - 1}
-                        onClick={() => move(role, index, 1)}
-                      >
-                        <ChevronDown className="h-3.5 w-3.5" />
-                      </IconButton>
-                      <IconButton
-                        label={t('account.ai.removeEntry')}
-                        className="h-7 w-7 max-[420px]:size-10"
-                        disabled={disabled}
-                        onClick={() =>
-                          update(
-                            role,
-                            chain.filter((_, position) => position !== index),
-                          )
-                        }
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </IconButton>
+                        <IconButton
+                          label={t('account.ai.moveUp')}
+                          className="size-9 max-[420px]:size-11"
+                          disabled={disabled || index === 0}
+                          onClick={() => move(role, index, -1)}
+                        >
+                          <ChevronUp className="h-3.5 w-3.5" />
+                        </IconButton>
+                        <IconButton
+                          label={t('account.ai.moveDown')}
+                          className="size-9 max-[420px]:size-11"
+                          disabled={disabled || index === chain.length - 1}
+                          onClick={() => move(role, index, 1)}
+                        >
+                          <ChevronDown className="h-3.5 w-3.5" />
+                        </IconButton>
+                        <IconButton
+                          label={t('account.ai.removeEntry')}
+                          className="size-9 max-[420px]:size-11"
+                          disabled={disabled}
+                          onClick={() =>
+                            update(
+                              role,
+                              chain.filter((_, position) => position !== index),
+                            )
+                          }
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </IconButton>
+                      </div>
                     </li>
                   );
                 })}
@@ -246,7 +282,7 @@ export function RoleChainsEditor({
                 }
               }}
             >
-              <SelectTrigger id={addId} className="h-9 text-xs">
+              <SelectTrigger id={addId} className="h-11 text-sm">
                 <span className="flex min-w-0 items-center gap-2">
                   <Plus className="h-3.5 w-3.5 shrink-0" />
                   <SelectValue
@@ -259,7 +295,7 @@ export function RoleChainsEditor({
                   <SelectItem key={option.value} value={option.value} textValue={option.label}>
                     {option.label}
                     {option.inputs && (
-                      <span className="block text-[11px] text-[var(--color-app-muted)]">
+                      <span className="block text-xs leading-relaxed text-[var(--color-app-muted)]">
                         {option.inputs}
                       </span>
                     )}
@@ -268,7 +304,7 @@ export function RoleChainsEditor({
               </SelectContent>
             </Select>
             {role !== 'stt' && (
-              <div className="space-y-1 pt-1">
+              <div className="space-y-1.5 pt-1">
                 <Label htmlFor={`ai-reasoning-${role}`} className="text-xs">
                   {t('account.ai.reasoningLabel')}
                 </Label>
@@ -279,7 +315,7 @@ export function RoleChainsEditor({
                     onReasoningChange({ ...reasoning, [role]: value as ReasoningEffort })
                   }
                 >
-                  <SelectTrigger id={`ai-reasoning-${role}`} className="h-9 text-xs">
+                  <SelectTrigger id={`ai-reasoning-${role}`} className="h-11 text-sm">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -290,9 +326,6 @@ export function RoleChainsEditor({
                     ))}
                   </SelectContent>
                 </Select>
-                <p className="text-[11px] text-[var(--color-app-muted)]">
-                  {t('account.ai.reasoningHint')}
-                </p>
               </div>
             )}
           </div>

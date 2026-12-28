@@ -307,7 +307,7 @@ test.describe('workspace motion and control geometry (spec 233)', () => {
         if (await page.locator('#desktop-sidebar-close').count())
           await page.locator('#desktop-sidebar-close').click();
         const links = page.locator('#desktop-sidebar-navigation a');
-        expect(await links.count()).toBe(role === 'ADMIN' ? 10 : 9);
+        expect(await links.count()).toBe(role === 'ADMIN' ? 9 : 8);
         for (const link of await links.all()) {
           await link.scrollIntoViewIfNeeded();
           const box = (await link.boundingBox())!;

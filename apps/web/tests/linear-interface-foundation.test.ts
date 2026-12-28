@@ -24,10 +24,10 @@ describe('Voxen visual foundation', () => {
 
     expect(html).toContain('data-theme="dark"');
     expect(html).toContain('document.documentElement.dataset.theme = t');
-    expect(html).toContain('content="#141a18"');
+    expect(html).toContain('content="#101116"');
     expect(theme).toContain("export const DEFAULT_THEME = 'dark'");
-    expect(vite).toContain("theme_color: '#141a18'");
-    expect(vite).toContain("background_color: '#141a18'");
+    expect(vite).toContain("theme_color: '#101116'");
+    expect(vite).toContain("background_color: '#101116'");
   });
 
   test('centraliza ícones animados, dimensões e movimento reduzido sem Lucide direto', async () => {

@@ -1,7 +1,8 @@
 import { CaptureWarnings } from './capture-warnings';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
+  ChevronDown,
   ExternalLink,
   Link2,
   Paperclip,
@@ -22,6 +23,7 @@ import { captureCommand, type CaptureJob, type CaptureStatus } from '../../lib/c
 import { canRetry, captureLabel, isActiveCapture, platformLabel } from '../../lib/capture-state';
 import { useCaptureLive } from '../../lib/use-capture-live';
 import { captureErrorText } from './capture-notice';
+import { CaptureProgress } from './capture-progress';
 
 const STATUS: Record<CaptureStatus, { key: I18nKey; variant: BadgeProps['variant'] }> = {
   QUEUED: { key: 'job.status.queued', variant: 'muted' },
@@ -45,27 +47,30 @@ interface CaptureJobCardProps {
   /** Open an SSE stream while the job is active. */
   live: boolean;
   focused?: boolean;
+  submitting?: boolean;
   onChange: (job: CaptureJob) => void;
   /** Opens the composer's file picker (upload path after a blocked link). */
-  onUpload?: () => void;
+  onUpload?: (slot: HTMLElement) => void;
 }
 
 export function CaptureJobCard({
   job,
   live,
   focused = false,
+  submitting = false,
   onChange,
   onUpload,
 }: CaptureJobCardProps): React.ReactElement {
   const { t, locale } = useI18n();
   const navigate = useNavigate();
   const [pending, setPending] = useState<'cancel' | 'retry' | null>(null);
-  const [actionError, setActionError] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const uploadSlot = useRef<HTMLDivElement>(null);
   useCaptureLive(job, live, onChange);
 
   async function run(command: 'cancel' | 'retry'): Promise<void> {
     setPending(command);
-    setActionError(false);
+    setActionError(null);
     try {
       const { job: updated, result } = await captureCommand(job.id, command);
       if (updated) {
@@ -82,10 +87,10 @@ export function CaptureJobCard({
           action: { label: t('capture.configure'), onClick: () => navigate(target) },
         });
       } else {
-        toast.error(message);
+        setActionError(message);
       }
     } catch {
-      setActionError(true);
+      setActionError(t('capture.actionError'));
     } finally {
       setPending(null);
     }
@@ -95,7 +100,6 @@ export function CaptureJobCard({
   const status = STATUS[job.status];
   const label = captureLabel(job);
   const titleId = `capture-${job.id}-title`;
-  const percent = Math.max(0, Math.min(100, Math.round(job.percent ?? 0)));
   const finished = job.status === 'DONE' || job.status === 'COMPLETED_WITH_WARNINGS';
   const KindIcon = job.reprocessOf ? RotateCw : job.kind === 'upload' ? Paperclip : Link2;
   const subtitle = [
@@ -117,6 +121,7 @@ export function CaptureJobCard({
     job.costUsd !== null ? t('capture.cost', { cost: formatUsd(job.costUsd, locale) }) : null,
   ].filter(Boolean);
   const errorAction = job.error?.action;
+  const canUpload = job.status === 'FAILED' && errorAction === 'upload' && onUpload;
 
   return (
     <article
@@ -130,13 +135,20 @@ export function CaptureJobCard({
       )}
     >
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--color-app-border)] bg-[var(--color-app-bg-elevated)] text-[var(--color-app-muted)]">
+        <span
+          className={cn(
+            'flex size-9 shrink-0 items-center justify-center rounded-lg',
+            active
+              ? 'bg-[var(--color-accent-primary-soft)] text-[var(--color-accent-primary)]'
+              : 'bg-[var(--color-app-surface)] text-[var(--color-app-subtle)]',
+          )}
+        >
           <KindIcon className="h-4 w-4" aria-hidden />
         </span>
         <div className="min-w-0 flex-1 basis-[calc(100%-4rem)] sm:basis-0">
           <p
             id={titleId}
-            className="break-words text-[15px] font-medium leading-relaxed text-[var(--color-app-fg)]"
+            className="text-base leading-snug font-semibold text-[var(--color-app-fg)] [overflow-wrap:anywhere]"
             title={job.sourceUrl ?? label}
           >
             {label}
@@ -151,42 +163,13 @@ export function CaptureJobCard({
       </div>
 
       {active && (
-        <div className="mt-3 space-y-1.5">
-          <div className="flex items-center justify-between gap-3 text-xs">
-            <span
-              className="flex min-w-0 items-center gap-1.5 text-[var(--color-app-subtle)]"
-              aria-live="polite"
-            >
-              <Spinner size={12} className="shrink-0 text-[var(--color-app-muted)]" />
-              <span className="truncate">
-                {t(captureStageKey(job.stage ?? job.status.toLowerCase()))}
-              </span>
-            </span>
-            <span className="tabular-nums text-[var(--color-app-muted)]">{percent}%</span>
-          </div>
-          <div
-            role="progressbar"
-            aria-label={t('capture.progress')}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={percent}
-            className="h-1.5 overflow-hidden rounded-full bg-[var(--color-app-bg-elevated)]"
-          >
-            <div
-              className="h-full rounded-full bg-[var(--color-accent-primary)] transition-[width] duration-500 ease-out motion-reduce:transition-none"
-              style={{ width: `${Math.max(percent, 3)}%` }}
-            />
-          </div>
+        <div className="mt-5">
+          <CaptureProgress
+            label={t('capture.progress')}
+            stage={t(captureStageKey(job.stage ?? job.status.toLowerCase()))}
+            percent={job.percent}
+          />
         </div>
-      )}
-
-      {finished && doneMeta.length > 0 && (
-        <details className="mt-3 text-xs text-[var(--color-app-muted)]">
-          <summary className="inline-flex min-h-11 cursor-pointer items-center gap-2">
-            {t('capture.details')}
-          </summary>
-          <p className="break-words pb-2 leading-relaxed">{doneMeta.join(' · ')}</p>
-        </details>
       )}
 
       {job.status === 'COMPLETED_WITH_WARNINGS' && (
@@ -196,17 +179,20 @@ export function CaptureJobCard({
       )}
 
       {job.status === 'FAILED' && (
-        <p className="mt-3 break-words text-sm text-[var(--color-app-danger)]">
+        <p
+          role={focused ? 'alert' : undefined}
+          className="mt-3 text-sm leading-relaxed text-[var(--color-app-danger)] [overflow-wrap:anywhere]"
+        >
           {captureErrorText(t, job.error?.code ?? 'UNKNOWN', job.error?.message)}
         </p>
       )}
 
       {actionError && (
         <p role="alert" className="mt-3 text-sm text-[var(--color-app-danger)]">
-          {t('capture.actionError')}
+          {actionError}
         </p>
       )}
-      <div className="mt-3 flex flex-wrap gap-2 empty:hidden">
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 empty:hidden">
         {finished && job.transcript && (
           <Button asChild size="sm" variant="secondary">
             <Link to={`/transcricoes/${encodeURIComponent(job.transcript.id)}`}>
@@ -220,7 +206,7 @@ export function CaptureJobCard({
             type="button"
             size="sm"
             variant="secondary"
-            disabled={pending !== null}
+            disabled={pending !== null || submitting}
             onClick={() => void run('retry')}
           >
             {pending === 'retry' ? (
@@ -231,8 +217,16 @@ export function CaptureJobCard({
             {t('capture.retry')}
           </Button>
         )}
-        {job.status === 'FAILED' && errorAction === 'upload' && onUpload && (
-          <Button type="button" size="sm" variant="outline" onClick={onUpload}>
+        {canUpload && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={pending !== null || submitting}
+            onClick={() => {
+              if (uploadSlot.current) canUpload(uploadSlot.current);
+            }}
+          >
             <Upload className="h-3.5 w-3.5" aria-hidden />
             {t('capture.pickFile')}
           </Button>
@@ -261,7 +255,21 @@ export function CaptureJobCard({
             {t('capture.cancel')}
           </Button>
         )}
+        {finished && doneMeta.length > 0 && (
+          <details className="group/metadata min-w-0 text-sm text-[var(--color-app-muted)]">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 hover:text-[var(--color-app-fg)]">
+              {t('capture.details')}
+              <ChevronDown
+                aria-hidden
+                isAnimated={false}
+                className="size-4 shrink-0 group-open/metadata:rotate-180"
+              />
+            </summary>
+            <p className="pb-2 leading-relaxed [overflow-wrap:anywhere]">{doneMeta.join(' · ')}</p>
+          </details>
+        )}
       </div>
+      {canUpload && <div ref={uploadSlot} className="mt-4 empty:hidden" />}
     </article>
   );
 }

@@ -1,4 +1,4 @@
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useLayoutEffect, useRef } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { LogOut, Sparkles } from '@/components/ui/icons';
@@ -13,8 +13,7 @@ import {
   useIconCueGroup,
   useIconCueSignal,
 } from '../../lib/icon-cue';
-import { apiPost } from '../../lib/api';
-import { useMe } from '../../lib/hooks';
+import { useSignOut } from '../../lib/use-sign-out';
 import { DesktopSidebarNavigation } from './desktop-sidebar-navigation';
 import { NAV, NAV_SCOPES, NAV_SCOPE_LABELS, isNavItemActive, type NavItem } from './sidebar-nav';
 export { NAV, isNavItemActive } from './sidebar-nav';
@@ -110,15 +109,8 @@ export function SidebarChangelogButton(): React.ReactElement {
 
 export function SidebarSignOut(): React.ReactElement {
   const { t } = useI18n();
-  const { refresh } = useMe();
-  const navigate = useNavigate();
+  const signOut = useSignOut();
   const label = t('shell.signOut');
-
-  async function signOut(): Promise<void> {
-    await apiPost('/api/auth/sign-out').catch(() => undefined);
-    await refresh();
-    navigate('/entrar');
-  }
 
   return (
     <div className="shrink-0 border-t border-[var(--color-app-border)] p-3">

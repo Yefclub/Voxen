@@ -117,10 +117,11 @@ function PublicRouteBoundary({ children }: { children: ReactNode }): React.React
 }
 
 function FullscreenRouteLoading(): React.ReactElement {
+  const { t } = useI18n();
   return (
     <div className="flex min-h-dvh items-center justify-center p-6">
       <Spinner size={20} className="text-[var(--color-app-muted)]" />
-      <span className="sr-only">Carregando tela</span>
+      <span className="sr-only">{t('common.loading')}</span>
     </div>
   );
 }

@@ -12,6 +12,9 @@ import type {
 import {
   Box,
   BrainCircuit,
+  Check,
+  ChevronDown,
+  SlidersHorizontal,
   ChevronRight,
   ExternalLink,
   Layers3,
@@ -25,6 +28,7 @@ import { AnimatedPage } from '../components/motion/animated-page';
 import { GraphServerSearch } from '../components/graph-server-search';
 import { GraphIndexDeferredState, GraphIndexStatusBadge } from '../components/graph-index-feedback';
 import { Button } from '../components/ui/button';
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '../components/ui/sheet';
 import { ConfirmDialog } from '../components/ui/confirm-dialog';
 import { FetchError } from '../components/ui/fetch-error';
 import { Spinner } from '../components/ui/spinner';
@@ -58,7 +62,7 @@ import { KnowledgeGraphCanvas as BrainGraph2DCanvas } from '../components/graph/
 import { GraphViewportControls } from '../components/graph/graph-canvas-controls';
 import { useFetch } from '../lib/hooks';
 import { useI18n, type TranslateFn } from '../lib/i18n';
-import { useIsCoarsePointer } from '../lib/use-media-query';
+import { useIsCoarsePointer, useMediaQuery } from '../lib/use-media-query';
 import { useGraphIndexPolling } from '../lib/use-graph-index-polling';
 import { useTheme } from '../lib/theme-provider';
 import { cn } from '../lib/utils';
@@ -150,6 +154,10 @@ export function GrafoPage(): React.ReactElement {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mode, setMode] = useState<GraphMode>(DEFAULT_GRAPH_MODE);
   const [explorerOpen, setExplorerOpen] = useState(false);
+  const persistentExplorer = useMediaQuery('(min-width: 80rem)');
+  useEffect(() => {
+    if (persistentExplorer) setExplorerOpen(false);
+  }, [persistentExplorer]);
   const coarsePointer = useIsCoarsePointer();
   const navigate = useNavigate();
   const { t } = useI18n();
@@ -270,15 +278,30 @@ export function GrafoPage(): React.ReactElement {
   }, []);
   const fallbackTo2d = useCallback(() => setMode('2d'), []);
   const hasGraph = Boolean(model && model.layout.nodes.length > 0);
+  const explorer = data && filtered && insights && (
+    <GraphExplorer
+      sourceData={data}
+      visibleData={filtered}
+      insights={insights}
+      activeTypes={activeTypes}
+      palette={palette}
+      translate={t}
+      onToggleType={toggleType}
+      onReset={resetFilters}
+      onSelect={selectNode}
+    />
+  );
 
   return (
     <AnimatedPage className="h-full">
       <div className="flex h-full min-h-0 flex-col bg-[var(--color-app-bg)] text-[var(--color-app-fg)]">
         <header className="relative z-30 shrink-0 px-3 pb-3 pt-4 md:px-4">
           <div className="mb-3 flex min-w-0 items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-2.5">
               <BrainCircuit className="h-5 w-5 shrink-0 text-[var(--color-accent-primary)]" />
-              <h1 className="font-display text-xl font-semibold">{t('graph.title')}</h1>
+              <h1 className="font-display text-2xl font-semibold tracking-tight">
+                {t('shell.nav.graph')}
+              </h1>
               <GraphIndexStatusBadge
                 state={graphIndexState(indexing, indexDeferred, indexFailed, Boolean(data))}
                 translate={t}
@@ -310,7 +333,7 @@ export function GrafoPage(): React.ReactElement {
             <div
               role="group"
               aria-label={t('graph.viewMode')}
-              className="flex shrink-0 gap-0.5 rounded-lg border border-[var(--color-app-border)] bg-[var(--color-app-bg-elevated)] p-0.5"
+              className="flex shrink-0 gap-0.5 rounded-xl bg-[var(--color-app-surface)] p-0.5"
             >
               {(['2d', '3d'] as const).map((value) => (
                 <button
@@ -322,39 +345,48 @@ export function GrafoPage(): React.ReactElement {
                   onClick={() => setMode(value)}
                   title={t(value === '3d' ? 'graph.switchTo3d' : 'graph.switchTo2d')}
                   className={cn(
-                    'flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)]',
+                    'flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)]',
                     mode === value
-                      ? 'bg-[var(--color-app-surface-hover)] text-[var(--color-app-fg)]'
+                      ? 'bg-[var(--color-app-bg-elevated)] text-[var(--color-accent-primary)]'
                       : 'text-[var(--color-app-muted)] hover:text-[var(--color-app-fg)]',
                   )}
                 >
                   {value === '2d' ? (
-                    <Square className="h-3.5 w-3.5" />
+                    <Square className="hidden h-4 w-4 sm:block" />
                   ) : (
-                    <Box className="h-3.5 w-3.5" />
+                    <Box className="hidden h-4 w-4 sm:block" />
                   )}
                   {value.toUpperCase()}
                 </button>
               ))}
             </div>
-            <Button
-              variant="outline"
-              onClick={() => setExplorerOpen((current) => !current)}
-              className="xl:hidden"
-              aria-expanded={explorerOpen}
-            >
-              <PanelLeft className="h-3.5 w-3.5" />
-              {t('graph.explore')}
-            </Button>
+            <Sheet open={explorerOpen} onOpenChange={setExplorerOpen}>
+              <SheetTrigger asChild>
+                <Button variant="outline" className="min-h-11 px-3 xl:hidden" disabled={!explorer}>
+                  <PanelLeft className="h-4 w-4" />
+                  {t('graph.explore')}
+                </Button>
+              </SheetTrigger>
+              <SheetContent
+                aria-describedby={undefined}
+                className="h-[min(75dvh,var(--visual-viewport-height,75dvh))] md:h-auto"
+              >
+                <SheetTitle className="sr-only">{t('graph.explore')}</SheetTitle>
+                {explorer}
+              </SheetContent>
+            </Sheet>
             <Button
               variant="ghost"
               size="icon"
+              className="h-11 w-11"
               onClick={() => setReprocessOpen(true)}
               disabled={loading || indexing}
               title={t('graph.reprocessBrainTitle')}
               aria-label={t('graph.reprocessBrain')}
             >
-              <RefreshCw className={cn('h-4 w-4', (loading || indexing) && 'animate-spin')} />
+              <RefreshCw
+                className={cn('h-4 w-4', (loading || indexing) && 'motion-safe:animate-spin')}
+              />
             </Button>
           </div>
         </header>
@@ -398,7 +430,7 @@ export function GrafoPage(): React.ReactElement {
             />
 
             {filtered && hasGraph && (
-              <p className="pointer-events-none absolute bottom-3 left-3 right-3 z-10 hidden text-[11px] text-[var(--color-app-muted)] md:block">
+              <p className="pointer-events-none absolute bottom-3 left-3 right-3 z-10 hidden text-xs text-[var(--color-app-muted)] md:block">
                 {t(mode === '3d' ? 'graph.controlsHint3d' : 'graph.controlsHint')}
               </p>
             )}
@@ -423,7 +455,7 @@ export function GrafoPage(): React.ReactElement {
               </div>
             )}
             {loading && data && (
-              <div className="pointer-events-none absolute left-3 top-16 z-20 flex items-center gap-2 rounded-full border border-[var(--color-app-border)] bg-[var(--color-app-bg-elevated)]/90 px-2.5 py-1 text-[10px] text-[var(--color-app-muted)] backdrop-blur-md">
+              <div className="pointer-events-none absolute left-3 top-16 z-20 flex items-center gap-2 rounded-full border border-[var(--color-app-border)] bg-[var(--color-app-bg-elevated)]/90 px-2.5 py-1 text-xs text-[var(--color-app-muted)] backdrop-blur-md">
                 <Spinner size={12} />
                 {t('graph.refreshing')}
               </div>
@@ -483,31 +515,6 @@ export function GrafoPage(): React.ReactElement {
                 </div>
               </div>
             )}
-
-            {explorerOpen && data && filtered && insights && (
-              <>
-                <button
-                  type="button"
-                  className="absolute inset-0 z-20 bg-[var(--color-app-bg)]/60 xl:hidden"
-                  aria-label={t('graph.closeExplorer')}
-                  onClick={() => setExplorerOpen(false)}
-                />
-                <aside className="absolute bottom-3 left-3 top-3 z-30 flex w-[min(20rem,calc(100%-1.5rem))] overflow-hidden rounded-2xl border border-[var(--color-app-border)] bg-[var(--color-app-bg-elevated)] shadow-2xl xl:hidden">
-                  <GraphExplorer
-                    sourceData={data}
-                    visibleData={filtered}
-                    insights={insights}
-                    activeTypes={activeTypes}
-                    palette={palette}
-                    translate={t}
-                    onToggleType={toggleType}
-                    onReset={resetFilters}
-                    onSelect={selectNode}
-                    onClose={() => setExplorerOpen(false)}
-                  />
-                </aside>
-              </>
-            )}
           </section>
           {selectedNode && filtered && (
             <aside
@@ -543,17 +550,7 @@ export function GrafoPage(): React.ReactElement {
                   onSelect={selectNode}
                 />
               ) : (
-                <GraphExplorer
-                  sourceData={data}
-                  visibleData={filtered}
-                  insights={insights}
-                  activeTypes={activeTypes}
-                  palette={palette}
-                  translate={t}
-                  onToggleType={toggleType}
-                  onReset={resetFilters}
-                  onSelect={selectNode}
-                />
+                explorer
               )}
             </aside>
           )}
@@ -582,7 +579,6 @@ function GraphExplorer({
   onToggleType,
   onReset,
   onSelect,
-  onClose,
 }: {
   sourceData: GraphResp;
   visibleData: GraphResp;
@@ -593,87 +589,99 @@ function GraphExplorer({
   onToggleType: (type: GraphNodeType) => void;
   onReset: () => void;
   onSelect: (id: string) => void;
-  onClose?: () => void;
 }): React.ReactElement {
-  const allActive = activeTypes.size === ALL_GRAPH_NODE_TYPES.length;
+  const available = useMemo(() => {
+    const counts = new Map<GraphNodeType, number>();
+    for (const node of sourceData.nodes) counts.set(node.type, (counts.get(node.type) ?? 0) + 1);
+    return ALL_GRAPH_NODE_TYPES.filter((type) => counts.has(type)).map((type) => ({
+      type,
+      count: counts.get(type),
+    }));
+  }, [sourceData.nodes]);
+  const visible = available.filter(({ type }) => activeTypes.has(type)).length;
+  const filtered = visible < available.length;
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
-      <div className="flex items-center justify-between border-b border-[var(--color-app-border)] px-4 py-3.5">
-        <div>
-          <p className="font-display text-sm font-semibold">{translate('graph.explore')}</p>
-          <p className="text-[11px] text-[var(--color-app-muted)]">
-            {translate('graph.resultSummary', {
-              nodes: visibleData.totalNodes,
-              total: sourceData.candidateNodes ?? sourceData.totalNodes,
-            })}
+      <div className="border-b border-[var(--color-app-border)] py-3.5 pl-4 pr-16 xl:pr-4">
+        <p className="font-display text-lg font-semibold">{translate('graph.explore')}</p>
+        <p className="text-xs text-[var(--color-app-muted)]">
+          {translate('graph.resultSummary', {
+            nodes: visibleData.totalNodes,
+            total: sourceData.candidateNodes ?? sourceData.totalNodes,
+          })}
+        </p>
+        {sourceData.truncated && (
+          <p className="mt-1 text-xs leading-relaxed text-[var(--color-app-muted)]">
+            {translate('graph.sliceHint')}
           </p>
-          {sourceData.truncated && (
-            <p className="mt-1 text-[11px] leading-relaxed text-[var(--color-app-muted)]">
-              {translate('graph.sliceHint')}
-            </p>
-          )}
-        </div>
-        {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-app-muted)] hover:bg-[var(--color-app-surface-hover)] hover:text-[var(--color-app-fg)]"
-            aria-label={translate('graph.closeExplorer')}
-          >
-            <X className="h-4 w-4" />
-          </button>
         )}
       </div>
 
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
-        <details className="group/filters">
-          <summary className="cursor-pointer text-sm font-medium text-[var(--color-app-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)]">
-            {translate('graph.filters')}
-          </summary>
-          <div className="mb-2 mt-3 flex items-center justify-end">
-            {!allActive && (
-              <button
-                type="button"
-                onClick={onReset}
-                className="text-[11px] font-medium text-[var(--color-accent-violet)] hover:underline"
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-4">
+        {available.length > 0 && (
+          <details className="group/filters border-b border-[var(--color-app-border)] pb-3">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg px-2.5 text-sm font-medium hover:bg-[var(--color-app-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)]">
+              <SlidersHorizontal className="h-4 w-4 text-[var(--color-app-muted)]" />
+              {translate('graph.filters')}
+              <span
+                className={cn(
+                  'ml-auto text-xs tabular-nums',
+                  filtered ? 'text-[var(--color-accent-primary)]' : 'text-[var(--color-app-muted)]',
+                )}
               >
-                {translate('graph.resetFilters')}
-              </button>
-            )}
-          </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            {ALL_GRAPH_NODE_TYPES.filter((type) =>
-              sourceData.nodes.some((node) => node.type === type),
-            ).map((type) => {
-              const active = activeTypes.has(type);
-              const count = sourceData.nodes.filter((node) => node.type === type).length;
-              return (
-                <button
-                  key={type}
-                  type="button"
-                  onClick={() => onToggleType(type)}
-                  aria-pressed={active}
-                  className={cn(
-                    'flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-[11px] transition',
-                    active
-                      ? 'border-[var(--color-app-border-strong)] bg-[var(--color-app-surface)] text-[var(--color-app-fg)]'
-                      : 'border-transparent bg-transparent text-[var(--color-app-muted)] opacity-60 hover:bg-[var(--color-app-surface-hover)]',
-                  )}
+                {visible} / {available.length}
+              </span>
+              <ChevronDown className="h-4 w-4 motion-safe:transition-transform group-open/filters:rotate-180" />
+            </summary>
+            <div className="mt-2 grid gap-1">
+              {available.map(({ type, count }) => {
+                const active = activeTypes.has(type);
+                return (
+                  <button
+                    key={type}
+                    type="button"
+                    onClick={() => onToggleType(type)}
+                    aria-pressed={active}
+                    className={cn(
+                      'flex min-h-11 items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm hover:bg-[var(--color-app-surface-hover)]',
+                      active
+                        ? 'bg-[var(--color-app-surface)] text-[var(--color-app-fg)]'
+                        : 'text-[var(--color-app-muted)]',
+                    )}
+                  >
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ background: palette.nodes[type] }}
+                    />
+                    <span className="min-w-0 flex-1 break-words">
+                      {translate(`graph.node.${type}`)}
+                    </span>
+                    <span className="text-xs tabular-nums text-[var(--color-app-muted)]">
+                      {count}
+                    </span>
+                    <span className="w-4">
+                      {active && (
+                        <Check className="h-4 w-4 text-[var(--color-accent-primary)]" aria-hidden />
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+              {filtered && (
+                <Button
+                  variant="ghost"
+                  className="min-h-11 text-[var(--color-accent-primary)]"
+                  onClick={onReset}
                 >
-                  <span
-                    className="h-2.5 w-2.5 shrink-0 rounded-full"
-                    style={{ background: palette.nodes[type] }}
-                  />
-                  <span className="min-w-0 flex-1 truncate">{translate(`graph.node.${type}`)}</span>
-                  <span className="tabular-nums text-[var(--color-app-muted)]">{count}</span>
-                </button>
-              );
-            })}
-          </div>
-        </details>
+                  {translate('graph.resetFilters')}
+                </Button>
+              )}
+            </div>
+          </details>
+        )}
 
         <section>
-          <h2 className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--color-app-muted)]">
+          <h2 className="mb-2.5 text-sm font-semibold tracking-tight text-[var(--color-app-muted)]">
             {translate('graph.hubs')}
           </h2>
           <div className="space-y-1">
@@ -682,9 +690,9 @@ function GraphExplorer({
                 key={hub.id}
                 type="button"
                 onClick={() => onSelect(hub.id)}
-                className="group flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-[var(--color-app-surface-hover)]"
+                className="group flex min-h-11 w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-[var(--color-app-surface-hover)]"
               >
-                <span className="w-4 text-center text-[10px] tabular-nums text-[var(--color-app-muted)]">
+                <span className="w-4 text-center text-xs tabular-nums text-[var(--color-app-muted)]">
                   {index + 1}
                 </span>
                 <span
@@ -697,7 +705,7 @@ function GraphExplorer({
                 >
                   {hub.label}
                 </span>
-                <span className="rounded-md bg-[var(--color-app-bg)] px-1.5 py-0.5 text-[10px] tabular-nums text-[var(--color-app-muted)]">
+                <span className="rounded-md bg-[var(--color-app-bg)] px-1.5 py-0.5 text-xs tabular-nums text-[var(--color-app-muted)]">
                   {Math.round((hub.weightedDegreeCentrality ?? 0) * 100)}%
                 </span>
               </button>
@@ -711,7 +719,7 @@ function GraphExplorer({
         </section>
 
         <section>
-          <h2 className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--color-app-muted)]">
+          <h2 className="mb-2.5 text-sm font-semibold tracking-tight text-[var(--color-app-muted)]">
             {translate('graph.communities')}
           </h2>
           <div className="space-y-1.5">
@@ -732,7 +740,7 @@ function GraphExplorer({
                   >
                     {community.label}
                   </span>
-                  <span className="text-[10px] text-[var(--color-app-muted)]">
+                  <span className="text-xs text-[var(--color-app-muted)]">
                     {translate('graph.communitySize', { count: community.size })}
                   </span>
                 </span>
@@ -744,7 +752,7 @@ function GraphExplorer({
 
         {visibleData.totalEdges > 0 && (
           <section>
-            <h2 className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--color-app-muted)]">
+            <h2 className="mb-2.5 text-sm font-semibold tracking-tight text-[var(--color-app-muted)]">
               {translate('graph.evidence')}
             </h2>
             <EvidenceBar insights={insights} translate={translate} />
@@ -764,27 +772,32 @@ function EvidenceBar({
 }): React.ReactElement {
   const values = insights.edgeEvidence;
   const total = values.extracted + values.inferred + values.ambiguous || 1;
+  const groups = [
+    ['graph.evidenceExtracted', values.extracted, 'bg-[var(--color-accent-primary)]'],
+    ['graph.evidenceInferred', values.inferred, 'bg-[var(--color-app-warning-fg)]'],
+    ['graph.evidenceAmbiguous', values.ambiguous, 'bg-[var(--color-app-muted)]'],
+  ] as const;
   return (
-    <div className="rounded-xl border border-[var(--color-app-border)] bg-[var(--color-app-bg)] p-3">
-      <div className="flex h-1.5 overflow-hidden rounded-full bg-[var(--color-app-surface)]">
-        <span
-          className="bg-emerald-400"
-          style={{ width: `${(values.extracted / total) * 100}%` }}
-        />
-        <span className="bg-sky-400" style={{ width: `${(values.inferred / total) * 100}%` }} />
-        <span className="bg-zinc-500" style={{ width: `${(values.ambiguous / total) * 100}%` }} />
+    <div className="space-y-3">
+      <div
+        aria-hidden
+        className="flex h-1.5 overflow-hidden rounded-full bg-[var(--color-app-surface)]"
+      >
+        {groups.map(([key, count, color]) => (
+          <span key={key} className={color} style={{ width: `${(count / total) * 100}%` }} />
+        ))}
       </div>
-      <div className="mt-2.5 grid grid-cols-3 gap-2 text-[9px] text-[var(--color-app-muted)]">
-        <span>
-          {translate('graph.evidenceExtracted')} · {values.extracted}
-        </span>
-        <span>
-          {translate('graph.evidenceInferred')} · {values.inferred}
-        </span>
-        <span>
-          {translate('graph.evidenceAmbiguous')} · {values.ambiguous}
-        </span>
-      </div>
+      <dl className="grid gap-2 text-xs">
+        {groups.map(([key, count, color]) => (
+          <div key={key} className="flex items-center justify-between gap-2">
+            <dt className="flex items-center gap-2 text-[var(--color-app-subtle)]">
+              <span aria-hidden className={cn('size-2 shrink-0 rounded-full', color)} />
+              {translate(key)}
+            </dt>
+            <dd className="tabular-nums">{count}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
@@ -840,7 +853,7 @@ function GraphNodeInspector({
         <button
           type="button"
           onClick={onClose}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--color-app-muted)] hover:bg-[var(--color-app-surface-hover)] hover:text-[var(--color-app-fg)]"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[var(--color-app-muted)] hover:bg-[var(--color-app-surface-hover)] hover:text-[var(--color-app-fg)]"
           aria-label={translate('graph.closeInspector')}
         >
           <X className="h-4 w-4" />
@@ -850,7 +863,7 @@ function GraphNodeInspector({
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         {node.description && (
           <details className="mb-4 text-xs text-[var(--color-app-subtle)]">
-            <summary className="cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)]">
+            <summary className="min-h-11 cursor-pointer rounded-sm py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)]">
               {translate('graph.aboutNode')}
             </summary>
             <p className="mt-2 leading-relaxed">{graphDescriptionText(node.description)}</p>
@@ -860,7 +873,7 @@ function GraphNodeInspector({
           {translate('graph.connections', { count: connections.length })} ·{' '}
           {node.source ?? node.sourceType ?? 'Brain'}
         </p>
-        <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.13em] text-[var(--color-app-muted)]">
+        <h3 className="mb-2 text-sm font-semibold tracking-tight text-[var(--color-app-muted)]">
           {translate('graph.connectionsLabel')}
         </h3>
         <div className="space-y-1">
@@ -883,7 +896,7 @@ function GraphNodeInspector({
                     <span className="block break-words text-xs font-medium leading-relaxed">
                       {neighbor.label}
                     </span>
-                    <span className="mt-1 block text-[11px] text-[var(--color-app-muted)]">
+                    <span className="mt-1 block text-xs text-[var(--color-app-muted)]">
                       {translate('graph.relationReason', {
                         reason: translate(`graph.edge.${edge.kind}`),
                       })}{' '}
@@ -897,14 +910,14 @@ function GraphNodeInspector({
                     onClick={() => onOpen(neighbor)}
                     aria-label={translate('graph.openRelated', { title: neighbor.label })}
                     title={translate('graph.openSource')}
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[var(--color-app-subtle)] hover:bg-[var(--color-app-surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)]"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-[var(--color-app-subtle)] hover:bg-[var(--color-app-surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)]"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
                   </button>
                 )}
               </div>
-              <details className="ml-6 mt-1 text-[11px] text-[var(--color-app-muted)]">
-                <summary className="cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)]">
+              <details className="ml-6 mt-1 text-xs text-[var(--color-app-muted)]">
+                <summary className="min-h-11 cursor-pointer py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)]">
                   {translate('graph.relationEvidence', {
                     evidence: translate(
                       edge.evidence === 'EXTRACTED'
@@ -943,7 +956,7 @@ function GraphNodeInspector({
 
       {path && (
         <div className="border-t border-[var(--color-app-border)] p-3">
-          <Button className="w-full" onClick={() => onOpen(node)}>
+          <Button className="min-h-11 w-full" variant="primary" onClick={() => onOpen(node)}>
             <ExternalLink className="h-3.5 w-3.5" />
             {translate('graph.openSource')}
           </Button>

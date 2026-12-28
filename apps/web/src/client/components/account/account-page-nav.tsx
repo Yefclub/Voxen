@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { useLocation } from 'react-router-dom';
 import { ChevronDown } from '@/components/ui/icons';
 import { useIsDesktop } from '../../lib/use-media-query';
 import { Button } from '../ui/button';
@@ -19,14 +18,8 @@ export function AccountPageNav(): React.ReactElement {
   const { t } = useI18n();
 
   const desktop = useIsDesktop();
-  const location = useLocation();
+
   const [open, setOpen] = useState(false);
-  const current =
-    [...accountSections]
-      .reverse()
-      .find((item) =>
-        item.end ? location.pathname === item.to : location.pathname.startsWith(item.to),
-      ) ?? accountSections[0];
   const links = accountSections.map(({ to, label, icon: Icon, end }) => {
     const link = (
       <NavLink
@@ -60,7 +53,7 @@ export function AccountPageNav(): React.ReactElement {
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
             <Button variant="secondary" className="w-full justify-between">
-              <span>{t(current.label)}</span>
+              <span>{t('account.switchSection')}</span>
               <ChevronDown className="h-4 w-4" aria-hidden />
             </Button>
           </DialogTrigger>
@@ -74,7 +67,7 @@ export function AccountPageNav(): React.ReactElement {
   return (
     <nav
       aria-label={t('account.eyebrow')}
-      className="flex flex-wrap gap-2 border-b border-[var(--color-app-border)] pb-3"
+      className="[[data-sidebar-state=expanded]_&]:hidden flex flex-wrap gap-2 border-b border-[var(--color-app-border)] pb-3"
     >
       {links}
     </nav>

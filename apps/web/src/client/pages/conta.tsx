@@ -1,3 +1,4 @@
+import { CaptureSoundSetting } from '../components/account/capture-sound-setting';
 import { useEffect, useState } from 'react';
 import { Eye, EyeOff, KeyRound, Upload } from '@/components/ui/icons';
 import { toast } from '@/lib/toast';
@@ -199,6 +200,7 @@ export function ContaPage(): React.ReactElement {
                 </Button>
               </div>
             </form>
+            <CaptureSoundSetting />
           </CardContent>
         </Card>
 

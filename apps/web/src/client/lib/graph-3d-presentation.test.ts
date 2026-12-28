@@ -152,8 +152,9 @@ describe('3D overview labels', () => {
         .find((child) => child.type === 'group')!;
       const props = group.props as {
         scale: number;
-        children: React.ReactElement<{ fontSize: number }>;
+        children: React.ReactElement<{ fontSize: number; fontUrl: string }>;
       };
+      expect(props.children.props.fontUrl).toBe('/fonts/inter-graph.woff');
       const renderedFontSize = props.scale * props.children.props.fontSize;
       if (extent === 100) expect(renderedFontSize).toBeLessThan(size / 2);
       else expect(renderedFontSize).toBeGreaterThan(100);

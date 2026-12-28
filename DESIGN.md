@@ -2,45 +2,47 @@
 name: Voxen
 description: A documentary workspace for capturing, reading, and connecting knowledge.
 colors:
-  app-bg: "#141a18"
-  app-bg-light: "#f8f9f6"
-  app-bg-elevated: "#1b221f"
+  app-nav: "#181a21"
+  app-nav-light: "#eceef6"
+  app-bg: "#101116"
+  app-bg-light: "#f7f8fc"
+  app-bg-elevated: "#191b23"
   app-bg-elevated-light: "#ffffff"
-  app-surface: "#202824"
-  app-surface-light: "#f0f3ed"
-  app-surface-hover: "#29342e"
-  app-surface-hover-light: "#e7ece3"
-  app-border: "#344139"
-  app-border-light: "#dce3d7"
-  app-border-strong: "#6e8074"
-  app-border-strong-light: "#76866f"
-  app-fg: "#edf2ed"
-  app-fg-light: "#19251d"
-  app-muted: "#a2afa6"
-  app-muted-light: "#5d6e60"
-  app-subtle: "#bdc9c0"
-  app-subtle-light: "#465949"
-  accent-primary: "#80ddb0"
-  accent-primary-light: "#076b50"
-  accent-primary-soft: "#80ddb01a"
-  accent-primary-soft-light: "#076b5010"
-  accent-violet: "#b6abed"
-  accent-violet-light: "#66539e"
-  accent-violet-soft: "#b6abed1a"
-  accent-violet-soft-light: "#66539e12"
+  app-surface: "#20222d"
+  app-surface-light: "#eef0f7"
+  app-surface-hover: "#2b2e3c"
+  app-surface-hover-light: "#e4e7f1"
+  app-border: "#333643"
+  app-border-light: "#d9ddea"
+  app-border-strong: "#747a8e"
+  app-border-strong-light: "#737990"
+  app-fg: "#f4f5fa"
+  app-fg-light: "#191b28"
+  app-muted: "#adb2c5"
+  app-muted-light: "#535971"
+  app-subtle: "#d0d4e2"
+  app-subtle-light: "#3d435c"
+  accent-primary: "#aab4ff"
+  accent-primary-light: "#4b40b5"
+  accent-primary-soft: "#a5afff21"
+  accent-primary-soft-light: "#5145bc14"
+  accent-violet: "#c2aaff"
+  accent-violet-light: "#674399"
+  accent-violet-soft: "#c2aaff1a"
+  accent-violet-soft-light: "#67439912"
   app-success-fg: "#80ddb0"
   app-success-fg-light: "#076b50"
   app-warning-fg: "#ebca83"
-  app-warning-fg-light: "#7b550c"
-  app-danger: "#ff9f9f"
-  app-danger-light: "#b52c37"
-  app-inverted: "#edf2ed"
-  app-inverted-light: "#19251d"
-  app-inverted-fg: "#141a18"
+  app-warning-fg-light: "#774908"
+  app-danger: "#ffa1aa"
+  app-danger-light: "#ac253e"
+  app-inverted: "#f4f5fa"
+  app-inverted-light: "#191b28"
+  app-inverted-fg: "#101116"
   app-inverted-fg-light: "#ffffff"
   app-inverted-hover: "#ffffff"
-  app-inverted-hover-light: "#2f4435"
-  app-scrim: "rgb(8 18 13 / 56%)"
+  app-inverted-hover-light: "#303449"
+  app-scrim: "rgb(9 10 19 / 58%)"
   destructive-tint: "color-mix(in oklab, oklch(64.5% 0.246 16.439) 10%, transparent)"
   destructive-tint-hover: "color-mix(in oklab, oklch(64.5% 0.246 16.439) 20%, transparent)"
   graph-node-transcript: "#a78bfa"
@@ -75,16 +77,16 @@ typography:
     letterSpacing: "-0.035em"
   headline:
     fontFamily: "'Bricolage Grotesque', 'Inter', sans-serif"
-    fontSize: "28px"
+    fontSize: "29px"
     fontWeight: 600
     lineHeight: 1.25
-    letterSpacing: "-0.025em"
+    letterSpacing: "-0.035em"
   headline-sm:
     fontFamily: "'Bricolage Grotesque', 'Inter', sans-serif"
-    fontSize: "34px"
+    fontSize: "36px"
     fontWeight: 600
     lineHeight: 1.25
-    letterSpacing: "-0.025em"
+    letterSpacing: "-0.035em"
   document-title:
     fontFamily: "'Bricolage Grotesque', 'Inter', sans-serif"
     fontSize: "28px"
@@ -359,7 +361,7 @@ components:
 
 **Creative North Star: "Documentary contact sheet"**
 
-Voxen is a continuous knowledge workspace: ink and warm white, restrained emerald interactions, real content, and crisp thin rules. Documentary contact-sheet discipline gives records a clear title, quiet metadata, and room to be read. The Voxen name and transparent emerald folded-form symbol anchor the identity; Light and Dark express the same system.
+Voxen places saved material on graphite and cool white surfaces. Indigo marks available actions. Thin rules separate titles, sources and reading tools. Documentary contact-sheet discipline gives records a clear title, quiet metadata, and room to be read. The Voxen name and transparent emerald folded-form symbol anchor the identity; Light and Dark express the same system.
 
 The interface is precise and restrained. Flat surfaces and tonal layers organize work; softly shadowed overlays carry temporary context. Bricolage Grotesque supplies the display voice, Inter handles the interface and reading, and JetBrains Mono marks code and data. Mobile keeps the same hierarchy while moving contextual work into sheets.
 
@@ -367,7 +369,7 @@ The interface is precise and restrained. Flat surfaces and tonal layers organize
 
 - One Voxen identity in Light and Dark.
 - Documentary rows, aligned headings, and thin separators.
-- Restrained emerald interaction with distinct status and knowledge colors.
+- Restrained indigo interaction with distinct status and knowledge colors.
 - Self-hosted display, interface, and code typography.
 - Flat content surfaces, soft overlay depth, and mobile sheets.
 
@@ -377,13 +379,13 @@ Frontmatter is normative. Unsuffixed appearance-dependent color and component en
 
 ## Colors
 
-The palette pairs green-tinted ink and warm white with a restrained emerald interaction color; secondary hues describe content and state.
+Graphite and cool white keep the page neutral. Indigo and periwinkle distinguish interaction in Light and Dark. Green is reserved for the folded mark, success and categorical data.
 
 ### Primary
 
-- **Emerald interaction** (`accent-primary`, `accent-primary-light`): explicit primary actions, selected navigation icons, focus, caret, and native control accents.
-- **Emerald wash** (`accent-primary-soft` and its Light sibling): selected navigation backgrounds, text selection, search highlights, and input focus halos. Preserve its authored alpha value in each appearance.
-- The runtime emerald aliases resolve to the primary pair. The legacy button variant named `violet` also renders emerald; its name does not authorize a purple primary action.
+- **Indigo interaction** (`accent-primary`, `accent-primary-light`): explicit primary actions, selected navigation icons, focus, caret, and native control accents.
+- **Indigo wash** (`accent-primary-soft` and its Light sibling): selected navigation backgrounds, text selection, search highlights, and input focus halos. Preserve its authored alpha value in each appearance.
+- The emerald aliases follow the success pair. The legacy button variant named `violet` follows the primary interaction pair.
 
 ### Secondary
 
@@ -397,7 +399,7 @@ The palette pairs green-tinted ink and warm white with a restrained emerald inte
 
 ### Neutral
 
-- **Ink / warm-white ground** (`app-bg` pair): page and canvas foundations.
+- **Graphite / cool-white ground** (`app-bg` pair): page and canvas foundations.
 - **Raised ground** (`app-bg-elevated` pair): header, fields, overlay content, and the elevated card variant.
 - **Document surface and hover layer** (`app-surface`, `app-surface-hover` pairs): contained data, contextual groups, and interaction feedback.
 - **Thin rule / strong rule** (`app-border`, `app-border-strong` pairs): separators and container edges / field and secondary-control edges.
@@ -409,7 +411,7 @@ The palette pairs green-tinted ink and warm white with a restrained emerald inte
 
 **The One Identity Rule.** Change appearance through the semantic property overrides; keep the logo, type, hierarchy, and component vocabulary consistent across Light and Dark.
 
-**The Semantic Color Rule.** Emerald identifies interaction; status, source, syntax, and graph colors retain their own meanings. Do not turn the knowledge palette into decorative interface accents.
+**The Semantic Color Rule.** Indigo identifies interaction; status, source, syntax, and graph colors retain their own meanings. Do not turn the knowledge palette into decorative interface accents.
 
 ## Typography
 
@@ -439,7 +441,7 @@ The shared [PageShell and PageHeader](apps/web/src/client/components/ui/page-she
 
 PageShell uses compact horizontal/vertical padding (1.25rem / 1.5rem), then increases both at the small breakpoint (2rem), with wider horizontal padding at the extra-large breakpoint (2.5rem). Section separation steps from the `7` spacing token to `8`. Headers stack actions beneath the title on small screens, then align them in a wrapping row. Widths are maximums, not minimums: child content must be able to shrink and wrap.
 
-At the medium breakpoint, the workspace uses a full-height 264px sidebar and a flat page ground reaching the viewport edges. A single vertical rule separates navigation from content; there is no inset outer frame or reserved desktop topbar. The sidebar groups scroll independently between fixed brand/capture actions and account/appearance controls. Collapse retains accessible destination icons in a 64px rail and returns focus to the available toggle without remounting route content. On mobile, the persistent topbar, approved bottom navigation and contextual drawer remain in place. Four content destinations plus profile share the bottom bar (4rem high, plus bottom safe area). Main content reserves space for it; routes with their own chrome follow the shell's existing navigation policy.
+At the medium breakpoint, the workspace uses a full-height 264px sidebar and a flat page ground reaching the viewport edges. A single vertical rule separates navigation from content; there is no inset outer frame or reserved desktop topbar. The sidebar groups scroll independently between fixed brand/capture actions and account/appearance controls. Collapse retains accessible destination icons in a 64px rail and returns focus to the available toggle without remounting route content. On mobile, the persistent topbar, approved bottom navigation and contextual drawer remain in place. Four content destinations plus the More menu share the bottom bar (4rem high, plus bottom safe area). Main content reserves space for it; routes with their own chrome follow the shell's existing navigation policy.
 
 Desktop Library hover and focus treatments extend 16px beyond the aligned content on each side, with 12px corners. The thumbnail, title, and metadata do not move. The separator remains aligned with the content rather than the expanded hover boundary.
 
@@ -497,8 +499,8 @@ Text-button heights are minima: wrapped labels grow their control with its
 internal padding. Related actions wrap according to their container's available
 width. Icon-only controls retain their fixed square geometry.
 
-- **Shape and size:** standard labels use `label`, the `lg` radius, and the frontmatter padding. Default and large sizes have a minimum height (2.5rem); small uses (2.25rem), extra-large (3rem), and icon-only uses a square (2.5rem). Coarse-pointer sizing preserves the touch minimum. Large and extra-large sizes use wider horizontal padding (1.25rem / 1.75rem); extra-large uses `xl` rounding and base-sized text.
-- **Default / primary:** inverted high contrast / emerald with the page-ground foreground. Default hover uses the inverted-hover token; primary hover brightens its existing fill (1.1). The `violet` API variant is an alias of primary.
+- **Shape and size:** standard labels use `label`, the `lg` radius, and the frontmatter padding. Default and large sizes have a minimum height (2.75rem), small uses (2.25rem), extra-large (3rem), and icon-only uses a square (2.5rem). Coarse-pointer sizing preserves the touch minimum. Large and extra-large sizes use wider horizontal padding (1.25rem / 1.75rem); extra-large uses `xl` rounding and base-sized text.
+- **Default / primary:** inverted high contrast / indigo with the page-ground foreground. Default hover uses the inverted-hover token; primary hover brightens its existing fill (1.1). The `violet` API variant is an alias of primary.
 - **Secondary / outline:** surface-filled or transparent, with a strong rule. Hover uses the next authored surface layer.
 - **Ghost / disclosure:** quiet foreground and transparent ground, gaining a surface on hover. Disclosure is square, retains its scale on press, and uses an inset focus ring.
 - **Destructive / link:** danger foreground with the authored rose category tint / foreground text that underlines and changes to the interaction color on hover.
@@ -512,7 +514,7 @@ Small, rounded annotations. [Badge](apps/web/src/client/components/ui/badge.tsx)
 
 ### Cards / Containers
 
-Quiet containment when content needs a boundary. [Card](apps/web/src/client/components/ui/card.tsx) uses the surface ground, a thin rule, and `2xl` rounding. The elevated variant changes to the raised ground. Shared headers, content, and footers use the `6` spacing token; content and footer omit the top inset. Card titles use `title`. The hoverable option only strengthens the rule.
+Quiet containment when content needs a boundary. [Card](apps/web/src/client/components/ui/card.tsx) uses the surface ground, a thin rule, and `2xl` rounding. The elevated variant changes to the raised ground. Shared headers, content and footers use spacing step `5` on phones and `6` from the small breakpoint. Content and footers omit the top inset unless they open the card. Card titles use `title`. The hoverable option only strengthens the rule.
 
 [DataSurface](apps/web/src/client/components/ui/data-surface.tsx) uses the surface ground, thin rule, `xl` radius, and overflow containment for dense collections. Documentary library entries are continuous content rows with bottom rules and quiet metadata, not a requirement to wrap every record in a Card. Preserve local content layouts and avoid nesting decorative containers.
 
@@ -522,9 +524,9 @@ Clear boundaries with a quiet raised ground. [Input](apps/web/src/client/compone
 
 ### Navigation
 
-Stable destinations with quiet grouping. The [sidebar](apps/web/src/client/components/layout/sidebar.tsx) uses small Inter labels and thin spatial grouping; active items gain an emerald wash, foreground text, and an emerald icon. Desktop destinations use supporting ink, gain a surface on hover, and retain an inset focus ring; the phone drawer keeps muted inactive labels. The sidecar's navigation sample shows the desktop groups, current-page state, and footer in expanded and collapsed snapshots without requiring a router.
+Stable destinations with quiet grouping. The [sidebar](apps/web/src/client/components/layout/sidebar.tsx) uses small Inter labels and thin spatial grouping; active items gain an indigo wash, foreground text, and an indigo icon. Desktop destinations use supporting ink, gain a surface on hover, and retain an inset focus ring; the phone drawer keeps muted inactive labels. The sidecar's navigation sample shows the desktop groups, current-page state, and footer in expanded and collapsed snapshots without requiring a router.
 
-On desktop, appearance and account controls belong to the sidebar footer: a full-width account control with a readable, truncatable name when expanded, and a centered 44px avatar control when collapsed. The [topbar](apps/web/src/client/components/layout/topbar.tsx) remains phone-only, preserving its section context, appearance and contextual account controls. Mobile [bottom navigation](apps/web/src/client/components/layout/mobile-bottom-nav.tsx) keeps four task destinations and profile reachable, with an emerald icon wash for the active destination. Contextual destinations stay in the drawer/profile sheet. Focus, back, and close controls remain available without requiring a gesture.
+On desktop, appearance and account controls belong to the sidebar footer: a full-width account control with a readable, truncatable name when expanded, and a centered 44px avatar control when collapsed. The [topbar](apps/web/src/client/components/layout/topbar.tsx) remains phone-only, preserving its section context, appearance and contextual account controls. Mobile [bottom navigation](apps/web/src/client/components/layout/mobile-bottom-nav.tsx) keeps four task destinations and the More menu reachable, with an indigo icon wash for the active destination. Contextual destinations stay in the drawer/profile sheet. Focus, back, and close controls remain available without requiring a gesture.
 
 ### Dialogs and Sheets
 
@@ -534,9 +536,17 @@ Both cap mobile height against the current visual viewport (90dvh ceiling). Dial
 
 ### Switch
 
-A small painted control with a separate touch region. [Switch](apps/web/src/client/components/ui/switch.tsx) has a track (44px wide, 24px high), a thumb (20px square), and full rounding. The strong rule colors its unchecked track and border; checked state uses emerald. The thumb uses the raised ground and translates between its authored offsets (2px / 20px).
+A small painted control with a separate touch region. [Switch](apps/web/src/client/components/ui/switch.tsx) has a track (44px wide, 24px high), a thumb (20px square), and full rounding. The strong rule colors its unchecked track and border; checked state uses indigo. The thumb uses the raised ground and translates between its authored offsets (2px / 20px).
 
 The transparent pseudo-element extends the track vertically (10px above and below), creating a hit region (44px square). Do not enlarge the painted track to meet the generic coarse-pointer minimum. Preserve the switch role, checked/disabled state, visible focus, and enough surrounding space for that hit region. Track color changes use a short transition; the thumb uses the shared ease-out timing.
+
+The 3D renderer uses a local WOFF export of Inter at weight 500 for graph labels. The regular interface continues to use variable WOFF2.
+
+### Library and Capture
+
+List view leads with titles and sources. Grid view gives covers more space and retains the same links. Save the layout locally and keep query, filters and page in the return path. Use the real thumbnail first. Local folded covers distinguish media sources when there is no image. Only the grid enlarges artwork on hover, within a fixed frame.
+
+In capture, keep submission, the active job and a recovery action close together. History follows the current task. A completion sound is optional, off by default and restricted to a foreground completion. Progress, errors and the link to the finished document remain available without sound.
 
 ### Reader, Notes, and Graph
 

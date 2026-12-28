@@ -69,14 +69,16 @@
     transition: padding 200ms var(--ease-out);
   }
   .desktop-nav-section + .desktop-nav-section {
-    margin-top: 24px;
+    margin-top: 20px;
+    padding-top: 18px;
+    border-top: 1px solid var(--color-app-border);
   }
   .desktop-nav-label {
-    margin-bottom: 6px;
+    margin-bottom: 7px;
     padding-inline: 12px;
     color: var(--color-app-muted);
     font-size: 12px;
-    font-weight: 500;
+    font-weight: 600;
     max-height: 20px;
     overflow: hidden;
     transition:
@@ -110,7 +112,8 @@
   }
   .desktop-nav-item[aria-current='page'] {
     background: var(--color-accent-primary-soft);
-    color: var(--color-app-fg);
+    font-weight: 600;
+    color: var(--color-accent-primary);
   }
   .desktop-nav-item[aria-current='page'] svg {
     color: var(--color-accent-primary);
@@ -182,6 +185,10 @@
   }
   [data-collapsed='true'] .desktop-brand-row {
     gap: 0;
+  }
+  [data-collapsed='true'] .desktop-nav-section + .desktop-nav-section {
+    margin-top: 10px;
+    padding-top: 10px;
   }
   [data-collapsed='true'] .desktop-nav-label {
     max-height: 0;

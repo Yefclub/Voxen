@@ -6,6 +6,7 @@ import { SidebarInset, SidebarProvider } from '../ui/sidebar';
 import { MobileNavDrawer } from './mobile-nav-drawer';
 import { MobileBottomNav } from './mobile-bottom-nav';
 import { Topbar } from './topbar';
+import { useI18n } from '../../lib/i18n';
 import { useMe } from '../../lib/hooks';
 import { Spinner } from '../ui/spinner';
 import { useVersionMonitor } from '../../lib/use-version-monitor';
@@ -23,6 +24,7 @@ import { TooltipProvider } from '../ui/tooltip';
 import { SessionUnavailable } from '../session-unavailable';
 
 export function AppLayout(): React.ReactElement {
+  const { t } = useI18n();
   const { data, loading, error, refresh } = useMe();
   const location = useLocation();
   const mainRef = useRef<HTMLElement>(null);
@@ -130,6 +132,13 @@ export function AppLayout(): React.ReactElement {
         data-interface-mode="focus"
         className="flex h-[var(--visual-viewport-height,100dvh)] overflow-hidden bg-[var(--color-app-bg)] md:bg-[var(--color-app-bg-elevated)]"
       >
+        <button
+          type="button"
+          onClick={() => mainRef.current?.focus()}
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-[var(--color-accent-primary)] focus:px-4 focus:py-3 focus:text-[var(--color-app-bg)]"
+        >
+          {t('shell.skip')}
+        </button>
         <Sidebar user={data.user} />
         <MobileNavDrawer
           user={data.user}
@@ -145,7 +154,7 @@ export function AppLayout(): React.ReactElement {
             showMobileMenu={!showBack && !isDesktop && isFullBleed}
             onOpenMobileNav={() => setMobileNavOpen(true)}
           />
-          <main data-app-main ref={mainRef} className={mainClass}>
+          <main data-app-main tabIndex={-1} ref={mainRef} className={mainClass}>
             <AnimatedOutlet />
           </main>
           {!hideBottomNav && <MobileBottomNav user={data.user} />}
@@ -189,6 +198,7 @@ function AnimatedOutlet(): React.ReactElement {
 }
 
 function RouteLoading(): React.ReactElement {
+  const { t } = useI18n();
   return (
     <div
       data-route-loading
@@ -196,14 +206,14 @@ function RouteLoading(): React.ReactElement {
       className="mx-auto min-h-full w-full max-w-[1600px] px-4 pb-5 pt-0 sm:px-7 sm:pb-9 sm:pt-0 md:pt-5 xl:px-10"
     >
       <div className="h-0.5 w-full overflow-hidden rounded-full bg-[var(--color-app-surface)]">
-        <div className="h-full w-2/5 animate-pulse rounded-full bg-[var(--color-accent-violet)]" />
+        <div className="h-full w-2/5 animate-pulse motion-reduce:animate-none rounded-full bg-[var(--color-accent-violet)]" />
       </div>
       <div className="mt-8 space-y-4" aria-hidden>
-        <div className="h-8 w-52 animate-pulse rounded-lg bg-[var(--color-app-surface)]" />
-        <div className="h-4 max-w-xl animate-pulse rounded bg-[var(--color-app-surface)]/75" />
-        <div className="mt-8 h-40 animate-pulse rounded-2xl border border-[var(--color-app-border)] bg-[var(--color-app-surface)]/45" />
+        <div className="h-8 w-52 animate-pulse motion-reduce:animate-none rounded-lg bg-[var(--color-app-surface)]" />
+        <div className="h-4 max-w-xl animate-pulse motion-reduce:animate-none rounded bg-[var(--color-app-surface)]/75" />
+        <div className="mt-8 h-40 animate-pulse motion-reduce:animate-none rounded-2xl border border-[var(--color-app-border)] bg-[var(--color-app-surface)]/45" />
       </div>
-      <span className="sr-only">Carregando tela</span>
+      <span className="sr-only">{t('common.loading')}</span>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, ExternalLink, NotebookPen } from '@/components/ui/icons';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './tooltip';
+import { Button } from './button';
 import { useI18n } from '../../lib/i18n';
 import { resolveTranscriptCitationRange } from '../../lib/transcript-citation-anchor';
 
@@ -77,7 +78,7 @@ export function TranscriptViewer({
     () => groupTranscriptAnchorsByLine(segments, anchors),
     [anchors, segments],
   );
-  const [copied, setCopied] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle');
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const plainText = useMemo(() => segments.map((s) => s.text).join(' '), [segments]);
   const articleRef = useRef<HTMLElement | null>(null);
@@ -105,13 +106,13 @@ export function TranscriptViewer({
   }, [citationRange]);
 
   async function copy(): Promise<void> {
+    if (copyTimer.current) clearTimeout(copyTimer.current);
     try {
       await navigator.clipboard.writeText(plainText);
-      setCopied(true);
-      if (copyTimer.current) clearTimeout(copyTimer.current);
-      copyTimer.current = setTimeout(() => setCopied(false), 1500);
+      setCopyStatus('copied');
+      copyTimer.current = setTimeout(() => setCopyStatus('idle'), 1500);
     } catch {
-      // ignora
+      setCopyStatus('error');
     }
   }
 
@@ -144,45 +145,54 @@ export function TranscriptViewer({
 
   return (
     <TooltipProvider delayDuration={120} skipDelayDuration={300}>
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="font-display text-lg font-semibold tracking-tight text-[var(--color-app-subtle)]">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-display text-xl font-semibold tracking-tight text-[var(--color-app-fg)]">
           {t('transcript.title')}
         </h2>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {selection && onCreateAnnotation && (
-            <button
+            <Button
               type="button"
+              variant="primary"
+              size="sm"
               onClick={() => onCreateAnnotation(selection)}
-              className="flex items-center gap-1.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-300 transition-colors hover:bg-emerald-500/15"
             >
-              <NotebookPen className="h-3 w-3" />
+              <NotebookPen className="h-4 w-4" />
               {t('transcript.annotateSelection')}
-            </button>
+            </Button>
           )}
-          <button
+          <Button
             type="button"
+            size="sm"
+            variant="ghost"
             onClick={() => void copy()}
-            className="flex items-center gap-1.5 text-[11px] text-[var(--color-app-muted)] hover:text-[var(--color-app-fg)] transition-colors px-2.5 py-1.5 rounded-md border border-[var(--color-app-border)] hover:border-[var(--color-app-border-strong)] hover:bg-[var(--color-app-surface)]"
+            className="gap-1.5 px-2 text-xs text-[var(--color-app-muted)]"
           >
-            {copied ? (
+            {copyStatus === 'copied' ? (
               <>
-                <Check className="h-3 w-3 text-emerald-400" /> {t('common.copied')}
+                <Check className="h-3.5 w-3.5 text-[var(--color-app-success-fg)]" />{' '}
+                {t('common.copied')}
               </>
             ) : (
               <>
-                <Copy className="h-3 w-3" /> {t('transcript.copyAll')}
+                <Copy className="h-3.5 w-3.5" /> {t('transcript.copyAll')}
               </>
             )}
-          </button>
+          </Button>
         </div>
       </div>
+      {copyStatus === 'error' && (
+        <p role="alert" className="text-sm text-[var(--color-app-danger)]">
+          {t('transcript.copyFailed')}
+        </p>
+      )}
       <article
         ref={articleRef}
-        className="prose-voxen"
+        className="prose-voxen max-w-[75ch]"
         onMouseUp={captureSelection}
         onKeyUp={captureSelection}
       >
-        <p className="leading-[1.85] text-[15.5px] text-[var(--color-app-subtle)] text-pretty break-words">
+        <p className="text-base leading-7 text-[var(--color-app-fg)] text-pretty [overflow-wrap:anywhere]">
           {segments.map((seg, i) => (
             <SegmentSpan
               key={i}
@@ -221,7 +231,7 @@ function SegmentSpan({
       id={`citation-l-${seg.line}`}
       data-transcript-line={seg.line}
       data-transcript-sec={seg.startSec}
-      className={`rounded-sm transition-colors duration-150 hover:bg-violet-500/[0.14] hover:text-[var(--color-app-fg)] focus:outline-none focus-visible:bg-violet-500/[0.18] focus-visible:text-[var(--color-app-fg)]${highlighted ? ' bg-emerald-500/20 text-[var(--color-app-fg)]' : ''}`}
+      className={`rounded-sm transition-colors duration-150 hover:bg-[var(--color-accent-violet-soft)] hover:text-[var(--color-app-fg)] focus:outline-none focus-visible:bg-[var(--color-accent-violet-soft)] focus-visible:text-[var(--color-app-fg)]${highlighted ? ' bg-[var(--color-accent-primary-soft)] text-[var(--color-app-fg)]' : ''}`}
     >
       {seg.text}
     </span>
@@ -251,7 +261,7 @@ function SegmentSpan({
               href={seg.link}
               target="_blank"
               rel="noreferrer"
-              className="group inline-flex items-center gap-2 px-3 py-1.5 text-xs font-mono tabular-nums text-violet-300 hover:text-violet-200 transition-colors"
+              className="group inline-flex items-center gap-2 px-3 py-1.5 text-xs font-mono tabular-nums text-[var(--color-accent-violet)] hover:underline transition-colors"
             >
               {formatTimestamp(seg.startSec)}
               <ExternalLink className="h-3 w-3 opacity-70 group-hover:opacity-100 transition-opacity" />
@@ -272,13 +282,13 @@ function SegmentSpan({
             href={transcriptAnchorHash(noteAnchor)}
             aria-label={label}
             title={label}
-            className={`mx-0.5 inline-flex h-5 w-5 translate-y-0.5 items-center justify-center rounded-full border align-baseline transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)] ${
+            className={`mx-1 inline-flex size-7 items-center justify-center rounded-full align-middle transition-colors [@media(pointer:coarse)]:size-11 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)] ${
               current
-                ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
-                : 'border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20'
+                ? 'bg-[var(--color-accent-primary-soft)] text-[var(--color-accent-primary)] hover:text-[var(--color-app-fg)]'
+                : 'bg-[var(--color-app-warning-fg)]/10 text-[var(--color-app-warning-fg)] hover:text-[var(--color-app-fg)]'
             }`}
           >
-            <NotebookPen className="h-3 w-3" />
+            <NotebookPen className="h-4 w-4" />
           </a>
         );
       })}{' '}

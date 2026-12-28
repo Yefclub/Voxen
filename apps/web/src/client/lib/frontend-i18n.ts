@@ -1,4 +1,21 @@
 export const ptBrFrontendMessages = {
+  'shell.skip': 'Ir para o conteúdo',
+  'shell.more': 'Mais',
+  'shell.moreLabel': 'Mais opções e perfil',
+  'shell.signOutFailed': 'Não foi possível sair. Verifique a conexão e tente de novo.',
+  'account.captureSound': 'Som de captura concluída',
+  'account.captureSoundHint':
+    'Um toque curto quando o conteúdo estiver pronto. Apenas neste navegador, com a captura aberta.',
+  'account.captureSoundError': 'Permita o armazenamento local para mudar esta preferência.',
+  'library.listView': 'Ver em lista',
+  'library.gridView': 'Ver em grade',
+  'library.layout': 'Visualização da biblioteca',
+  'library.filteredEmpty': 'Nenhum conteúdo com esses filtros',
+  'library.filterHint': 'Limpe os filtros para voltar à biblioteca.',
+  'library.manageFolders': 'Gerenciar pastas',
+  'library.clearOne': 'Remover filtro {filter}',
+  'library.savedOne': '1 conteúdo',
+  'library.savedMany': '{count} conteúdos',
   'design.workspaceControls': 'Controles do workspace',
   'design.portraitTitle': 'Use a Voxen na vertical',
   'design.portraitDescription':
@@ -28,6 +45,23 @@ export const ptBrFrontendMessages = {
     'Esta captura não está disponível. Abra outra captura ou comece uma nova.',
 };
 export const enFrontendMessages: Record<keyof typeof ptBrFrontendMessages, string> = {
+  'shell.skip': 'Skip to content',
+  'shell.more': 'More',
+  'shell.moreLabel': 'More options and profile',
+  'shell.signOutFailed': 'Could not sign out. Check your connection and try again.',
+  'account.captureSound': 'Capture completion sound',
+  'account.captureSoundHint':
+    'A short chime when your content is ready. Only in this browser with the capture open.',
+  'account.captureSoundError': 'Allow local storage to change this preference.',
+  'library.listView': 'List view',
+  'library.gridView': 'Grid view',
+  'library.layout': 'Library layout',
+  'library.filteredEmpty': 'No content matches these filters',
+  'library.filterHint': 'Clear the filters to return to your library.',
+  'library.manageFolders': 'Manage folders',
+  'library.clearOne': 'Remove {filter} filter',
+  'library.savedOne': '1 item',
+  'library.savedMany': '{count} items',
   'design.workspaceControls': 'Workspace controls',
   'design.portraitTitle': 'Use Voxen in portrait',
   'design.portraitDescription':

@@ -93,6 +93,8 @@ export function createGraph3DNodeRenderer(
             },
             createElement(Label, {
               text: props.node.label,
+              // Troika needs WOFF or TTF. Use a static 500-weight export of our local Inter.
+              fontUrl: '/fonts/inter-graph.woff',
               fontSize: 7,
               color: palette.label,
               stroke: palette.labelStroke,

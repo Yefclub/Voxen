@@ -3,10 +3,10 @@ import {
   Download,
   KeyRound,
   LineChart,
-  ListVideo,
+  Library,
   MessageSquare,
   Network,
-  Notebook,
+  FileText,
   ShieldCheck,
   User as UserIcon,
 } from '@/components/ui/icons';
@@ -15,16 +15,16 @@ import type { I18nKey } from '../../lib/i18n';
 export interface NavItem {
   to: string;
   labelKey: I18nKey;
-  Icon: typeof ListVideo;
+  Icon: typeof Library;
   adminOnly?: boolean;
   scope: 'workspace' | 'personal' | 'admin';
 }
 
 export const NAV: NavItem[] = [
-  { to: '/transcricoes', labelKey: 'shell.nav.library', Icon: ListVideo, scope: 'workspace' },
+  { to: '/transcricoes', labelKey: 'shell.nav.library', Icon: Library, scope: 'workspace' },
   { to: '/capturar', labelKey: 'shell.nav.capture', Icon: Download, scope: 'workspace' },
   { to: '/chat', labelKey: 'shell.nav.chat', Icon: MessageSquare, scope: 'workspace' },
-  { to: '/notas', labelKey: 'shell.nav.notes', Icon: Notebook, scope: 'workspace' },
+  { to: '/notas', labelKey: 'shell.nav.notes', Icon: FileText, scope: 'workspace' },
   { to: '/guia', labelKey: 'shell.nav.guide', Icon: LineChart, scope: 'workspace' },
   { to: '/grafo', labelKey: 'shell.nav.graph', Icon: Network, scope: 'workspace' },
   { to: '/conta', labelKey: 'shell.nav.account', Icon: UserIcon, scope: 'personal' },

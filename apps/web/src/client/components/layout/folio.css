@@ -1,0 +1,17 @@
+@keyframes voxen-open-folio {
+  from {
+    transform: skewY(-8deg);
+  }
+}
+
+/* Pin each leaf to the shared fold and open the inner pages last. */
+@media (prefers-reduced-motion: no-preference) {
+  .voxen-folio > g > path:not(:first-child) {
+    transform-origin: 200px 177px;
+    animation: voxen-open-folio 260ms var(--ease-out);
+  }
+
+  .voxen-folio > g > path:nth-last-child(-n + 5) {
+    animation-duration: 380ms;
+  }
+}

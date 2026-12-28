@@ -7,7 +7,7 @@ import { cn } from '../../lib/utils';
 const buttonVariants = cva(
   [
     'relative inline-flex items-center justify-center gap-2 whitespace-nowrap',
-    'rounded-lg text-sm font-medium tracking-tight',
+    'rounded-lg text-sm font-medium tracking-[-0.01em]',
     'transition-[transform,background-color,border-color,color] duration-200 ease-out',
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-app-bg)]',
     'disabled:pointer-events-none disabled:opacity-50',
@@ -35,9 +35,9 @@ const buttonVariants = cva(
         link: 'text-[var(--color-app-fg)] underline-offset-4 hover:underline px-0 hover:text-[var(--color-accent-primary)]',
       },
       size: {
-        default: 'h-auto min-h-10 px-4 py-2 [@media(pointer:coarse)]:min-h-11',
+        default: 'h-auto min-h-11 px-4 py-2 [@media(pointer:coarse)]:min-h-11',
         sm: 'h-auto min-h-9 px-3 py-1.5 text-sm rounded-lg [@media(pointer:coarse)]:min-h-11',
-        lg: 'h-auto min-h-10 px-5 py-2',
+        lg: 'h-auto min-h-11 px-5 py-2',
         xl: 'h-auto min-h-12 px-7 text-base rounded-xl',
         icon: 'h-10 w-10 p-0 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11',
       },

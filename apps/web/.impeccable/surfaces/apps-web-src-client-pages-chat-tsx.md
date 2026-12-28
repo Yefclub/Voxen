@@ -16,7 +16,7 @@ appearances, mobile portrait boundary and shared controls.
 
 THESIS: A readable ongoing exchange with the library, with sources and completed
 actions beside the answer. Conversation, rather than a session picker, owns the page.
-OWN-WORLD: Inherit the documentary workspace, emerald interaction, Inter prose,
+OWN-WORLD: Inherit the documentary workspace, indigo interaction, Inter prose,
 Bricolage headings, thin rules and the shared Astryx Button wrapper.
 STORY: Ask about saved content, follow real sources, request additions or confirm an exact proposal,
 and edit a prior question without losing published knowledge.

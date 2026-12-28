@@ -166,8 +166,8 @@ export function UpdateModal({
     >
       <DialogContent className="h-[min(calc(100dvh-1rem),56rem)] max-h-[min(calc(100dvh-1rem),56rem)] w-[calc(100vw-1rem)] max-w-5xl gap-0 overflow-hidden p-0 sm:w-[min(100vw-3rem,64rem)]">
         <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden">
-          <header className="flex min-h-0 items-start gap-4 border-b border-[var(--color-app-border)] bg-gradient-to-br from-emerald-500/[0.12] via-transparent to-violet-500/[0.08] p-5 sm:p-7">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-300 ring-1 ring-inset ring-emerald-500/30">
+          <header className="flex min-h-0 items-start gap-4 border-b border-[var(--color-app-border)] bg-[var(--color-app-bg-elevated)] p-5 sm:p-7">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--color-accent-primary-soft)] text-[var(--color-accent-primary)] ring-1 ring-inset ring-[var(--color-app-border)]">
               <Sparkles className="h-5 w-5" />
             </span>
             <div className="min-w-0 flex-1 pr-7">
@@ -187,7 +187,7 @@ export function UpdateModal({
                       </span>
                     </>
                   )}
-                  <span className="rounded-md bg-emerald-500/10 px-2 py-0.5 font-medium text-emerald-300 ring-1 ring-inset ring-emerald-500/20">
+                  <span className="rounded-md bg-[var(--color-accent-primary-soft)] px-2 py-0.5 font-medium text-[var(--color-accent-primary)] ring-1 ring-inset ring-[var(--color-app-border)]">
                     v{update.toVersion}
                   </span>
                 </div>
