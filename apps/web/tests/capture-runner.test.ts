@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -116,6 +116,47 @@ describeIfDb('capture runner', () => {
     const failed = await claimAndRun(job.id, makeDeps({ calls }));
     expect(failed).toMatchObject({ status: 'FAILED', captureErrorCode: 'TIMEOUT' });
     expect(calls.generate).toHaveLength(0);
+  });
+
+  it('applies the short deadline before storing worker images and cannot publish after a late write', async () => {
+    const storage = await import('../src/lib/storage');
+    const job = await queue(`https://example.com/slow-image-${Date.now()}`);
+    const deps = makeDeps({
+      calls: freshCalls(),
+      extract: async () =>
+        extraction({
+          images: [{ kind: 'post_media', mime: 'image/png', dataBase64: PNG_1PX }],
+        }),
+    });
+    const start = new Date();
+    const claim = await runner.claimCaptureJob(job.id, 'slow-image', start);
+    deps.now = () => new Date(start.getTime() + 5 * 60_000 - 300);
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const put = spyOn(storage, 'storagePut').mockImplementation(async () => {
+      await pending;
+      return 1;
+    });
+    try {
+      const run = runner.runCaptureJob(claim!, deps);
+      const settled = await Promise.race([run.then(() => true), Bun.sleep(1000).then(() => false)]);
+      release();
+      await run;
+      const failed = await db.job.findUniqueOrThrow({ where: { id: job.id } });
+      expect(settled).toBeTrue();
+      expect(failed).toMatchObject({
+        status: 'FAILED',
+        captureErrorCode: 'TIMEOUT',
+        transcriptId: null,
+        captureMeta: { shortSource: true },
+      });
+      expect(put).toHaveBeenCalledTimes(1);
+    } finally {
+      release();
+      put.mockRestore();
+    }
   });
 
   it('restores the short deadline before a reclaimed job can enter provider preparation', async () => {

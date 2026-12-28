@@ -41,7 +41,7 @@ import { pickMethod, uploadBlob, usableText } from './steps';
 import { speechStep } from './stt-step';
 import type { CaptureArtifact, CaptureWarning } from './types';
 import { framesStep, visionStep } from './vision-step';
-import type { AudioFormat, WorkerAudio } from './worker-client';
+import type { AudioFormat, WorkerAudio, WorkerFileResult } from './worker-client';
 
 export { needsSpeechToText } from './steps';
 export type { AiRole, CaptureAi, CaptureDeps, UntrustedPart } from './ports';
@@ -65,28 +65,55 @@ type RunOutcome = {
   warnings: CaptureWarning[];
 };
 
+/** Classify fresh worker output before any potentially slow image or artifact writes. */
+async function applySourceDeadline(
+  job: ClaimedCaptureJob,
+  artifact: Pick<CaptureArtifact, 'hasAudio' | 'hasVideo' | 'text' | 'segments'>,
+  setDeadline: (budgetMs: number) => void,
+) {
+  if (
+    !artifact.hasAudio &&
+    !artifact.hasVideo &&
+    usableText(artifact).trim().length <= SINGLE_TEXT_LIMIT
+  ) {
+    setDeadline(SHORT_CAPTURE_TIMEOUT_MS);
+    // A crash after extraction must not grant another hour at startup.
+    if (job.captureMeta.shortSource !== true) {
+      job.captureMeta.shortSource = true;
+      const marked = await db.job.updateMany({
+        where: fence(job),
+        data: { captureMeta: job.captureMeta as Prisma.InputJsonValue },
+      });
+      if (!marked.count) throw new LeaseLostError();
+    }
+  }
+}
+
 /** Extracts the source, or reuses the artifact a previous attempt stored. */
 async function extractStep(
   ctx: StepContext,
   format: () => Promise<AudioFormat>,
-): Promise<{ artifact: CaptureArtifact; audioFromFile: WorkerAudio | null; reused: boolean }> {
+  setDeadline: (budgetMs: number) => void,
+): Promise<{ artifact: CaptureArtifact; audioFromFile: WorkerAudio | null }> {
   const { job, deps, signal } = ctx;
   await ensureLease(job, ctx.controller);
   const stored = await loadArtifact(job.userId, job.id);
   if (stored) {
+    await applySourceDeadline(job, stored, setDeadline);
     // STT and vision done by an earlier attempt are reused, and still billed.
     ctx.cost.usd += (stored.stt?.costUsd ?? 0) + (stored.visionCostUsd ?? 0);
-    return { artifact: stored, audioFromFile: null, reused: true };
+    return { artifact: stored, audioFromFile: null };
   }
-  const upload = (job.captureMeta.upload ?? null) as CaptureArtifact['upload'];
+  const upload = (
+    job.type === 'CAPTURE_UPLOAD' ? (job.captureMeta.upload ?? null) : null
+  ) as CaptureArtifact['upload'];
   await progress(job, 'extracting', 10);
-  let artifact: CaptureArtifact;
-  let audioFromFile: WorkerAudio | null = null;
+  let result: WorkerFileResult;
   try {
     if (job.type === 'CAPTURE_UPLOAD') {
       if (!upload)
         throw new CaptureError('UNSUPPORTED', 'upload metadata missing', { retryable: false });
-      const result = await deps.worker.file(
+      result = await deps.worker.file(
         {
           body: await uploadBlob(upload),
           filename: upload.filename,
@@ -96,19 +123,20 @@ async function extractStep(
         },
         withTimeout(signal, EXTRACT_TIMEOUT_MS),
       );
-      audioFromFile = result.audio ?? null;
-      artifact = await artifactFromWorker(job, result, upload);
     } else {
-      const result = await deps.worker.extract(
-        job.sourceUrl,
-        withTimeout(signal, EXTRACT_TIMEOUT_MS),
-      );
-      artifact = await artifactFromWorker(job, result, null);
+      result = await deps.worker.extract(job.sourceUrl, withTimeout(signal, EXTRACT_TIMEOUT_MS));
     }
   } catch (error) {
     throw mapUnknownError(error, signal);
   }
-  return { artifact, audioFromFile, reused: false };
+  await applySourceDeadline(job, result, setDeadline);
+  signal.throwIfAborted();
+  const artifact = await artifactFromWorker(job, result, upload).catch((error) => {
+    throw mapUnknownError(error, signal);
+  });
+  signal.throwIfAborted();
+  await saveArtifact(job.userId, job.id, artifact);
+  return { artifact, audioFromFile: upload ? (result.audio ?? null) : null };
 }
 
 async function prepareCapture(
@@ -138,25 +166,8 @@ async function prepareCapture(
   const sttFormat = async () => (format ??= await deps.ai.sttAudioFormat(job.userId));
 
   // 1. Extract → 2. speech → 3. keyframes → 4. vision.
-  const extracted = await extractStep(ctx, sttFormat);
+  const extracted = await extractStep(ctx, sttFormat, setDeadline);
   let artifact = extracted.artifact;
-  if (
-    !artifact.hasAudio &&
-    !artifact.hasVideo &&
-    usableText(artifact).trim().length <= SINGLE_TEXT_LIMIT
-  ) {
-    setDeadline(SHORT_CAPTURE_TIMEOUT_MS);
-    // A crash after extraction must not grant another hour at startup.
-    if (job.captureMeta.shortSource !== true) {
-      job.captureMeta.shortSource = true;
-      const marked = await db.job.updateMany({
-        where: fence(job),
-        data: { captureMeta: job.captureMeta as Prisma.InputJsonValue },
-      });
-      if (!marked.count) throw new LeaseLostError();
-    }
-  }
-  if (!extracted.reused) await saveArtifact(job.userId, job.id, artifact);
   artifact = await speechStep(ctx, artifact, extracted.audioFromFile, sttFormat);
   artifact = await framesStep(ctx, artifact);
   artifact = await visionStep(ctx, artifact);
