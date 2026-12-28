@@ -1,5 +1,61 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
+import { cloudCaptureAi, setCaptureDepsForTests } from './deps';
+import { makeDeps, freshCalls } from '../../../tests/fixtures/capture-fakes';
+import { textRoleConfigured } from './submit';
+import { findCatalogModel } from '../ai/catalog';
 import { waitForCaptureNetwork } from './startup';
+
+test('submission and chain metadata checks never wait for DNS', async () => {
+  const client = await import('../ai/client');
+  const startup = await import('./startup');
+  const roles = spyOn(client, 'resolveRoleChain').mockResolvedValue([
+    {
+      provider: 'google',
+      model: 'gemini-4-hydrogen',
+      catalog: findCatalogModel('google', 'gemini-4-hydrogen')!,
+      apiKey: 'unused',
+    },
+  ]);
+  const network = spyOn(startup, 'waitForCaptureNetwork').mockResolvedValue(undefined);
+  setCaptureDepsForTests({ ...makeDeps({ calls: freshCalls() }), ai: cloudCaptureAi });
+  try {
+    expect(await textRoleConfigured('user')).toBe(true);
+    expect(await cloudCaptureAi.chainLength('user', 'standard')).toBe(1);
+    expect(network).not.toHaveBeenCalled();
+    const signal = new AbortController().signal;
+    expect(await cloudCaptureAi.prepareCapture!('user', signal)).toBe(true);
+    expect(network).toHaveBeenCalledWith(['google'], { signal });
+  } finally {
+    network.mockRestore();
+    roles.mockRestore();
+    setCaptureDepsForTests(null);
+  }
+});
+
+test('a pending lookup cannot outlive the remaining boot grace period', async () => {
+  const result = waitForCaptureNetwork(['google'], {
+    uptime: () => 119.99,
+    resolve: () => new Promise<never>(() => {}),
+    pause: async () => {},
+  });
+  expect(await Promise.race([result, Bun.sleep(300).then(() => 'late')])).toBeUndefined();
+});
+
+test.each(['lookup', 'pause'])('lease loss interrupts a pending %s', async (phase) => {
+  const controller = new AbortController();
+  const lost = new Error('lease lost');
+  const stall = () => {
+    controller.abort(lost);
+    return new Promise<never>(() => {});
+  };
+  const result = waitForCaptureNetwork(['google'], {
+    signal: controller.signal,
+    uptime: () => 1,
+    resolve: phase === 'lookup' ? stall : async () => Promise.reject(new Error('offline')),
+    pause: stall,
+  });
+  await expect(Promise.race([result, Bun.sleep(300)])).rejects.toBe(lost);
+});
 
 test('a temporary boot DNS failure is retried before paying for a capture attempt', async () => {
   const hosts: string[] = [];

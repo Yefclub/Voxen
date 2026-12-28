@@ -9,21 +9,26 @@ import { createCaptureWorkerClient } from './worker-client';
 
 const NOT_CONFIGURED = new Set(['AI_NOT_CONFIGURED', 'STT_NOT_CONFIGURED']);
 
-async function chainLength(userId: string, role: AiRole): Promise<number> {
+async function configuredProviders(userId: string, role: AiRole) {
   try {
     const chain = await resolveRoleChain(userId, role);
-    if (role === 'standard') await waitForCaptureNetwork(chain.map((entry) => entry.provider));
-    return chain.length;
+    return chain.map((entry) => entry.provider);
   } catch (error) {
     const code = (error as { code?: unknown } | null)?.code;
-    if (typeof code === 'string' && NOT_CONFIGURED.has(code)) return 0;
+    if (typeof code === 'string' && NOT_CONFIGURED.has(code)) return [];
     throw error;
   }
 }
 
 export const cloudCaptureAi: CaptureAi = {
-  isRoleConfigured: async (userId, role) => (await chainLength(userId, role)) > 0,
-  chainLength,
+  prepareCapture: async (userId, signal) => {
+    const providers = await configuredProviders(userId, 'standard');
+    if (!providers.length) return false;
+    await waitForCaptureNetwork(providers, { signal });
+    return true;
+  },
+  isRoleConfigured: async (userId, role) => (await configuredProviders(userId, role)).length > 0,
+  chainLength: async (userId, role) => (await configuredProviders(userId, role)).length,
   // WAV preserves any available local STT fallback, including cloud-first chains.
   sttAudioFormat: async (userId) => ((await sttPrefersWav(userId)) ? 'wav' : 'mp3'),
   generateStructured: (input) => generateStructured(input),

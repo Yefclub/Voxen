@@ -123,9 +123,10 @@ async function executeCapture(
   };
 
   // Fail before paying for downloads or STT when no text model is configured.
-  if (!(await deps.ai.isRoleConfigured(job.userId, 'standard'))) {
-    throw new CaptureError('AI_NOT_CONFIGURED');
-  }
+  const ready = deps.ai.prepareCapture
+    ? await deps.ai.prepareCapture(job.userId, ctx.signal)
+    : await deps.ai.isRoleConfigured(job.userId, 'standard');
+  if (!ready) throw new CaptureError('AI_NOT_CONFIGURED');
 
   // The STT audio format is chosen once, before any audio is fetched.
   let format: AudioFormat | null = null;
